@@ -1,17 +1,17 @@
 package dev.exactselection;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.exactselection.ScreenGeometry.Point;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
 
@@ -23,7 +23,7 @@ public final class GeometryScreenRenderer {
     private GeometryScreenRenderer() {}
 
     public static void draw(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             MapBridge.Frame frame,
             AreaGeometry geometry,
             int width,
@@ -52,7 +52,7 @@ public final class GeometryScreenRenderer {
     }
 
     public static void drawPolyline(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             MapBridge.Frame frame,
             List<GridPoint> points,
             GridPoint cursor,
@@ -84,7 +84,14 @@ public final class GeometryScreenRenderer {
 
     /** A smoothed line between two screen points, as wide as a contour line. */
     public static void drawSegment(
-            GuiGraphics graphics, double x1, double y1, double x2, double y2, int width, int height, int color) {
+            GuiGraphicsExtractor graphics,
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            int width,
+            int height,
+            int color) {
         if (color >>> 24 == 0) return;
         Batch batch = new Batch(graphics.pose(), width, height);
         batch.line(batch.transform(x1, y1), batch.transform(x2, y2), 0.75, color);
@@ -98,7 +105,7 @@ public final class GeometryScreenRenderer {
         return scale > 0 ? 1.0 / scale : DEFAULT_FRINGE;
     }
 
-    private static GuiRenderState renderState(GuiGraphics graphics) {
+    private static GuiRenderState renderState(GuiGraphicsExtractor graphics) {
         return ((GuiGraphicsBridge) graphics).exactselection$renderState();
     }
 
@@ -178,7 +185,7 @@ public final class GeometryScreenRenderer {
             return new Point(scratch[0], scratch[1]);
         }
 
-        void submit(GuiGraphics graphics) {
+        void submit(GuiGraphicsExtractor graphics) {
             submit(renderState(graphics));
         }
 
@@ -192,7 +199,7 @@ public final class GeometryScreenRenderer {
                             (int) Math.ceil(maxX) - (int) Math.floor(minX),
                             (int) Math.ceil(maxY) - (int) Math.floor(minY))
                     .intersection(screen);
-            if (bounds != null) state.submitGuiElement(new GeometryState(xy, colors, count, screen, bounds));
+            if (bounds != null) state.addGuiElement(new GeometryState(xy, colors, count, screen, bounds));
         }
 
         private int projectCorners(MapBridge.Frame frame, AreaGeometry geometry) {

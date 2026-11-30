@@ -1,7 +1,7 @@
 package dev.exactselection;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.geom.Path2D;
@@ -11,10 +11,10 @@ import java.util.Collections;
 import java.util.List;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.ColoredRectangleRenderState;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -59,6 +59,11 @@ public final class PolygonRenderingCheck {
         }
 
         @Override
+        public VertexConsumer setUv3(float u, float v) {
+            return this;
+        }
+
+        @Override
         public VertexConsumer setNormal(float x, float y, float z) {
             return this;
         }
@@ -99,7 +104,7 @@ public final class PolygonRenderingCheck {
                         element.pipeline() == RenderPipelines.GUI,
                         "Polygon bypasses the native GUI pipeline used by its handles");
                 require(
-                        element.pipeline().getVertexFormatMode() == VertexFormat.Mode.QUADS,
+                        element.pipeline().getPrimitiveTopology() == PrimitiveTopology.QUADS,
                         "GUI renderer requires quad indices");
                 List<Vertex> vertices = capture(element).vertices;
                 require(vertices.size() % 4 == 0, "Incomplete GUI quad");
@@ -267,7 +272,7 @@ public final class PolygonRenderingCheck {
             }
         }
         state.nextStratum();
-        state.submitGuiElement(new ColoredRectangleRenderState(
+        state.addGuiElement(new ColoredRectangleRenderState(
                 RenderPipelines.GUI,
                 TextureSetup.noTexture(),
                 new Matrix3x2f(),

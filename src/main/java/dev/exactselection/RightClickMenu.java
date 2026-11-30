@@ -8,7 +8,7 @@ import dev.exactselection.SavedAreaStore.Group;
 import dev.exactselection.SelectionPanel.Metric;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
@@ -104,14 +104,14 @@ final class RightClickMenu extends UiPart {
      * rows that turn grey under the pointer. The row buttons only take the clicks. On a saved area its name is the
      * title row, and it and the details below it carry a copy icon.
      */
-    void renderQuickMenu(GuiGraphics g, List<Button> items, int mouseX, int mouseY) {
+    void renderQuickMenu(GuiGraphicsExtractor g, List<Button> items, int mouseX, int mouseY) {
         Button first = items.get(0);
         int titleRows = zoneId == null ? 1 : 0;
         int x = first.getX(), w = first.getWidth(), top = first.getY() - titleRows * MENU_ROW;
         g.nextStratum();
         if (titleRows > 0) {
             g.fill(x, top, x + w, top + MENU_ROW, TITLE_ROW);
-            g.drawCenteredString(ui.mc.font, ui.tr("quick_menu_title"), x + w / 2, top + 2, 0xFFFFFFFF);
+            g.centeredText(ui.mc.font, ui.tr("quick_menu_title"), x + w / 2, top + 2, 0xFFFFFFFF);
         }
         for (Button item : items) {
             int y = item.getY();
@@ -119,9 +119,9 @@ final class RightClickMenu extends UiPart {
             int idle = item == quickInfoName ? TITLE_ROW : 0xC8000000,
                     under = item == quickInfoName ? 0xFF787878 : HOVERED_ROW;
             g.fill(x, y, x + w, y + MENU_ROW, hovered ? under : idle);
-            g.hLine(x, x + w - 1, y + MENU_ROW - 1, ROW_LINE);
+            g.horizontalLine(x, x + w - 1, y + MENU_ROW - 1, ROW_LINE);
             boolean info = item == quickInfoName || item == quickInfoGroup || item == quickInfoSize;
-            g.drawCenteredString(
+            g.centeredText(
                     ui.mc.font,
                     item.getMessage(),
                     x + w / 2,
@@ -130,7 +130,7 @@ final class RightClickMenu extends UiPart {
             if (info)
                 PixelIcons.renderIcon(g, PixelIcons.COPY, x + w - PixelIcons.COPY[0].length() - 2, y + 1, Theme.ICON);
         }
-        g.renderOutline(x - 1, top - 1, w + 2, (items.size() + titleRows) * MENU_ROW + 2, 0xFFFFFFFF);
+        g.outline(x - 1, top - 1, w + 2, (items.size() + titleRows) * MENU_ROW + 2, 0xFFFFFFFF);
     }
 
     void placeQuickMenu(boolean main) {

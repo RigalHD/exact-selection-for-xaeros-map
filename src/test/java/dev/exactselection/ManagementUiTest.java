@@ -9,6 +9,7 @@ import static dev.exactselection.ToolChecks.*;
 import static dev.exactselection.UiHarness.*;
 import static dev.exactselection.WindowChecks.*;
 
+import com.mojang.blaze3d.platform.TextInputManager;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.Comparator;
 import java.util.List;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -24,7 +26,6 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
-import sun.misc.Unsafe;
 import xaero.map.MapProcessor;
 import xaero.map.gui.GuiMap;
 
@@ -35,7 +36,7 @@ import xaero.map.gui.GuiMap;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ManagementUiTest {
-    private Unsafe unsafe;
+    private Allocator unsafe;
     private Minecraft minecraft;
     private GuiMap map;
     private Path directory;
@@ -48,15 +49,32 @@ class ManagementUiTest {
     @BeforeAll
     void setUp() throws Exception {
         SharedConstants.tryDetectVersion();
-        Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        unsafe = (Unsafe) unsafeField.get(null);
+        unsafe = Allocator.get();
         minecraft = (Minecraft) unsafe.allocateInstance(Minecraft.class);
         Field instance = Minecraft.class.getDeclaredField("instance");
         instance.setAccessible(true);
         instance.set(null, minecraft);
         FixedFont font = new FixedFont();
         set(minecraft, "font", font);
+        // Focus changes ask the game for its open screen, which lives in Gui since 26.1.
+        set(minecraft, "gui", unsafe.allocateInstance(Gui.class));
+        // A focused field asks the window for text input; the checks have no window.
+        set(minecraft, "textInputManager", new TextInputManager(null) {
+            @Override
+            public void onTextInputFocusChange(Object owner, boolean focused) {}
+
+            @Override
+            public void startTextInput(Object owner) {}
+
+            @Override
+            public void stopTextInput(Object owner) {}
+
+            @Override
+            public void stopTextInput() {}
+
+            @Override
+            public void setTextInputArea(int x, int y, int width, int height) {}
+        });
         map = (GuiMap) unsafe.allocateInstance(GuiMap.class);
         set(map, "minecraft", minecraft);
         set(map, "font", font);

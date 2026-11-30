@@ -4,13 +4,13 @@
 
 [![Build](https://github.com/RigalHD/xaero-exact-selection/actions/workflows/build.yml/badge.svg)](https://github.com/RigalHD/xaero-exact-selection/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/RigalHD/xaero-exact-selection)](https://github.com/RigalHD/xaero-exact-selection/releases/latest)
-![Minecraft 1.21.11](https://img.shields.io/badge/Minecraft-1.21.11-62b47a)
+![Minecraft 26.3](https://img.shields.io/badge/Minecraft-26.3-62b47a)
 ![Fabric](https://img.shields.io/badge/loader-Fabric-dbd0b4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **English** | [Русский](README.ru.md)
 
-A client-side Fabric addon for Minecraft **1.21.11** that adds precise area selection, saved zones, groups, and PNG map exports to Xaero’s World Map.
+A client-side Fabric addon for Minecraft **26.3** that adds precise area selection, saved zones, groups, and PNG map exports to Xaero’s World Map.
 
 Create rectangles or custom polygons, edit their boundaries, and display your saved areas on both the world map and minimap.
 
@@ -48,10 +48,10 @@ Create rectangles or custom polygons, edit their boundaries, and display your sa
 ## Installation and compatibility
 
 - Download the JAR from [Releases](https://github.com/RigalHD/xaero-exact-selection/releases/latest).
-- Minecraft **1.21.11**, Java **21**, Fabric Loader **0.17.3+**, and Fabric API **0.139.4+** for this Minecraft version.
-- Xaero’s World Map **1.40.4 – 1.47.x** is required, together with the XaeroLib version that World Map asks for.
-- Xaero’s Minimap **25.3.5 or newer** is optional. It enables minimap overlays and waypoint creation/editing/deletion. Every Minimap release for 1.21.11 up to 26.6.2 has been checked. If a future Minimap changes the parts the addon uses, only the minimap overlay and waypoint features turn off; the game still starts.
-- Put `exact-selection-for-xaeros-map-1.4.0+1.21.11.jar` in your instance’s `mods` folder and enable the selection tool on the fullscreen map. Install it on the client only.
+- Minecraft **26.3**, Java **25**, Fabric Loader **0.19.5+**, and Fabric API **0.167.0+** for this Minecraft version.
+- Xaero’s World Map **1.46.2 – 1.47.x** is required, together with the XaeroLib version that World Map asks for.
+- Xaero’s Minimap **26.5.1 or newer** is optional. It enables minimap overlays and waypoint creation/editing/deletion. Every Minimap release for 26.3 up to 26.6.2 has been checked. If a future Minimap changes the parts the addon uses, only the minimap overlay and waypoint features turn off; the game still starts.
+- Put `exact-selection-for-xaeros-map-1.4.0+26.3.jar` in your instance’s `mods` folder and enable the selection tool on the fullscreen map. Install it on the client only.
 
 The addon uses Xaero internals. Other World Map or Minecraft versions need separate compatibility work.
 
@@ -187,7 +187,7 @@ Native map preparation runs on the client thread; enlarging, drawing and PNG enc
 ./gradlew build
 ```
 
-The default build resolves Xaero dependencies from its Maven repository. The exact dependency coordinates above were verified with a successful Gradle build. GitHub Actions builds on Temurin Java 21, checks localization, and uploads `build/libs/*.jar`. To use local Xaero JARs:
+The default build resolves Xaero dependencies from its Maven repository. The exact dependency coordinates above were verified with a successful Gradle build. GitHub Actions builds on Temurin Java 25, checks localization, and uploads `build/libs/*.jar`. To use local Xaero JARs:
 
 ```sh
 ./gradlew -PxaeroDeps=build/xaero-deps build
@@ -204,8 +204,6 @@ To check the language files:
 ```sh
 python3 tools/check_localization.py
 ```
-
-`tools/IntegrationSmokeCheck.java` initializes Fabric against the real Minecraft/Xaero dependencies in a separate temporary game directory. It verifies mixin application and the remapped GUI bridge without launching a game window. It requires the Fabric runtime classpath, the intermediary Minecraft JAR, Fabric API and the addon/Xaero JARs in the temporary `mods` directory.
 
 `tools/XaeroApiCheck.java` lists every Xaero class, method and field the built JAR uses, including Mixin targets, shadows and accessors, that a given set of Xaero JARs lacks: `java -cp <asm, asm-tree>:<classes> XaeroApiCheck <addon.jar> <xaero jars…>`. It prints `OK` when nothing is missing.
 

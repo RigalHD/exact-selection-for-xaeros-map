@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -195,14 +195,14 @@ final class SelectionPanel extends UiPart {
         }
     }
 
-    void drawMetricLine(GuiGraphics g, MetricLine line, int x, int y, int width, int color) {
+    void drawMetricLine(GuiGraphicsExtractor g, MetricLine line, int x, int y, int width, int color) {
         line = fitMetricLine(line, width);
         for (int i = 0; i < line.parts().size(); i++) {
             if (i > 0) {
-                g.drawString(ui.mc.font, METRIC_SEPARATOR, x, y, color);
+                g.text(ui.mc.font, METRIC_SEPARATOR, x, y, color);
                 x += ui.mc.font.width(METRIC_SEPARATOR);
             }
-            g.drawString(ui.mc.font, line.parts().get(i), x, y, color);
+            g.text(ui.mc.font, line.parts().get(i), x, y, color);
             x += ui.mc.font.width(line.parts().get(i));
             if (i < line.copies().size()) x += 3 + COPY_SIZE;
         }
@@ -275,9 +275,6 @@ final class SelectionPanel extends UiPart {
         return compact ? 0 : Math.max(0, contentHeight() - panelHeight + (panelHeight < contentHeight() ? 12 : 0));
     }
 
-    /**
-     * The latest message, centred near the bottom of the screen for a few seconds instead of cut short in the panel.
-     */
     /** Every frame with the panel on screen: a new message starts its time, an old one goes away. */
     void expireToast() {
         long now = Util.getMillis();
@@ -291,7 +288,10 @@ final class SelectionPanel extends UiPart {
         }
     }
 
-    void renderToast(GuiGraphics g) {
+    /**
+     * The latest message, centred near the bottom of the screen for a few seconds instead of cut short in the panel.
+     */
+    void renderToast(GuiGraphicsExtractor g) {
         if (ui.message.isEmpty() || Util.getMillis() - toastShownAt > TOAST_MILLIS) return;
         List<FormattedCharSequence> lines =
                 ui.mc.font.split(Component.literal(ui.message), Math.min(360, ui.screen.width - 40));
@@ -304,17 +304,17 @@ final class SelectionPanel extends UiPart {
                 y = ui.screen.height - 52 - boxH;
         g.nextStratum();
         g.fill(x, y, x + boxW, y + boxH, Theme.PANEL_BACKGROUND);
-        g.renderOutline(x, y, boxW, boxH, Theme.BORDER);
+        g.outline(x, y, boxW, boxH, Theme.BORDER);
         for (int i = 0; i < lines.size(); i++)
-            g.drawCenteredString(ui.mc.font, lines.get(i), ui.screen.width / 2, y + 6 + i * 10, Theme.WARNING);
+            g.centeredText(ui.mc.font, lines.get(i), ui.screen.width / 2, y + 6 + i * 10, Theme.WARNING);
     }
 
-    void renderPanel(GuiGraphics g) {
+    void renderPanel(GuiGraphicsExtractor g) {
         g.nextStratum();
         g.fill(PANEL_X, PANEL_Y, PANEL_X + panelWidth, PANEL_Y + panelHeight, Theme.PANEL_BACKGROUND);
-        g.renderOutline(PANEL_X, PANEL_Y, panelWidth, panelHeight, Theme.BORDER);
+        g.outline(PANEL_X, PANEL_Y, panelWidth, panelHeight, Theme.BORDER);
         int titleEnd = (compact && quickSave.visible ? quickSave : rulerButton).getX() - 4;
-        g.drawString(
+        g.text(
                 ui.mc.font,
                 fitHint(ui.tr("title").getString(), titleEnd - PANEL_X - 8),
                 PANEL_X + 8,
@@ -334,8 +334,7 @@ final class SelectionPanel extends UiPart {
                                                         ? "new_selection"
                                                         : "first_corner";
         // Two pixels below the mode button so the line never touches it.
-        g.drawString(
-                ui.mc.font, fitHint(ui.tr(hint).getString(), panelWidth - 16), PANEL_X + 8, PANEL_Y + 22, 0xFFD0DBE2);
+        g.text(ui.mc.font, fitHint(ui.tr(hint).getString(), panelWidth - 16), PANEL_X + 8, PANEL_Y + 22, 0xFFD0DBE2);
         g.enableScissor(
                 PANEL_X + 1,
                 PANEL_Y + 32,
@@ -345,10 +344,10 @@ final class SelectionPanel extends UiPart {
         if (!compact) {
             int labelX = fields[0].getX() - fieldGap - coordinateLabelWidth;
             int zX = fields[1].getX() - fieldGap - zLabelWidth;
-            g.drawString(ui.mc.font, "A: X", labelX, PANEL_Y + 39 - panelScroll, -1);
-            g.drawString(ui.mc.font, "Z", zX, PANEL_Y + 39 - panelScroll, -1);
-            g.drawString(ui.mc.font, "B: X", labelX, PANEL_Y + 63 - panelScroll, -1);
-            g.drawString(ui.mc.font, "Z", zX, PANEL_Y + 63 - panelScroll, -1);
+            g.text(ui.mc.font, "A: X", labelX, PANEL_Y + 39 - panelScroll, -1);
+            g.text(ui.mc.font, "Z", zX, PANEL_Y + 39 - panelScroll, -1);
+            g.text(ui.mc.font, "B: X", labelX, PANEL_Y + 63 - panelScroll, -1);
+            g.text(ui.mc.font, "Z", zX, PANEL_Y + 63 - panelScroll, -1);
         }
         int sh = metricsShift;
         boolean first = true;
@@ -386,7 +385,7 @@ final class SelectionPanel extends UiPart {
         line(g, status, (compact ? 96 : 221) + sh, loadWarning ? Theme.WARNING : Theme.TEXT_MUTED);
         g.disableScissor();
         if (maxPanelScroll() > 0)
-            g.drawString(ui.mc.font, ui.tr("panel_scroll"), PANEL_X + 8, PANEL_Y + panelHeight - 12, Theme.TEXT_MUTED);
+            g.text(ui.mc.font, ui.tr("panel_scroll"), PANEL_X + 8, PANEL_Y + panelHeight - 12, Theme.TEXT_MUTED);
     }
 
     /**
@@ -405,8 +404,8 @@ final class SelectionPanel extends UiPart {
                         .stripTrailing() + "…";
     }
 
-    private void line(GuiGraphics g, Component text, int y, int color) {
-        g.drawString(
+    private void line(GuiGraphicsExtractor g, Component text, int y, int color) {
+        g.text(
                 ui.mc.font,
                 ui.mc.font.plainSubstrByWidth(text.getString(), panelWidth - 16),
                 PANEL_X + 8,

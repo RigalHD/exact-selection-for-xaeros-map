@@ -5,8 +5,7 @@ import static dev.exactselection.ModLog.LOG;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
 import dev.exactselection.SavedAreaStore.State;
@@ -218,7 +217,7 @@ public final class MinimapAreaOverlay {
     private static void draw(Matrix4f matrix, List<Vertex> vertices) {
         if (vertices.isEmpty()) return;
         BufferBuilder builder =
-                Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+                ImmediateRenderUtil.begin(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         for (Vertex vertex : vertices)
             builder.addVertex(
                             matrix,

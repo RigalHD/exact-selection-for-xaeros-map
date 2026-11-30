@@ -1,6 +1,6 @@
 package dev.exactselection;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 
 /**
@@ -102,7 +102,7 @@ final class PixelIcons {
     private PixelIcons() {}
 
     /** A pixel icon centred on an empty button, with a one-pixel shadow like the button labels. */
-    static void renderIcon(GuiGraphics g, String[] icon, Button button, int color) {
+    static void renderIcon(GuiGraphicsExtractor g, String[] icon, Button button, int color) {
         renderIcon(
                 g,
                 icon,
@@ -111,7 +111,7 @@ final class PixelIcons {
                 color);
     }
 
-    static void renderIcon(GuiGraphics g, String[] icon, int x, int y, int color) {
+    static void renderIcon(GuiGraphicsExtractor g, String[] icon, int x, int y, int color) {
         int shadow = 0xFF000000 | (color & 0xFCFCFC) >> 2;
         int fill = 0x66000000 | (color & 0xFFFFFF);
         for (int row = 0; row < icon.length; row++)

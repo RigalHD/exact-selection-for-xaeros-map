@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.UiHarness.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,7 +13,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import org.lwjgl.glfw.GLFW;
 import xaero.map.gui.GuiMap;
 
 /** The waypoint, color and export windows. */
@@ -142,7 +142,7 @@ final class WindowChecks {
                             && access.points.get(1).name().equals("Second")
                             && window(controller).equals("WAYPOINTS"),
                     "Waypoint rename changed unselected points or closed the window");
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(access.points.get(0).name().equals("First"), "Waypoint rename undo failed");
             press(controller, "pointRecolor");
             checkLayout(controller);
@@ -164,7 +164,7 @@ final class WindowChecks {
             require(
                     access.points.size() == 2 && window(controller).equals("WAYPOINTS"),
                     "Waypoint delete did not retain the management window");
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(access.points.size() == 3, "Waypoint deletion cannot be undone from its window");
             require(
                     ((List<?>) call(controller, "filteredPoints")).size() == 3,
@@ -203,7 +203,7 @@ final class WindowChecks {
                 checkLayout(controller);
                 press(controller, "pointRecolor");
                 checkLayout(controller);
-                key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+                key(controller, InputConstants.KEY_ESCAPE, 0);
                 require(!window(controller).equals("COLOR"), "Esc did not close the color window");
             }
             press(controller, "cancel");
@@ -288,7 +288,7 @@ final class WindowChecks {
             require(
                     (picked >> 8 & 255) == 255 && (picked & 255) == 0 && (picked >> 16) < 16,
                     "Picker did not give a full green: " + AreaPalette.format(picked));
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             require(
                     window(controller).equals("AREA_NAME") && (Integer) get(controller, "newAreaColor") == previous,
                     "Esc in the picker changed the color or left the save window");
@@ -304,7 +304,7 @@ final class WindowChecks {
                                     [10].getValue()
                                     .equals("#000000"),
                     "Apply in the picker did not hand black back to the save window");
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             // The zone color window has a preview too; the picker's Apply recolors the zone at once.
             SavedAreaStore store = (SavedAreaStore) get(controller, "areaStore");
             SavedAreaStore.State savedAreas = store.state();
@@ -407,7 +407,7 @@ final class WindowChecks {
                 controller.init();
                 checkLayout(controller);
             }
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             require(window(controller).equals("NONE"), "Esc did not close the export window back to the map");
             // Exporting a saved area can leave out that area's own fill; the choice is remembered.
             SavedAreaStore store = (SavedAreaStore) get(controller, "areaStore");
@@ -433,7 +433,7 @@ final class WindowChecks {
                 press(controller, window.areas, "areas");
                 press(controller, window.ownFill, "ownFill");
                 preferences.save();
-                key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+                key(controller, InputConstants.KEY_ESCAPE, 0);
             } finally {
                 store.replace(savedAreas);
             }
@@ -449,7 +449,7 @@ final class WindowChecks {
             require(
                     window.windowScale == 1 && preferences.scale == 4,
                     "A large area lowered the remembered export scale instead of only this window's");
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
         } finally {
             set(controller, "dialog", dialog(controller, "NONE"));
             set(controller, "compact", true);

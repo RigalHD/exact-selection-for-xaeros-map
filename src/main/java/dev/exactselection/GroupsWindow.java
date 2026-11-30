@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 
@@ -74,12 +74,11 @@ final class GroupsWindow extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             int x = r.x(), y = r.y(), w = r.width();
-            g.drawString(ui.mc.font, ui.tr("group_name"), x + 16, y + 32, -1);
+            g.text(ui.mc.font, ui.tr("group_name"), x + 16, y + 32, -1);
             if (!ui.message.isEmpty())
-                g.drawString(
-                        ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 32), x + 16, y + 80, Theme.WARNING);
+                g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 32), x + 16, y + 80, Theme.WARNING);
         }
     };
 
@@ -124,7 +123,7 @@ final class GroupsWindow extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             renderGroupChooser(g, r.x(), r.y(), r.width(), r.height());
         }
 
@@ -181,7 +180,7 @@ final class GroupsWindow extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             renderGroupsDialog(g, r.x(), r.y(), r.width(), r.height());
         }
 
@@ -368,7 +367,7 @@ final class GroupsWindow extends UiPart {
         ui.focus(null);
     }
 
-    void renderGroupsDialog(GuiGraphics g, int x, int y, int w, int h) {
+    void renderGroupsDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         if (groupDeleteConfirmation) {
             Group group = selectedGroup();
             int count = group == null
@@ -377,35 +376,33 @@ final class GroupsWindow extends UiPart {
                             .filter(area -> Objects.equals(area.groupId(), group.id()))
                             .count();
             String name = group == null ? "" : ui.mc.font.plainSubstrByWidth(group.name(), w / 3);
-            g.drawCenteredString(ui.mc.font, ui.tr("group_delete_confirm", name, count), x + w / 2, y + h / 2 - 12, -1);
-            g.drawCenteredString(
-                    ui.mc.font, ui.tr("group_delete_ungroup_note"), x + w / 2, y + h / 2 + 6, Theme.TEXT_MUTED);
+            g.centeredText(ui.mc.font, ui.tr("group_delete_confirm", name, count), x + w / 2, y + h / 2 - 12, -1);
+            g.centeredText(ui.mc.font, ui.tr("group_delete_ungroup_note"), x + w / 2, y + h / 2 + 6, Theme.TEXT_MUTED);
             return;
         }
         int col = (w - 36) / 2, right = x + w - col - 12;
         List<Group> groups = ui.groups();
         int rows = visibleGroupDialogRows(h);
-        g.drawString(ui.mc.font, ui.tr("groups_list_title"), x + 12, y + 34, Theme.TEXT_MUTED);
+        g.text(ui.mc.font, ui.tr("groups_list_title"), x + 12, y + 34, Theme.TEXT_MUTED);
         g.fill(x + 10, y + 46, x + 14 + col, y + h - 52, Theme.LIST_BACKGROUND);
-        if (groups.isEmpty()) g.drawString(ui.mc.font, ui.tr("groups_empty"), x + 16, y + 54, Theme.TEXT_MUTED);
+        if (groups.isEmpty()) g.text(ui.mc.font, ui.tr("groups_empty"), x + 16, y + 54, Theme.TEXT_MUTED);
         for (int i = 0; i < rows && i + groupScroll < groups.size(); i++) {
             Group group = groups.get(i + groupScroll);
             int rowY = y + 48 + i * 20;
             if (Objects.equals(group.id(), groupId)) g.fill(x + 10, rowY, x + 14 + col, rowY + 20, Theme.ROW_CHECKED);
             g.fill(x + 14, rowY + 5, x + 22, rowY + 13, group.visible() ? ACCENT : Theme.INACTIVE);
-            g.drawString(ui.mc.font, ui.mc.font.plainSubstrByWidth(group.name(), col - 22), x + 28, rowY + 1, -1);
+            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(group.name(), col - 22), x + 28, rowY + 1, -1);
             Totals members = totals(group.id());
             String details = ui.tr(group.visible() ? "group_state_shown" : "group_state_hidden")
                             .getString()
                     + " · " + ui.tr("group_member_count", members.count()).getString()
                     + " · "
                     + ui.tr("group_area_total", formatLength(members.area())).getString();
-            g.drawString(
-                    ui.mc.font, ui.mc.font.plainSubstrByWidth(details, col - 22), x + 28, rowY + 11, Theme.TEXT_MUTED);
+            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(details, col - 22), x + 28, rowY + 11, Theme.TEXT_MUTED);
         }
         Group group = selectedGroup();
-        g.drawString(ui.mc.font, ui.tr("group_selected"), right, y + 34, Theme.TEXT_MUTED);
-        g.drawString(
+        g.text(ui.mc.font, ui.tr("group_selected"), right, y + 34, Theme.TEXT_MUTED);
+        g.text(
                 ui.mc.font,
                 ui.mc.font.plainSubstrByWidth(
                         group == null ? ui.tr("group_not_selected").getString() : group.name(), col),
@@ -418,7 +415,7 @@ final class GroupsWindow extends UiPart {
             double all = totals.computeIfAbsent(
                             "\u0000all", key -> new Totals(ui.areas().size(), totalArea(ui.areas())))
                     .area();
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(
                             ui.tr("groups_total", ui.areas().size(), formatLength(all))
@@ -427,7 +424,7 @@ final class GroupsWindow extends UiPart {
                     right,
                     y + 194,
                     Theme.TEXT_MUTED);
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(
                             ui.tr("groups_ungrouped", ungrouped.count(), formatLength(ungrouped.area()))
@@ -452,9 +449,8 @@ final class GroupsWindow extends UiPart {
         return areas.stream().mapToDouble(area -> area.geometry().area()).sum();
     }
 
-    void renderGroupChooser(GuiGraphics g, int x, int y, int w, int h) {
-        g.drawString(
-                ui.mc.font, ui.tr("group_picker_count", assignmentTargets.size()), x + 12, y + 32, Theme.TEXT_MUTED);
+    void renderGroupChooser(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        g.text(ui.mc.font, ui.tr("group_picker_count", assignmentTargets.size()), x + 12, y + 32, Theme.TEXT_MUTED);
         int rows = visibleAssignmentRows(h), count = ui.groups().size() + 1;
         List<Area> targets = ui.areas().stream()
                 .filter(a -> assignmentTargets.contains(a.id()))
@@ -471,7 +467,7 @@ final class GroupsWindow extends UiPart {
             String name = group == null ? ui.tr("group_none").getString() : group.name();
             if (group != null && !group.visible())
                 name += " · " + ui.tr("group_state_hidden").getString();
-            g.drawString(ui.mc.font, ui.mc.font.plainSubstrByWidth(name, w - 32), x + 16, rowY + 5, -1);
+            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(name, w - 32), x + 16, rowY + 5, -1);
         }
         if (!ui.message.isEmpty()) ui.areasWindow.renderManagementStatus(g, x, y, w, h, "group_picker_tooltip");
     }

@@ -1,7 +1,7 @@
 package dev.exactselection;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.util.List;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.world.phys.Vec3;
@@ -18,13 +18,13 @@ public final class AreaRenderingCheck {
                 "Regression case changed: native GUI no longer culls reverse-facing triangles");
         require(!AreaRenderPipelines.COLOR.isCull(), "Area triangles are still subject to face culling");
         require(
-                AreaRenderPipelines.COLOR.getVertexFormatMode() == VertexFormat.Mode.TRIANGLES,
+                AreaRenderPipelines.COLOR.getPrimitiveTopology() == PrimitiveTopology.TRIANGLES,
                 "Area pipeline has the wrong topology");
         require(
-                AreaRenderPipelines.COLOR.getUniforms().equals(RenderPipelines.GUI.getUniforms()),
+                AreaRenderPipelines.COLOR.getBindGroupLayouts().equals(RenderPipelines.GUI.getBindGroupLayouts()),
                 "Area pipeline is missing GUI transform uniforms");
         require(
-                AreaRenderPipelines.COLOR.getVertexShader().equals(RenderPipelines.GUI.getVertexShader()),
+                AreaRenderPipelines.COLOR.getShaders().equals(RenderPipelines.GUI.getShaders()),
                 "Area shader does not match the GUI vertex data");
         Vec3 center = new Vec3(-29999000.75, 64, 29999000.25);
         for (double angle : new double[] {0, Math.PI / 2, Math.PI, Math.PI * 1.5, 0.33, -1.27}) {

@@ -1,5 +1,6 @@
 package dev.exactselection;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -15,7 +16,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.sounds.SoundSource;
-import org.lwjgl.glfw.GLFW;
 import xaero.map.controls.ControlsRegister;
 import xaero.map.gui.GuiMap;
 
@@ -39,7 +39,7 @@ public class BugHuntGameTest extends MapUiGameTest {
 
     private void closeMap() {
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.screen == null);
+        c.waitFor(mc -> mc.gui.screen() == null);
         c.waitTicks(3);
     }
 
@@ -55,7 +55,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         rightClick((x1 + x2) / 2, (y1 + y2) / 2);
         press("quickMenuSave");
         typeInto(ui().field(ExactSelectionController.DialogField.NEW_AREA), name);
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(hasZone(name), "the zone was saved: " + name);
     }
 
@@ -64,12 +64,12 @@ public class BugHuntGameTest extends MapUiGameTest {
     }
 
     private void setup() {
-        world.getClientWorld().waitForChunksRender();
+        world.getConnection().waitForChunksRender();
         world.getServer().runCommand("gamemode creative @a");
         in.resizeWindow(1600, 900);
         c.runOnClient(mc -> {
             mc.options.guiScale().set(2);
-            mc.resizeDisplay();
+            mc.resizeGui();
         });
         c.waitTicks(10);
         openMap();
@@ -99,7 +99,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         }
         try (TestSingleplayerContext w = first.open()) {
             world = w;
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             c.waitTicks(10);
             openMap();
             section("back in the first world", this::backInFirstWorld);
@@ -180,12 +180,12 @@ public class BugHuntGameTest extends MapUiGameTest {
         click(300, 120);
         at(500, 300);
         double preview = msPerFrame(count + " zones, second corner");
-        key(GLFW.GLFW_KEY_ESCAPE);
-        key(GLFW.GLFW_KEY_O);
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_O);
         at(420, 210);
         double contour = msPerFrame(count + " zones, Polygon tool");
-        key(GLFW.GLFW_KEY_O);
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_O);
+        key(InputConstants.KEY_J);
         double window = msPerFrame(count + " zones, Areas window");
         shot("b02_zone_limit_areas_window");
         long t = System.nanoTime();
@@ -193,7 +193,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         press("areaClearSelection");
         System.out.println("E2E: speed select all + clear " + (System.nanoTime() - t) / 1000000
                 + " ms including two 560 ms pauses");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         press("toggle");
         at(400, 200);
         double off = msPerFrame(count + " zones, tool off, hover");
@@ -265,10 +265,10 @@ public class BugHuntGameTest extends MapUiGameTest {
         check(ui.rightClickMenu.quickMenu, "the menu still opens");
         press("quickMenuSave");
         check(ui.dialog == Dialog.NONE || !w("modalApply").active, "the menu cannot save either: window=" + ui.dialog);
-        key(GLFW.GLFW_KEY_ESCAPE);
-        if (ui.dialog != Dialog.NONE) key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
+        if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> ui.reset());
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         check(ui.dialog == Dialog.AREAS && w("areaRestore").visible, "Areas offers to restore");
         shot("b11_broken_areas");
         check(Files.readString(file).equals("{ broken"), "the broken file was left alone");
@@ -278,7 +278,7 @@ public class BugHuntGameTest extends MapUiGameTest {
                 "the previous version is back: " + ui.areas().size());
         check(Files.exists(file.resolveSibling(file.getFileName() + ".broken")), "the broken file is kept beside it");
         shot("b12_restored");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         saveZone("After restore", 500, 120, 580, 200);
         check(ui.areas().size() == count, "saving works again");
         closeMap();
@@ -291,7 +291,7 @@ public class BugHuntGameTest extends MapUiGameTest {
     private void teleport(String dimension, int y) {
         world.getServer().runCommand("execute in minecraft:" + dimension + " run tp @a 0 " + y + " 0");
         c.waitTicks(60);
-        boolean open = c.computeOnClient(mc -> mc.screen instanceof GuiMap);
+        boolean open = c.computeOnClient(mc -> mc.gui.screen() instanceof GuiMap);
         System.out.println("E2E: after teleport to " + dimension + " the map is " + (open ? "still open" : "closed")
                 + ", window=" + ui().dialog);
         if (!open) openMap();
@@ -303,7 +303,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         saveZone("Overworld zone", 400, 120, 480, 200);
         selectRect(400, 240, 520, 340);
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         check(ui.dialog == Dialog.AREAS, "Areas is open when the player changes dimension");
         teleport("the_nether", 100);
         shot("b20_nether_after_tp");
@@ -317,14 +317,14 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         saveZone("Nether zone", 400, 120, 480, 200);
         shot("b21_nether_zone");
-        key(GLFW.GLFW_KEY_R);
+        key(InputConstants.KEY_R);
         click(300, 300);
         click(420, 340);
         shot("b22_nether_ruler");
         String other = ui.rulerTool.rulerOtherDimensionText();
         check(other != null && !other.isEmpty(), "the ruler shows the Overworld distance: " + other);
-        key(GLFW.GLFW_KEY_ESCAPE);
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         selectRect(500, 240, 620, 340);
         rightClick(560, 290);
         press("centerButton");
@@ -336,7 +336,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         System.out.println("E2E: nether waypoint scale=" + scale + " inside=" + inside + " all=" + points());
         check(inside == 1, "the new waypoint lies inside the selection it came from");
         shot("b23_nether_waypoint");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(
                 c.computeOnClient(mc -> ui.waypoints
                                 .select(ui.context, ui.state.geometry())
@@ -362,7 +362,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         saveZone("First world zone", 400, 120, 480, 200);
         selectRect(500, 240, 620, 340);
-        key(GLFW.GLFW_KEY_O);
+        key(InputConstants.KEY_O);
         click(300, 300);
         click(380, 320);
         check(
@@ -428,12 +428,12 @@ public class BugHuntGameTest extends MapUiGameTest {
     }
 
     private void recover() {
-        boolean map = c.computeOnClient(mc -> mc.screen instanceof GuiMap);
+        boolean map = c.computeOnClient(mc -> mc.gui.screen() instanceof GuiMap);
         if (map) return;
         c.setScreen(() -> null);
         c.waitTick();
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.screen instanceof GuiMap, 300);
+        c.waitFor(mc -> mc.gui.screen() instanceof GuiMap, 300);
         c.waitTick();
     }
 
@@ -471,18 +471,18 @@ public class BugHuntGameTest extends MapUiGameTest {
         Set<String> skip = Set.of("pick", "openFolder", "importOpenFolder", "transferFolderButton", "openExportButton");
         int[][] sizes = {{1600, 900}, {1024, 640}, {854, 480}, {1280, 720}};
         int[] keys = {
-            GLFW.GLFW_KEY_ESCAPE,
-            GLFW.GLFW_KEY_ESCAPE,
-            GLFW.GLFW_KEY_ENTER,
-            GLFW.GLFW_KEY_TAB,
-            GLFW.GLFW_KEY_BACKSPACE,
-            GLFW.GLFW_KEY_DELETE,
-            GLFW.GLFW_KEY_O,
-            GLFW.GLFW_KEY_R,
-            GLFW.GLFW_KEY_J,
-            GLFW.GLFW_KEY_N,
-            GLFW.GLFW_KEY_LEFT,
-            GLFW.GLFW_KEY_HOME
+            InputConstants.KEY_ESCAPE,
+            InputConstants.KEY_ESCAPE,
+            InputConstants.KEY_RETURN,
+            InputConstants.KEY_TAB,
+            InputConstants.KEY_BACKSPACE,
+            InputConstants.KEY_DELETE,
+            InputConstants.KEY_O,
+            InputConstants.KEY_R,
+            InputConstants.KEY_J,
+            InputConstants.KEY_N,
+            InputConstants.KEY_LEFT,
+            InputConstants.KEY_HOME
         };
         for (int i = 0; i < steps; i++) {
             String op = "?";
@@ -510,27 +510,27 @@ public class BugHuntGameTest extends MapUiGameTest {
                         at(x, y);
                         pressMods(
                                 r.nextInt(5) == 0
-                                        ? GLFW.GLFW_MOD_SUPER
+                                        ? InputConstants.MOD_SUPER
                                         : r.nextInt(8) == 0
-                                                ? GLFW.GLFW_MOD_SHIFT
-                                                : r.nextInt(8) == 0 ? GLFW.GLFW_MOD_ALT : 0);
+                                                ? InputConstants.MOD_SHIFT
+                                                : r.nextInt(8) == 0 ? InputConstants.MOD_ALT : 0);
                     } else if (roll < 63) {
                         op = "double click";
                         at(x, y);
-                        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-                        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+                        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+                        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
                     } else if (roll < 70) {
                         op = "right click";
                         at(x, y);
-                        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+                        in.pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
                     } else if (roll < 75) {
                         op = "drag";
                         at(x, y);
-                        in.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+                        in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
                         c.waitTick();
                         at(x + r.nextInt(80) - 40, y + r.nextInt(80) - 40);
                         c.waitTick();
-                        in.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+                        in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
                     } else if (roll < 78) {
                         op = "same frame clicks";
                         in.setCursorPos(
@@ -540,10 +540,10 @@ public class BugHuntGameTest extends MapUiGameTest {
                                 y
                                         * c.computeOnClient(
                                                 mc -> (double) mc.getWindow().getGuiScale()));
-                        in.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-                        in.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-                        in.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-                        in.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+                        in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+                        in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+                        in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+                        in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
                     } else if (roll < 82) {
                         op = "scroll";
                         at(x, y);
@@ -551,13 +551,13 @@ public class BugHuntGameTest extends MapUiGameTest {
                     } else if (roll < 90) {
                         int k = keys[r.nextInt(keys.length)];
                         op = "key " + k;
-                        keyMods(k, r.nextInt(6) == 0 ? GLFW.GLFW_MOD_SHIFT : 0);
+                        keyMods(k, r.nextInt(6) == 0 ? InputConstants.MOD_SHIFT : 0);
                     } else if (roll < 94) {
                         int choice = r.nextInt(4);
                         op = "undo/redo " + choice;
-                        if (choice == 0) cmd(GLFW.GLFW_KEY_Y);
-                        else if (choice == 1) cmdShift(GLFW.GLFW_KEY_Z);
-                        else cmd(GLFW.GLFW_KEY_Z);
+                        if (choice == 0) cmd(InputConstants.KEY_Y);
+                        else if (choice == 1) cmdShift(InputConstants.KEY_Z);
+                        else cmd(InputConstants.KEY_Z);
                     } else if (roll < 98) {
                         op = "type";
                         in.typeChars(new String[] {"a", "12", "-", "Зона", "#ff0000", " "}[r.nextInt(6)]);
@@ -605,6 +605,6 @@ public class BugHuntGameTest extends MapUiGameTest {
 
     private void clickQuick(AbstractWidget w) {
         at(w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
-        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
     }
 }

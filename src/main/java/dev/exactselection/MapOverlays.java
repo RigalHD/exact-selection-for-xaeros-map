@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import xaero.map.WorldMap;
 import xaero.map.common.config.option.WorldMapProfiledConfigOptions;
@@ -24,7 +24,7 @@ final class MapOverlays extends UiPart {
         super(ui);
     }
 
-    void renderSavedAreas(GuiGraphics g, MapBridge.Frame frame, List<MapLabel> mapLabels) {
+    void renderSavedAreas(GuiGraphicsExtractor g, MapBridge.Frame frame, List<MapLabel> mapLabels) {
         Map<String, Group> groups = new HashMap<>();
         for (Group group : ui.groups()) groups.put(group.id(), group);
         boolean names = ui.areaStore.state().showNames();
@@ -152,7 +152,7 @@ final class MapOverlays extends UiPart {
         };
     }
 
-    void renderBounds(GuiGraphics g, MapBridge.Frame frame) {
+    void renderBounds(GuiGraphicsExtractor g, MapBridge.Frame frame) {
         SelectionBounds b = ui.state.bounds();
         if (ui.state.geometry() instanceof PolygonGeometry polygon) {
             GeometryScreenRenderer.draw(g, frame, polygon, ui.screen.width, ui.screen.height, 0x4059E3CE, ACCENT, 2.0);
@@ -202,7 +202,7 @@ final class MapOverlays extends UiPart {
                 int iconTop = (int) Math.floor(py - 42 * unit) - 1, iconBottom = (int) Math.ceil(py + unit) + 1;
                 if (iconRight < 0 || iconLeft > ui.screen.width || iconBottom < 0 || iconTop > ui.screen.height)
                     continue;
-                g.renderOutline(iconLeft, iconTop, iconRight - iconLeft, iconBottom - iconTop, Theme.WARNING);
+                g.outline(iconLeft, iconTop, iconRight - iconLeft, iconBottom - iconTop, Theme.WARNING);
             }
             g.disableScissor();
         }
@@ -232,18 +232,18 @@ final class MapOverlays extends UiPart {
         return (int) Math.max(min, Math.min(max, Math.floor(value)));
     }
 
-    void label(GuiGraphics g, Component text, int x, int y) {
+    void label(GuiGraphicsExtractor g, Component text, int x, int y) {
         label(g, text, x, y, ACCENT);
     }
 
-    void label(GuiGraphics g, Component text, int x, int y, int color) {
+    void label(GuiGraphicsExtractor g, Component text, int x, int y, int color) {
         int w = ui.mc.font.width(text);
         x = Math.max(w / 2 + 2, Math.min(ui.screen.width - w / 2 - 2, x));
         g.fill(x - w / 2 - 2, y - 1, x + (w + 1) / 2 + 2, y + 10, 0xB0101820);
-        g.drawCenteredString(ui.mc.font, text, x, y, color);
+        g.centeredText(ui.mc.font, text, x, y, color);
     }
 
-    private void renderHandles(GuiGraphics g, MapBridge.Frame frame, SelectionBounds b) {
+    private void renderHandles(GuiGraphicsExtractor g, MapBridge.Frame frame, SelectionBounds b) {
         double left = frame.screenX(b.minX()), right = frame.screenX((long) b.maxX() + 1);
         double top = frame.screenY(b.minZ()), bottom = frame.screenY((long) b.maxZ() + 1);
         int[][] points = {
@@ -262,8 +262,8 @@ final class MapOverlays extends UiPart {
     }
 
     /** A vertex, handle or ruler point: a dark square in a colored frame. */
-    static void marker(GuiGraphics g, int x, int y, int radius, int color) {
+    static void marker(GuiGraphicsExtractor g, int x, int y, int radius, int color) {
         g.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, Theme.MARKER);
-        g.renderOutline(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, color);
+        g.outline(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, color);
     }
 }

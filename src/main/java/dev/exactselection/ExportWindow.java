@@ -3,6 +3,7 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
 
+import com.mojang.blaze3d.Blaze3D;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -12,15 +13,17 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Util;
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
+import org.lwjgl.sdl.SDLDialog;
+import org.lwjgl.sdl.SDLProperties;
+import org.lwjgl.sdl.SDL_DialogFileCallback;
+import org.lwjgl.system.MemoryUtil;
 
 /**
  * The PNG export window: target folder, day or night, scale, saved areas and labels. The controller shows it as one
@@ -82,7 +85,7 @@ final class ExportWindow {
         standardFolder = button("export_default_folder", () -> folder.setValue(""));
         openFolder = button("import_open_folder", () -> {
             Path target = folder();
-            if (target != null && Files.isDirectory(target)) Util.getPlatform().openPath(target);
+            if (target != null && Files.isDirectory(target)) Blaze3D.openPath(target);
         });
         time = button("export_day", "export_time_tooltip", () -> {
             preferences.night = !preferences.night;
@@ -152,14 +155,40 @@ final class ExportWindow {
                 + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)) + ".png";
     }
 
-    /** The system folder picker; it blocks the game until it closes, like other mods' file dialogs. */
+    /**
+     * The system folder picker. SDL answers once the user closes it, possibly on another thread; the answer is applied
+     * on the game's thread.
+     */
     private void pickFolder(Consumer<String> report) {
+        int properties = 0;
         try {
             Path current = folder();
-            String chosen = TinyFileDialogs.tinyfd_selectFolderDialog(
-                    tr("export_pick_title").getString(), current == null ? "" : current.toString());
-            if (chosen != null && !chosen.isBlank()) folder.setValue(chosen);
+            int props = SDLProperties.SDL_CreateProperties();
+            properties = props;
+            SDLProperties.SDL_SetStringProperty(
+                    props,
+                    SDLDialog.SDL_PROP_FILE_DIALOG_TITLE_STRING,
+                    tr("export_pick_title").getString());
+            if (current != null)
+                SDLProperties.SDL_SetStringProperty(
+                        props, SDLDialog.SDL_PROP_FILE_DIALOG_LOCATION_STRING, current.toString());
+            SDL_DialogFileCallback[] callback = new SDL_DialogFileCallback[1];
+            callback[0] = SDL_DialogFileCallback.create((userdata, files, filter) -> {
+                // No list is an error; a list whose first entry is null means the user cancelled.
+                String chosen = files == 0 ? null : MemoryUtil.memUTF8Safe(MemoryUtil.memGetAddress(files));
+                boolean failed = files == 0;
+                Minecraft.getInstance().execute(() -> {
+                    // The dialog is closed: its callback and properties are no longer used.
+                    callback[0].free();
+                    SDLProperties.SDL_DestroyProperties(props);
+                    if (failed) report.accept(tr("export_pick_unavailable").getString());
+                    else if (chosen != null && !chosen.isBlank()) folder.setValue(chosen);
+                });
+            });
+            SDLDialog.SDL_ShowFileDialogWithProperties(SDLDialog.SDL_FILEDIALOG_OPENFOLDER, callback[0], 0L, props);
         } catch (Throwable unavailable) {
+            // The dialog did not open, so its callback will never free them.
+            if (properties != 0) SDLProperties.SDL_DestroyProperties(properties);
             report.accept(tr("export_pick_unavailable").getString());
         }
     }
@@ -217,10 +246,10 @@ final class ExportWindow {
                 && AreaExportService.fits(this.target.bounds(), windowScale);
     }
 
-    void render(GuiGraphics g, int x, int y, int w, String message) {
+    void render(GuiGraphicsExtractor g, int x, int y, int w, String message) {
         GeometryBounds b = target == null ? null : target.bounds();
         if (b != null)
-            g.drawString(
+            g.text(
                     mc.font,
                     mc.font.plainSubstrByWidth(
                             Component.literal(title.getString() + " · ")
@@ -230,18 +259,17 @@ final class ExportWindow {
                     x + 12,
                     y + 30,
                     -1);
-        g.drawString(mc.font, tr("export_folder"), x + 12, y + 46, Theme.TEXT_MUTED);
+        g.text(mc.font, tr("export_folder"), x + 12, y + 46, Theme.TEXT_MUTED);
         Path target = folder();
         String file = target == null
                 ? tr("export_folder_invalid").getString()
                 : target.resolve(fileName).toString();
         // Keep the end of a long path, where the file name is.
         String shown = tail(file, w - 24 - mc.font.width(tr("export_file", "").getString()));
-        g.drawString(
-                mc.font, tr("export_file", shown), x + 12, y + 104, target == null ? Theme.WARNING : Theme.TEXT_MUTED);
+        g.text(mc.font, tr("export_file", shown), x + 12, y + 104, target == null ? Theme.WARNING : Theme.TEXT_MUTED);
         if (b != null) {
             boolean fits = AreaExportService.fits(b, windowScale);
-            g.drawString(
+            g.text(
                     mc.font,
                     fits
                             ? tr("export_size", b.width() * windowScale, b.length() * windowScale)
@@ -251,7 +279,7 @@ final class ExportWindow {
                     fits ? Theme.TEXT_MUTED : Theme.WARNING);
         }
         if (!message.isEmpty())
-            g.drawString(
+            g.text(
                     mc.font,
                     mc.font.plainSubstrByWidth(message, w - 24),
                     x + 12,
@@ -266,9 +294,9 @@ final class ExportWindow {
     }
 
     /** Drawn above the widgets: the default folder stays greyed in the empty field; the end of the path is kept. */
-    void renderPlaceholder(GuiGraphics g, boolean focused) {
+    void renderPlaceholder(GuiGraphicsExtractor g, boolean focused) {
         if (!folder.visible || !folder.getValue().isEmpty() || focused) return;
         String path = tail(defaultFolder.get().toString(), folder.getWidth() - 8);
-        g.drawString(mc.font, path, folder.getX() + 4, folder.getY() + (folder.getHeight() - 8) / 2, 0xFF707A84);
+        g.text(mc.font, path, folder.getX() + 4, folder.getY() + (folder.getHeight() - 8) / 2, 0xFF707A84);
     }
 }

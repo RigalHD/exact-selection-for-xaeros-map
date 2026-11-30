@@ -4,7 +4,7 @@ import dev.exactselection.ExactSelectionController;
 import dev.exactselection.MapBridge;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -102,93 +102,66 @@ public abstract class GuiMapMixin extends Screen implements MapBridge {
         super(title);
     }
 
-    // Both selectors are intentional: Xaero's methods are named in dev and intermediary in-game.
-    @Inject(
-            method = {"init", "method_25426"},
-            at = @At("TAIL"))
+    @Inject(method = "init", at = @At("TAIL"))
     private void exactselection$init(CallbackInfo ci) {
         if (exactselection$controller == null)
             exactselection$controller = ExactSelectionController.forScreen((GuiMap) (Object) this, this);
         exactselection$controller.init();
     }
 
-    @Inject(
-            method = {"render", "method_25394"},
-            at = @At("HEAD"))
-    private void exactselection$beforeRender(GuiGraphics g, int x, int y, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void exactselection$beforeRender(GuiGraphicsExtractor g, int x, int y, float delta, CallbackInfo ci) {
         if (exactselection$controller != null) exactselection$controller.beforeRender(x, y);
     }
 
     @Inject(
-            method = {"render", "method_25394"},
-            at = {
-                @At(
-                        value = "INVOKE",
-                        target = "Lxaero/lib/client/gui/ScreenBase;render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V"),
-                @At(
-                        value = "INVOKE",
-                        target = "Lxaero/lib/client/gui/ScreenBase;method_25394(Lnet/minecraft/class_332;IIF)V")
-            },
+            method = "extractRenderState",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lxaero/lib/client/gui/ScreenBase;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
             require = 1,
             allow = 1)
-    private void exactselection$mapOverlays(GuiGraphics g, int x, int y, float delta, CallbackInfo ci) {
+    private void exactselection$mapOverlays(GuiGraphicsExtractor g, int x, int y, float delta, CallbackInfo ci) {
         if (exactselection$controller != null) exactselection$controller.renderMapOverlays(g, x, y);
     }
 
-    @Inject(
-            method = {"render", "method_25394"},
-            at = @At("TAIL"))
-    private void exactselection$render(GuiGraphics g, int x, int y, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void exactselection$render(GuiGraphicsExtractor g, int x, int y, float delta, CallbackInfo ci) {
         if (exactselection$controller != null) exactselection$controller.render(g, x, y, delta);
     }
 
-    @Inject(
-            method = {"mouseClicked", "method_25402"},
-            at = @At("HEAD"),
-            cancellable = true)
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void exactselection$click(MouseButtonEvent event, boolean twice, CallbackInfoReturnable<Boolean> cir) {
         if (exactselection$controller != null && exactselection$controller.mouseClicked(event, twice))
             cir.setReturnValue(true);
     }
 
-    @Inject(
-            method = {"mouseReleased", "method_25406"},
-            at = @At("HEAD"),
-            cancellable = true)
+    @Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
     private void exactselection$release(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
         if (exactselection$controller != null && exactselection$controller.mouseReleased(event))
             cir.setReturnValue(true);
     }
 
-    @Inject(
-            method = {"mouseScrolled", "method_25401"},
-            at = @At("HEAD"),
-            cancellable = true)
+    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
     private void exactselection$scroll(
             double x, double y, double horizontal, double vertical, CallbackInfoReturnable<Boolean> cir) {
         if (exactselection$controller != null && exactselection$controller.mouseScrolled(x, y, vertical))
             cir.setReturnValue(true);
     }
 
-    @Inject(
-            method = {"keyPressed", "method_25404"},
-            at = @At("HEAD"),
-            cancellable = true)
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void exactselection$key(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
         if (exactselection$controller != null && exactselection$controller.keyPressed(event)) cir.setReturnValue(true);
     }
 
-    @Inject(
-            method = {"keyReleased", "method_16803"},
-            at = @At("HEAD"))
+    @Inject(method = "keyReleased", at = @At("HEAD"))
     private void exactselection$keyReleased(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
         if (exactselection$controller != null) exactselection$controller.keyReleased(event);
     }
 
-    @Inject(
-            method = {"charTyped", "method_25400"},
-            at = @At("HEAD"),
-            cancellable = true)
+    @Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)
     private void exactselection$character(CharacterEvent event, CallbackInfoReturnable<Boolean> cir) {
         if (exactselection$controller != null && exactselection$controller.charTyped(event)) cir.setReturnValue(true);
     }
@@ -232,13 +205,14 @@ public abstract class GuiMapMixin extends Screen implements MapBridge {
     }
 
     @Inject(
-            method = {"render", "method_25394"},
+            method = "extractRenderState",
             at =
                     @At(
                             value = "FIELD",
                             target = "Lxaero/map/file/MapSaveLoad;mainTextureLevel:I",
                             opcode = Opcodes.PUTFIELD))
-    private void exactselection$keepZoomCursorAnchor(GuiGraphics g, int x, int y, float delta, CallbackInfo ci) {
+    private void exactselection$keepZoomCursorAnchor(
+            GuiGraphicsExtractor g, int x, int y, float delta, CallbackInfo ci) {
         if (!exactselection$zoomAnchorActive) return;
         if (exactselection$controller == null || !exactselection$controller.enabled() || scale <= 0) {
             exactselection$zoomAnchorActive = false;
@@ -272,9 +246,7 @@ public abstract class GuiMapMixin extends Screen implements MapBridge {
         if (exactselection$controller != null && exactselection$controller.enabled()) ci.cancel();
     }
 
-    @Inject(
-            method = {"removed", "method_25432"},
-            at = @At("HEAD"))
+    @Inject(method = "removed", at = @At("HEAD"))
     private void exactselection$removed(CallbackInfo ci) {
         exactselection$zoomAnchorActive = false;
         if (exactselection$controller != null) exactselection$controller.suspend();

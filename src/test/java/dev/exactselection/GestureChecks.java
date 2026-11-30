@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.UiHarness.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -9,18 +10,17 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
-import org.lwjgl.glfw.GLFW;
-import sun.misc.Unsafe;
 import xaero.map.gui.GuiMap;
 
 /** Pressing and dragging on the map, and the right-click menu. */
 final class GestureChecks {
     private GestureChecks() {}
 
-    static void checkGeometryGestures(ExactSelectionController controller, GuiMap map, Unsafe unsafe) throws Exception {
+    static void checkGeometryGestures(ExactSelectionController controller, GuiMap map, Allocator unsafe)
+            throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
         boolean initialChunks = (Boolean) get(controller, "chunks");
@@ -43,8 +43,8 @@ final class GestureChecks {
                 "Clicking a chunk-snapped handle changed its edge without movement");
 
         set(controller, "chunks", false);
-        controller.mouseClicked(left(450, 300, GLFW.GLFW_MOD_SHIFT), false);
-        controller.mouseReleased(left(480, 300, GLFW.GLFW_MOD_SHIFT));
+        controller.mouseClicked(left(450, 300, InputConstants.MOD_SHIFT), false);
+        controller.mouseReleased(left(480, 300, InputConstants.MOD_SHIFT));
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "Pointer movement between the last frame and release was lost");
@@ -93,7 +93,7 @@ final class GestureChecks {
                 ((List<?>) get(polygon(controller), "draft")).size() == 1
                         && selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A click on a handle in contour mode did not add a vertex or changed the frame");
-        key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+        key(controller, InputConstants.KEY_ESCAPE, 0);
         require(!(Boolean) get(polygon(controller), "mode"), "Esc did not leave contour mode");
         selection.set(new SelectionBounds(110, 80, 269, 239));
         selection.reset();
@@ -124,8 +124,8 @@ final class GestureChecks {
         PolygonGeometry polygon = new PolygonGeometry(List.of(
                 new GridPoint(80, 80), new GridPoint(100, 80), new GridPoint(100, 100), new GridPoint(80, 100)));
         selection.setGeometry(polygon);
-        controller.mouseClicked(left(410, 270, GLFW.GLFW_MOD_SHIFT), false);
-        controller.mouseReleased(left(431, 270, GLFW.GLFW_MOD_SHIFT));
+        controller.mouseClicked(left(410, 270, InputConstants.MOD_SHIFT), false);
+        controller.mouseReleased(left(431, 270, InputConstants.MOD_SHIFT));
         require(
                 selection.geometry().equals(polygon.translated(21, 0)),
                 "Rectangle chunk snapping leaked into polygon movement");
@@ -249,7 +249,7 @@ final class GestureChecks {
         System.out.println("PASS: edge crossing keeps sizes, release after context loss, and on-side vertex insertion");
     }
 
-    static void checkPrecisePointer(ExactSelectionController controller, Minecraft minecraft, Unsafe unsafe)
+    static void checkPrecisePointer(ExactSelectionController controller, Minecraft minecraft, Allocator unsafe)
             throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
@@ -299,7 +299,7 @@ final class GestureChecks {
                             && ((Button) get(controller, "quickMenuSave")).visible
                             && !((Button) get(controller, "quickMenuDelete")).visible,
                     "A new selection did not offer Save and Clear");
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             require(
                     !(Boolean) get(controller, "quickMenu") && selection.bounds() != null,
                     "Esc did not just close the quick menu");
@@ -314,7 +314,7 @@ final class GestureChecks {
             require(
                     window(controller).equals("MOVE") && !(Boolean) get(controller, "quickMenu"),
                     "Quick Move did not open its window");
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             require(!((Button) get(controller, "sizeButton")).visible, "Size is still shown outside the quick menu");
             selection.setGeometry(new PolygonGeometry(List.of(
                     new GridPoint(80, 80), new GridPoint(239, 80), new GridPoint(239, 239), new GridPoint(80, 239))));
@@ -325,7 +325,7 @@ final class GestureChecks {
                     !((Button) get(controller, "sizeButton")).visible
                             && ((Button) get(controller, "moveButton")).visible,
                     "A polygon's quick menu offered Size or lost Move");
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
 
             var area = SavedAreaStore.create("Edited", new SelectionBounds(80, 80, 239, 239), 0x123456, 25, null);
             store.replace(new SavedAreaStore.State(List.of(area), List.of(), true, true));

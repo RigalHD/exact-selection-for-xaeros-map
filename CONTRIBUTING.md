@@ -17,7 +17,7 @@ Saved areas live in `config/xaero-exact-selection/`. An area file names the worl
 
 ## Building and checking
 
-You need Java 21. The Gradle wrapper downloads everything else, including the Xaero mods.
+You need Java 25 to run Gradle; if it is missing, the wrapper downloads it, as it does everything else, including the Xaero mods.
 
 ```sh
 ./gradlew build

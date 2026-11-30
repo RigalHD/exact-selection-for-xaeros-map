@@ -4,6 +4,7 @@ import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.SelectionPanel.formatLength;
 import static dev.exactselection.Theme.ACCENT;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
@@ -22,14 +23,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
-import org.lwjgl.glfw.GLFW;
 
 /** The Areas window: its list with search and checked rows, the details of the checked area and its buttons. */
 final class AreasWindow extends UiPart {
@@ -154,7 +154,7 @@ final class AreasWindow extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             renderAreasDialog(g, r.x(), r.y(), r.width(), r.height());
         }
 
@@ -565,11 +565,11 @@ final class AreasWindow extends UiPart {
         return group == null ? ui.tr("group_none").getString() : group.name();
     }
 
-    void renderAreasDialog(GuiGraphics g, int x, int y, int w, int h) {
+    void renderAreasDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         if (areaDeleteConfirmation) {
-            g.drawCenteredString(
+            g.centeredText(
                     ui.mc.font, ui.tr("area_delete_confirm", selectedAreas().size()), x + w / 2, y + h / 2 - 12, -1);
-            g.drawCenteredString(ui.mc.font, ui.tr("area_delete_undoable"), x + w / 2, y + h / 2 + 6, Theme.TEXT_MUTED);
+            g.centeredText(ui.mc.font, ui.tr("area_delete_undoable"), x + w / 2, y + h / 2 + 6, Theme.TEXT_MUTED);
             return;
         }
         int col = (w - 36) / 2, right = x + w - col - 12;
@@ -577,7 +577,7 @@ final class AreasWindow extends UiPart {
         int rows = visibleAreaDialogRows(h);
         Span search = areaSearchSpan(x, col);
         if (search.x() > x + 12 || !search.fits())
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(
                             ui.tr("area_list_count", selectedAreaIds.size()).getString(), 76),
@@ -586,7 +586,7 @@ final class AreasWindow extends UiPart {
                     Theme.TEXT_MUTED);
         g.fill(x + 10, y + 46, x + 14 + col, y + h - 98, Theme.LIST_BACKGROUND);
         if (areas.isEmpty())
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     ui.tr(ui.areas().isEmpty() ? "areas_empty" : "area_search_empty"),
                     x + 16,
@@ -597,11 +597,11 @@ final class AreasWindow extends UiPart {
             int rowY = y + 48 + i * 20;
             boolean checked = selectedAreaIds.contains(area.id());
             if (checked) g.fill(x + 10, rowY, x + 14 + col, rowY + 20, Theme.ROW_CHECKED);
-            g.renderOutline(x + 14, rowY + 4, 9, 9, checked ? ACCENT : Theme.INACTIVE);
-            if (checked) g.drawString(ui.mc.font, "x", x + 16, rowY + 4, ACCENT);
+            g.outline(x + 14, rowY + 4, 9, 9, checked ? ACCENT : Theme.INACTIVE);
+            if (checked) g.text(ui.mc.font, "x", x + 16, rowY + 4, ACCENT);
             g.fill(x + 28, rowY + 4, x + 34, rowY + 10, 0xFF000000 | area.color());
-            g.drawString(ui.mc.font, ui.mc.font.plainSubstrByWidth(area.name(), col - 30), x + 39, rowY + 1, -1);
-            g.drawString(
+            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(area.name(), col - 30), x + 39, rowY + 1, -1);
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(areaVisibilityDescription(area), col - 30),
                     x + 39,
@@ -610,11 +610,11 @@ final class AreasWindow extends UiPart {
         }
         if (ui.autosave.enabled()) {
             String indicator = "● " + ui.tr("autosave_indicator").getString();
-            g.drawString(ui.mc.font, indicator, x + w - 36 - ui.mc.font.width(indicator), y + h - 20, ACCENT);
+            g.text(ui.mc.font, indicator, x + w - 36 - ui.mc.font.width(indicator), y + h - 20, ACCENT);
         }
         if (autosaveOpen) {
-            g.drawString(ui.mc.font, ui.tr("autosave_title"), right, y + 34, ACCENT);
-            g.drawString(
+            g.text(ui.mc.font, ui.tr("autosave_title"), right, y + 34, ACCENT);
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(ui.tr("autosave_hint").getString(), col),
                     right,
@@ -623,7 +623,7 @@ final class AreasWindow extends UiPart {
             renderManagementStatus(g, x, y, w, h, "areas_selection_hint");
             return;
         }
-        g.drawString(ui.mc.font, ui.tr("area_name_label"), right, y + 34, Theme.TEXT_MUTED);
+        g.text(ui.mc.font, ui.tr("area_name_label"), right, y + 34, Theme.TEXT_MUTED);
         int selectedTop = selectedSectionTop(y, h);
         dialogSection(g, ui.tr("selected_header"), right, selectedTop, col);
         placeAreaInfo(y, h, right, g, col);
@@ -720,7 +720,7 @@ final class AreasWindow extends UiPart {
     }
 
     /** Lays out (g == null) or draws the area details. */
-    private void placeAreaInfo(int y, int h, int right, GuiGraphics g, int col) {
+    private void placeAreaInfo(int y, int h, int right, GuiGraphicsExtractor g, int col) {
         Area area = selectedAreaIds.size() == 1 ? selectedArea() : null;
         if (area != null && g == null)
             areaCopies.forEach((copy, button) -> {
@@ -738,8 +738,8 @@ final class AreasWindow extends UiPart {
     }
 
     /** A titled divider inside a window column. */
-    private void dialogSection(GuiGraphics g, Component text, int x, int y, int width) {
-        g.drawString(ui.mc.font, text, x, y, Theme.TEXT_MUTED);
+    private void dialogSection(GuiGraphicsExtractor g, Component text, int x, int y, int width) {
+        g.text(ui.mc.font, text, x, y, Theme.TEXT_MUTED);
         int start = x + 4 + ui.mc.font.width(text);
         g.fill(start, y + 4, x + width, y + 5, Theme.BORDER);
     }
@@ -753,13 +753,13 @@ final class AreasWindow extends UiPart {
                 + (group == null ? ui.tr("group_none").getString() : group.name());
     }
 
-    void renderManagementStatus(GuiGraphics g, int x, int y, int w, int h, String hint) {
+    void renderManagementStatus(GuiGraphicsExtractor g, int x, int y, int w, int h, String hint) {
         String text = ui.message.isEmpty()
                 ? ui.tr(ui.loadFailed ? ui.loadFailedKey() : hint).getString()
                 : ui.message;
         // In Areas the right half of the bottom row holds the autosave button.
         int textWidth = ui.dialog == Dialog.AREAS ? (w - 36) / 2 : w - 24;
-        g.drawString(
+        g.text(
                 ui.mc.font,
                 ui.mc.font.plainSubstrByWidth(text, textWidth),
                 x + 12,
@@ -779,7 +779,10 @@ final class AreasWindow extends UiPart {
                 ui.areaEdits.flushDraft();
                 // A second plain click on a row shows the area; 500 ms as for sides and vertices on the map.
                 boolean plain = event.x() >= x + 27
-                        && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER | GLFW.GLFW_MOD_SHIFT))
+                        && (event.modifiers()
+                                        & (InputConstants.MOD_CONTROL
+                                                | InputConstants.MOD_SUPER
+                                                | InputConstants.MOD_SHIFT))
                                 == 0;
                 boolean again = plain && area.id().equals(lastRowId) && Util.getMillis() - lastRowAt < 500;
                 lastRowId = plain && !again ? area.id() : null;
@@ -790,9 +793,9 @@ final class AreasWindow extends UiPart {
                 }
                 // Like file managers: Ctrl/Cmd (or the checkbox) toggles one row, Shift checks the range
                 // from the last plainly clicked row, and both together add that range.
-                boolean toggle =
-                        event.x() < x + 27 || (event.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0;
-                boolean range = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+                boolean toggle = event.x() < x + 27
+                        || (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0;
+                boolean range = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
                 int anchor = -1;
                 for (int i = 0; i < areas.size(); i++) if (areas.get(i).id().equals(areaAnchorId)) anchor = i;
                 if (range && anchor >= 0) {

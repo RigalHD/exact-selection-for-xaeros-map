@@ -1,10 +1,10 @@
 package dev.exactselection;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.sounds.SoundSource;
-import org.lwjgl.glfw.GLFW;
 import xaero.map.controls.ControlsRegister;
 import xaero.map.gui.GuiMap;
 
@@ -16,11 +16,11 @@ public class LayersGameTest extends MapUiGameTest {
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         try (TestSingleplayerContext w = c.worldBuilder().create()) {
-            w.getClientWorld().waitForChunksRender();
+            w.getConnection().waitForChunksRender();
             in.resizeWindow(1600, 900);
             c.runOnClient(mc -> {
                 mc.options.guiScale().set(2);
-                mc.resizeDisplay();
+                mc.resizeGui();
             });
             c.waitTicks(10);
             in.pressKey(ControlsRegister.keyOpenMap);
@@ -67,15 +67,15 @@ public class LayersGameTest extends MapUiGameTest {
         check(
                 ui.rightClickMenu.quickMenu && !w("quickMenuRaise").active && w("quickMenuLower").active,
                 "the menu stays open and up is over");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         at(20, 20);
         c.waitTicks(3);
         shot("l2_red_on_top");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(order().equals(List.of("Красная", "Синяя")), "undo restores the order: " + order());
         c.waitTicks(3);
         shot("l3_undone");
-        cmdShift(GLFW.GLFW_KEY_Z);
+        cmdShift(InputConstants.KEY_Z);
         check(order().equals(List.of("Синяя", "Красная")), "redo moves it up again: " + order());
 
         press("areasButton");
@@ -119,7 +119,7 @@ public class LayersGameTest extends MapUiGameTest {
         GridPoint v = start.get(1);
         // Hold the button on the vertex, go off the lines through its neighbours, then press and release Shift.
         at(sx(v.x()), sy(v.z()));
-        in.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
         at(sx(v.x()) + 8, sy(v.z()) + 14);
         c.waitTicks(3);
@@ -131,7 +131,7 @@ public class LayersGameTest extends MapUiGameTest {
                         && free.x() != start.get(2).x(),
                 "without Shift the vertex is free: " + free);
         shot("s0_free");
-        in.holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+        in.holdKey(InputConstants.KEY_LSHIFT);
         c.waitTicks(3);
         GridPoint held = c.computeOnClient(mc -> ui.state.geometry().vertices().get(1));
         check(
@@ -141,9 +141,9 @@ public class LayersGameTest extends MapUiGameTest {
                         || held.z() == start.get(2).z(),
                 "Shift lines it up: " + held + " of " + start);
         shot("s1_shift");
-        in.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
-        in.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+        in.releaseKey(InputConstants.KEY_LSHIFT);
         c.waitTicks(3);
         check(
                 c.computeOnClient(mc -> ui.state.geometry().vertices().get(1)).equals(held),

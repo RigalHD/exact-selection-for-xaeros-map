@@ -1,5 +1,6 @@
 package dev.exactselection;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import java.util.List;
@@ -9,7 +10,6 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.glfw.GLFW;
 import xaero.map.controls.ControlsRegister;
 
 /** Mouse and keyboard from Xaero's screen: each event goes to the window, panel or map tool it belongs to. */
@@ -19,8 +19,8 @@ final class InputRouter extends UiPart {
     }
 
     boolean mouseClicked(MouseButtonEvent event, boolean twice) {
-        ui.shiftDown = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
-        ui.altDown = (event.modifiers() & GLFW.GLFW_MOD_ALT) != 0;
+        ui.shiftDown = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
+        ui.altDown = (event.modifiers() & InputConstants.MOD_ALT) != 0;
         ui.checkedFrame();
         if (ui.dialog != Dialog.NONE) {
             for (AbstractWidget widget : ui.widgets) {
@@ -31,7 +31,7 @@ final class InputRouter extends UiPart {
                     return true;
                 }
             }
-            if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
                 Rect r = ui.windows.dialogRect();
                 ui.windows.window().click(event, r);
             }
@@ -62,29 +62,29 @@ final class InputRouter extends UiPart {
     }
 
     boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && ui.dragging) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.dragging) {
             ui.dragging = false;
             // A right click that did not pan the map opens the quick actions of the selection or saved area under it.
             if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) < 4
                     && ui.enabled()
                     && ui.rightClickMenu.openQuickMenu(ui.checkedFrame(), event.x(), event.y())) return true;
         }
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
                 && ui.colorWindows.pickerDrag != ColorWindows.PickerDrag.NONE) {
             ui.colorWindows.dragPicker(event.x(), event.y());
             ui.colorWindows.endPickerDrag();
             return true;
         }
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && ui.waypointsWindow.scrollbarDragging) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.waypointsWindow.scrollbarDragging) {
             ui.waypointsWindow.dragWaypointScrollbar(event.y());
             ui.waypointsWindow.endScrollbarDrag();
             return true;
         }
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && ui.rulerTool.pressed) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.rulerTool.pressed) {
             ui.rulerTool.releaseRuler(event);
             return true;
         }
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && ui.gesture instanceof MapGesture.Held held) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.gesture instanceof MapGesture.Held held) {
             ui.mapPointer.releaseHeld(event, held);
             return true;
         }
@@ -120,33 +120,36 @@ final class InputRouter extends UiPart {
     }
 
     void keyReleased(KeyEvent event) {
-        ui.shiftDown = event.key() != GLFW.GLFW_KEY_LEFT_SHIFT
-                && event.key() != GLFW.GLFW_KEY_RIGHT_SHIFT
-                && (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
-        ui.altDown = event.key() != GLFW.GLFW_KEY_LEFT_ALT
-                && event.key() != GLFW.GLFW_KEY_RIGHT_ALT
-                && (event.modifiers() & GLFW.GLFW_MOD_ALT) != 0;
+        ui.shiftDown = event.key() != InputConstants.KEY_LSHIFT
+                && event.key() != InputConstants.KEY_RSHIFT
+                && (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
+        ui.altDown = event.key() != InputConstants.KEY_LALT
+                && event.key() != InputConstants.KEY_RALT
+                && (event.modifiers() & InputConstants.MOD_ALT) != 0;
     }
 
     boolean keyPressed(KeyEvent event) {
-        ui.shiftDown = event.key() == GLFW.GLFW_KEY_LEFT_SHIFT
-                || event.key() == GLFW.GLFW_KEY_RIGHT_SHIFT
-                || (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
-        ui.altDown = event.key() == GLFW.GLFW_KEY_LEFT_ALT
-                || event.key() == GLFW.GLFW_KEY_RIGHT_ALT
-                || (event.modifiers() & GLFW.GLFW_MOD_ALT) != 0;
+        ui.shiftDown = event.key() == InputConstants.KEY_LSHIFT
+                || event.key() == InputConstants.KEY_RSHIFT
+                || (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
+        ui.altDown = event.key() == InputConstants.KEY_LALT
+                || event.key() == InputConstants.KEY_RALT
+                || (event.modifiers() & InputConstants.MOD_ALT) != 0;
         if (!ui.enabled()) return false;
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
             escape();
             return true;
         }
-        boolean enter = event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER;
+        boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
         boolean editing = ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field);
-        if (ui.rulerTool.mode && ui.dialog == Dialog.NONE && !editing && event.key() == GLFW.GLFW_KEY_BACKSPACE) {
+        if (ui.rulerTool.mode && ui.dialog == Dialog.NONE && !editing && event.key() == InputConstants.KEY_BACKSPACE) {
             ui.rulerTool.removeLastPoint();
             return true;
         }
-        if (ui.polygonTool.mode && ui.dialog == Dialog.NONE && !editing && event.key() == GLFW.GLFW_KEY_BACKSPACE) {
+        if (ui.polygonTool.mode
+                && ui.dialog == Dialog.NONE
+                && !editing
+                && event.key() == InputConstants.KEY_BACKSPACE) {
             ui.polygonTool.removeLastPolygonPoint();
             return true;
         }
@@ -159,13 +162,15 @@ final class InputRouter extends UiPart {
                 || ui.dialog == Dialog.AREAS
                 || ui.dialog == Dialog.GROUPS
                 || ui.dialog == Dialog.WAYPOINTS;
-        if (!editing && undoable && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0) {
-            if (event.key() == GLFW.GLFW_KEY_Z) {
-                if ((event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0) ui.redo();
+        if (!editing
+                && undoable
+                && (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) {
+            if (event.key() == InputConstants.KEY_Z) {
+                if ((event.modifiers() & InputConstants.MOD_SHIFT) != 0) ui.redo();
                 else ui.undo();
                 return true;
             }
-            if (event.key() == GLFW.GLFW_KEY_Y) {
+            if (event.key() == InputConstants.KEY_Y) {
                 ui.redo();
                 return true;
             }
@@ -194,8 +199,8 @@ final class InputRouter extends UiPart {
                 return true;
             }
         }
-        if (event.key() == GLFW.GLFW_KEY_TAB) {
-            moveFocus((event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0 ? -1 : 1);
+        if (event.key() == InputConstants.KEY_TAB) {
+            moveFocus((event.modifiers() & InputConstants.MOD_SHIFT) != 0 ? -1 : 1);
             return true;
         }
         if (ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field)) {

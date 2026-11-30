@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.UiHarness.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,12 +11,10 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.joml.Matrix3x2fStack;
-import org.lwjgl.glfw.GLFW;
-import sun.misc.Unsafe;
 import xaero.map.gui.GuiMap;
 
 /** The ruler and its routes, the tool keys and snapping to other zones. */
@@ -26,7 +25,7 @@ final class ToolChecks {
             ExactSelectionController controller,
             Minecraft minecraft,
             SavedAreaStore store,
-            Unsafe unsafe,
+            Allocator unsafe,
             MapBridge.Context context)
             throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
@@ -68,11 +67,12 @@ final class ToolChecks {
             // A point snaps to the nearest block corner, like a contour vertex.
             require(
                     controller.mouseClicked(
-                            new MouseButtonEvent(400.4, 199.6, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0)),
+                            new MouseButtonEvent(
+                                    400.4, 199.6, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)),
                             false),
                     "Ruler press was not captured");
             controller.mouseReleased(
-                    new MouseButtonEvent(400.4, 199.6, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0)));
+                    new MouseButtonEvent(400.4, 199.6, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)));
             require(get(ruler(controller), "pointB") == null, "A single click set both ruler points");
             clickMap(controller, 430, 240, 0);
             require(
@@ -114,7 +114,7 @@ final class ToolChecks {
                     "A ruler drag did not measure from press to release");
             // Shift keeps B on A's row or column.
             clickMap(controller, 400, 200, 0);
-            clickMap(controller, 460, 210, GLFW.GLFW_MOD_SHIFT);
+            clickMap(controller, 460, 210, InputConstants.MOD_SHIFT);
             require(new GridPoint(140, 20).equals(get(ruler(controller), "pointB")), "Shift did not align B with A");
             require(call(controller, "rulerOtherDimensionText") == null, "An unknown dimension got a Nether distance");
             set(
@@ -146,11 +146,11 @@ final class ToolChecks {
                             .allMatch(event -> event.stratum() < label.stratum()),
                     "The ruler label is covered by area names");
             // Esc clears the measurement, then turns the ruler off; the selection stays.
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             require(
                     (boolean) get(ruler(controller), "mode") && get(ruler(controller), "pointA") == null,
                     "Esc did not clear the measurement first");
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             require(
                     !(boolean) get(ruler(controller), "mode")
                             && selection.snapshot().equals(before),
@@ -185,7 +185,7 @@ final class ToolChecks {
             GuiMap map, MapBridge bridge, Minecraft minecraft, Path directory, MapBridge.Context context)
             throws Exception {
         Object children = get(map, "children");
-        int left = GLFW.GLFW_MOUSE_BUTTON_LEFT;
+        int left = InputConstants.MOUSE_BUTTON_LEFT;
         try {
             // Saved: outer corners (0, 0) to (100, 100), on screen 320..420 x 180..280; one block is one pixel.
             ExactSelectionController contour = toolOn(map, bridge, minecraft, directory, context, true, "snap-contour");
@@ -193,7 +193,7 @@ final class ToolChecks {
             mapClick(contour, 316, 176, left);
             mapClick(contour, 316, 230, left);
             mapClick(contour, 290, 230, left);
-            clickMap(contour, 317, 283, GLFW.GLFW_MOD_ALT);
+            clickMap(contour, 317, 283, InputConstants.MOD_ALT);
             require(
                     draft(contour)
                             .equals(List.of(
@@ -273,10 +273,15 @@ final class ToolChecks {
     }
 
     static void checkRoutes(
-            GuiMap map, MapBridge bridge, Minecraft minecraft, Unsafe unsafe, Path directory, MapBridge.Context context)
+            GuiMap map,
+            MapBridge bridge,
+            Minecraft minecraft,
+            Allocator unsafe,
+            Path directory,
+            MapBridge.Context context)
             throws Exception {
         Object children = get(map, "children");
-        int left = GLFW.GLFW_MOUSE_BUTTON_LEFT;
+        int left = InputConstants.MOUSE_BUTTON_LEFT;
         try {
             ExactSelectionController routes = toolOn(map, bridge, minecraft, directory, context, true, "routes");
             SavedAreaStore store = (SavedAreaStore) get(routes, "areaStore");
@@ -287,15 +292,15 @@ final class ToolChecks {
             mapClick(routes, 100, 300, left);
             mapClick(routes, 160, 300, left);
             require((double) call(get(routes, "rulerTool"), "distance") == 60, "The ruler's first segment is wrong");
-            clickMap(routes, 160, 340, GLFW.GLFW_MOD_CONTROL);
-            clickMap(routes, 160, 340, GLFW.GLFW_MOD_CONTROL);
+            clickMap(routes, 160, 340, InputConstants.MOD_CONTROL);
+            clickMap(routes, 160, 340, InputConstants.MOD_CONTROL);
             require((double) call(get(routes, "rulerTool"), "distance") == 100, "The route's length is wrong");
-            key(routes, GLFW.GLFW_KEY_BACKSPACE, 0);
+            key(routes, InputConstants.KEY_BACKSPACE, 0);
             require(
                     (double) call(get(routes, "rulerTool"), "distance") == 60,
                     "Backspace did not take the last point back");
             // Cmd does the same on a Mac, where Minecraft turns Ctrl + left click into a right click.
-            clickMap(routes, 160, 340, GLFW.GLFW_MOD_SUPER);
+            clickMap(routes, 160, 340, InputConstants.MOD_SUPER);
             require((double) call(get(routes, "rulerTool"), "distance") == 100, "Cmd + click did not add a point");
             // Saving makes it an entry of the Areas list, and leaves the ruler on and empty.
             call(routes, "updateVisibility");
@@ -348,14 +353,14 @@ final class ToolChecks {
             require(
                     count[0] == 2 * 12,
                     "A route of two segments was drawn with " + count[0] + " vertices, closed or filled");
-            mapClick(routes, 130, 300, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+            mapClick(routes, 130, 300, InputConstants.MOUSE_BUTTON_RIGHT);
             require(
                     (boolean) get(routes, "quickMenu")
                             && ((Button) get(routes, "quickMenuHide")).visible
                             && !((Button) get(routes, "quickMenuEdit")).visible
                             && !((Button) get(routes, "quickMenuOpacity")).visible,
                     "The route's menu is wrong");
-            key(routes, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(routes, InputConstants.KEY_ESCAPE, 0);
             // In the Areas window it shows its length and cannot be edited or exported as a territory.
             press(routes, "areasButton");
             row(routes, 1, false);
@@ -390,41 +395,41 @@ final class ToolChecks {
         Object children = get(map, "children");
         try {
             ExactSelectionController keys = toolOn(map, bridge, minecraft, directory, context, true, "keys");
-            key(keys, GLFW.GLFW_KEY_O, 0);
+            key(keys, InputConstants.KEY_O, 0);
             require((boolean) get(polygon(keys), "mode"), "The Polygon key did not switch the tool on");
-            key(keys, GLFW.GLFW_KEY_O, 0);
+            key(keys, InputConstants.KEY_O, 0);
             require(!(boolean) get(polygon(keys), "mode"), "The Polygon key did not switch the tool off");
-            key(keys, GLFW.GLFW_KEY_R, 0);
+            key(keys, InputConstants.KEY_R, 0);
             require((boolean) get(ruler(keys), "mode"), "The ruler key did not switch the ruler on");
-            key(keys, GLFW.GLFW_KEY_R, 0);
-            key(keys, GLFW.GLFW_KEY_N, 0);
+            key(keys, InputConstants.KEY_R, 0);
+            key(keys, InputConstants.KEY_N, 0);
             require(
                     (boolean) get(keys, "chunks")
                             && get(keys, "message").toString().contains("units_chunks"),
                     "The units key did not say the new units");
-            key(keys, GLFW.GLFW_KEY_N, 0);
-            key(keys, GLFW.GLFW_KEY_J, 0);
+            key(keys, InputConstants.KEY_N, 0);
+            key(keys, InputConstants.KEY_J, 0);
             require(window(keys).equals("AREAS"), "The Areas key did not open the window");
             // A window or a text field keeps the keys.
-            key(keys, GLFW.GLFW_KEY_R, 0);
+            key(keys, InputConstants.KEY_R, 0);
             require(!(boolean) get(ruler(keys), "mode"), "A key acted behind a window");
             call(keys, "cancelDialog");
             set(keys, "compact", false);
             call(keys, "layoutMainPanel");
             call(keys, "updateVisibility");
             map.setFocused(((EditBox[]) get(keys, "fields"))[0]);
-            key(keys, GLFW.GLFW_KEY_O, 0);
+            key(keys, InputConstants.KEY_O, 0);
             require(!(boolean) get(polygon(keys), "mode"), "A key acted while typing");
             // An unavailable action stays unavailable from its key: a held contour blocks the ruler.
             map.setFocused(null);
-            key(keys, GLFW.GLFW_KEY_O, 0);
+            key(keys, InputConstants.KEY_O, 0);
             drawContour(keys);
-            key(keys, GLFW.GLFW_KEY_R, 0);
+            key(keys, InputConstants.KEY_R, 0);
             require(
                     !(boolean) get(ruler(keys), "mode") && draft(keys).size() == 5,
                     "The ruler key went past its button's rules");
             set(keys, "message", "");
-            key(keys, GLFW.GLFW_KEY_N, 0);
+            key(keys, InputConstants.KEY_N, 0);
             require(
                     !(boolean) get(keys, "chunks")
                             && get(keys, "message").toString().isEmpty(),

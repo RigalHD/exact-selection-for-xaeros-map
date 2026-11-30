@@ -1,5 +1,6 @@
 package dev.exactselection;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -11,19 +12,17 @@ import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import org.joml.Matrix3x2fStack;
-import org.lwjgl.glfw.GLFW;
-import sun.misc.Unsafe;
 import xaero.map.MapProcessor;
 import xaero.map.gui.GuiMap;
 
@@ -80,7 +79,7 @@ final class UiHarness {
 
     record DrawEvent(String text, int stratum) {}
 
-    static final class RecordingGraphics extends GuiGraphics implements GuiGraphicsBridge {
+    static final class RecordingGraphics extends GuiGraphicsExtractor implements GuiGraphicsBridge {
         Matrix3x2fStack transform;
         GuiRenderState state;
         List<DrawEvent> events;
@@ -112,12 +111,12 @@ final class UiHarness {
         }
 
         @Override
-        public void renderOutline(int x, int y, int width, int height, int color) {
+        public void outline(int x, int y, int width, int height, int color) {
             events.add(new DrawEvent(null, stratum));
         }
 
         @Override
-        public void drawCenteredString(Font font, Component text, int x, int y, int color) {
+        public void centeredText(Font font, Component text, int x, int y, int color) {
             events.add(new DrawEvent(text.getString(), stratum));
         }
     }
@@ -230,7 +229,7 @@ final class UiHarness {
         require(
                 button.visible && button.active,
                 "Button is unavailable: " + name + ", window=" + get(controller, "dialog"));
-        button.onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+        button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
         controller.updateVisibility();
     }
 
@@ -247,7 +246,7 @@ final class UiHarness {
         box.setValue(value);
         controller.updateVisibility();
         map.setFocused(box);
-        controller.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+        controller.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
     }
 
     static String window(ExactSelectionController controller) throws Exception {
@@ -260,7 +259,7 @@ final class UiHarness {
                 new MouseButtonEvent(
                         rect[0] + (checkbox ? 17 : 54),
                         rect[1] + 54 + index * 20,
-                        new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0)),
+                        new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)),
                 false);
         // Separate clicks, whatever time passes here between them: never the two of a double click.
         set(controller, "lastRowId", null);
@@ -357,11 +356,11 @@ final class UiHarness {
     }
 
     static MouseButtonEvent left(int x, int y, int modifiers) {
-        return new MouseButtonEvent(x, y, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, modifiers));
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers));
     }
 
     static MouseButtonEvent right(int x, int y) {
-        return new MouseButtonEvent(x, y, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_RIGHT, 0));
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
     }
 
     static void clickMap(ExactSelectionController controller, int x, int y, int modifiers) {
@@ -560,15 +559,16 @@ final class UiHarness {
 
     static void drawContour(ExactSelectionController controller) throws Exception {
         for (int[] point : new int[][] {{100, 300}, {160, 300}, {220, 320}, {200, 345}, {120, 345}})
-            mapClick(controller, point[0], point[1], GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            mapClick(controller, point[0], point[1], InputConstants.MOUSE_BUTTON_LEFT);
         require(draft(controller).size() == 5, "The contour was not drawn");
     }
 
-    static boolean drawsLabel(ExactSelectionController controller, Unsafe unsafe, String text) throws Exception {
+    static boolean drawsLabel(ExactSelectionController controller, Allocator unsafe, String text) throws Exception {
         return drawsLabel(controller, unsafe, text, 600, 330);
     }
 
-    static boolean drawsLabel(ExactSelectionController controller, Unsafe unsafe, String text, int mouseX, int mouseY)
+    static boolean drawsLabel(
+            ExactSelectionController controller, Allocator unsafe, String text, int mouseX, int mouseY)
             throws Exception {
         RecordingGraphics graphics = (RecordingGraphics) unsafe.allocateInstance(RecordingGraphics.class);
         graphics.events = new ArrayList<>();
@@ -605,7 +605,7 @@ final class UiHarness {
                 new MouseButtonEvent(
                         rect[0] + 54,
                         rect[1] + 54 + index * 20,
-                        new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, modifiers)),
+                        new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers)),
                 false);
     }
 

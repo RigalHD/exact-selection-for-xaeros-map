@@ -1,5 +1,6 @@
 package dev.exactselection;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SelectionState.Phase;
 import java.lang.reflect.Field;
@@ -17,7 +18,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.sounds.SoundSource;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLKeyboard;
 import xaero.map.controls.ControlsRegister;
 import xaero.map.gui.GuiMap;
 
@@ -98,32 +99,32 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void click(double x, double y) {
         at(x, y);
-        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         pause();
     }
 
     void doubleClick(double x, double y) {
         at(x, y);
-        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         pause();
     }
 
     void rightClick(double x, double y) {
         at(x, y);
-        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+        in.pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
         pause();
     }
 
     void drag(double x1, double y1, double x2, double y2) {
         at(x1, y1);
-        in.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
         at((x1 + x2) / 2, (y1 + y2) / 2);
         c.waitTick();
         at(x2, y2);
         c.waitTick();
-        in.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
         pause();
     }
@@ -145,7 +146,10 @@ public class MapUiGameTest implements FabricClientGameTest {
         in.pressKey(code);
     }
 
-    /** A key with modifiers as GLFW reports them; TestInput always reports none. */
+    /**
+     * A key with modifiers as SDL reports them; TestInput always reports none. Shortcuts such as Cmd+A read the keycode,
+     * which for letters is taken from the U.S. layout so the result does not depend on the layout the system has on.
+     */
     void keyMods(int code, int mods) {
         c.runOnClient(mc -> {
             try {
@@ -153,8 +157,12 @@ public class MapUiGameTest implements FabricClientGameTest {
                         KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, KeyEvent.class);
                 press.setAccessible(true);
                 long window = mc.getWindow().handle();
-                press.invoke(mc.keyboardHandler, window, GLFW.GLFW_PRESS, new KeyEvent(code, 0, mods));
-                press.invoke(mc.keyboardHandler, window, GLFW.GLFW_RELEASE, new KeyEvent(code, 0, mods));
+                int keycode = code >= InputConstants.KEY_A && code <= InputConstants.KEY_Z
+                        ? 'a' + code - InputConstants.KEY_A
+                        : SDLKeyboard.SDL_GetKeyFromScancode(code, (short) 0, false);
+                KeyEvent event = new KeyEvent(code, keycode, mods);
+                press.invoke(mc.keyboardHandler, window, InputConstants.PRESS, event);
+                press.invoke(mc.keyboardHandler, window, InputConstants.RELEASE, event);
             } catch (ReflectiveOperationException e) {
                 throw new RuntimeException(e);
             }
@@ -163,11 +171,11 @@ public class MapUiGameTest implements FabricClientGameTest {
     }
 
     void cmd(int code) {
-        keyMods(code, GLFW.GLFW_MOD_SUPER);
+        keyMods(code, InputConstants.MOD_SUPER);
     }
 
     void cmdShift(int code) {
-        keyMods(code, GLFW.GLFW_MOD_SUPER | GLFW.GLFW_MOD_SHIFT);
+        keyMods(code, InputConstants.MOD_SUPER | InputConstants.MOD_SHIFT);
     }
 
     void pressMods(int mods) {
@@ -177,9 +185,9 @@ public class MapUiGameTest implements FabricClientGameTest {
                         MouseHandler.class.getDeclaredMethod("onButton", long.class, MouseButtonInfo.class, int.class);
                 button.setAccessible(true);
                 long window = mc.getWindow().handle();
-                MouseButtonInfo info = new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, mods);
-                button.invoke(mc.mouseHandler, window, info, GLFW.GLFW_PRESS);
-                button.invoke(mc.mouseHandler, window, info, GLFW.GLFW_RELEASE);
+                MouseButtonInfo info = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, mods);
+                button.invoke(mc.mouseHandler, window, info, InputConstants.PRESS);
+                button.invoke(mc.mouseHandler, window, info, InputConstants.RELEASE);
             } catch (ReflectiveOperationException e) {
                 throw new RuntimeException(e);
             }
@@ -198,7 +206,7 @@ public class MapUiGameTest implements FabricClientGameTest {
     }
 
     void typeInto(EditBox field, String text) {
-        cmd(GLFW.GLFW_KEY_A);
+        cmd(InputConstants.KEY_A);
         in.typeChars(text);
         c.waitTick();
     }
@@ -264,7 +272,7 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     /** Back to the bare map with the tool on and nothing selected. */
     void cleanup() {
-        for (int i = 0; i < 6 && ui().dialog != Dialog.NONE; i++) key(GLFW.GLFW_KEY_ESCAPE);
+        for (int i = 0; i < 6 && ui().dialog != Dialog.NONE; i++) key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> {
             ExactSelectionController ui = ui();
             if (!ui.enabled()) return;
@@ -287,11 +295,11 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         try (TestSingleplayerContext world = c.worldBuilder().create()) {
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             in.resizeWindow(1600, 900);
             c.runOnClient(mc -> {
                 mc.options.guiScale().set(2);
-                mc.resizeDisplay();
+                mc.resizeGui();
             });
             c.waitTicks(10);
             in.pressKey(ControlsRegister.keyOpenMap);
@@ -330,7 +338,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "the panel's buttons show");
         check(!ui.selectionPanel.fields[0].visible, "the compact panel hides the coordinate fields");
         shot("01_tool_on");
-        key(GLFW.GLFW_KEY_N);
+        key(InputConstants.KEY_N);
         check(ui.chunks, "N switches to chunks");
         shot("01b_chunks");
         selectRect(420, 120, 520, 220);
@@ -343,7 +351,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "a selection in chunks snaps to chunks");
         shot("01c_chunk_selection");
         c.runOnClient(mc -> ui.reset());
-        key(GLFW.GLFW_KEY_N);
+        key(InputConstants.KEY_N);
         check(!ui.chunks, "N switches back to blocks");
     }
 
@@ -360,18 +368,18 @@ public class MapUiGameTest implements FabricClientGameTest {
                 ui.selectionPanel.fields[2].getValue().equals(Integer.toString(hover.x2())),
                 "the fields follow the preview");
         shot("02_preview");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(ui.state.phase() == Phase.READY && ui.state.bounds() == null, "Esc drops the preview");
         selectRect(400, 120, 560, 300);
         check(ui.state.phase() == Phase.SELECTED, "the second click finishes it");
         shot("03_selected");
         SelectionBounds done = ui.state.bounds();
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.state.bounds() == null, "Cmd+Z undoes the selection");
-        cmdShift(GLFW.GLFW_KEY_Z);
+        cmdShift(InputConstants.KEY_Z);
         check(done.equals(ui.state.bounds()), "Cmd+Shift+Z brings it back");
-        cmd(GLFW.GLFW_KEY_Z);
-        cmd(GLFW.GLFW_KEY_Y);
+        cmd(InputConstants.KEY_Z);
+        cmd(InputConstants.KEY_Y);
         check(done.equals(ui.state.bounds()), "Cmd+Y brings it back");
 
         double right = sx(done.maxX() + 1L), bottom = sy(done.maxZ() + 1L);
@@ -389,16 +397,16 @@ public class MapUiGameTest implements FabricClientGameTest {
                 moved.minX() > resized.minX() && moved.width() == resized.width() && moved.length() == resized.length(),
                 "a drag inside moves it");
         at(cx + 30, cy + 16);
-        in.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
         at(cx + 31, cy + 16);
-        in.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
         pause();
         check(moved.equals(ui.state.bounds()), "a one-pixel jitter stays a click");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(resized.equals(ui.state.bounds()), "undo takes back the move");
-        cmdShift(GLFW.GLFW_KEY_Z);
+        cmdShift(InputConstants.KEY_Z);
         check(moved.equals(ui.state.bounds()), "redo repeats the move");
         shot("03b_moved");
     }
@@ -421,33 +429,33 @@ public class MapUiGameTest implements FabricClientGameTest {
         click(650, 380);
         check(ui.dirty && ui.message.length() > 0, "a map click while coordinates wait explains why");
         clickWidget(x1);
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(!ui.dirty && ui.state.bounds().x1() == 100, "Enter applies the typed coordinate");
         check(ui.selectionPanel.fields[0].getValue().equals("100"), "the field keeps the applied value");
         clickWidget(x1);
         typeInto(x1, "zz");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(ui.dirty && ui.message.length() > 0, "bad coordinates give a message");
         shot("05b_bad_coordinates");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(
                 !ui.dirty
                         && ui.state.bounds() != null
                         && ui.selectionPanel.fields[0].getValue().equals("100"),
                 "Esc drops typed coordinates, not the selection");
-        ui.focus(null);
-        key(GLFW.GLFW_KEY_TAB);
+        c.runOnClient(mc -> ui.focus(null));
+        key(InputConstants.KEY_TAB);
         Object one = ui.screen.getFocused();
         check(one instanceof AbstractWidget a && a.visible && a.active, "Tab focuses a visible widget");
-        key(GLFW.GLFW_KEY_TAB);
+        key(InputConstants.KEY_TAB);
         Object two = ui.screen.getFocused();
         check(two instanceof AbstractWidget a && a.visible && a.active && two != one, "Tab moves on");
-        keyMods(GLFW.GLFW_KEY_TAB, GLFW.GLFW_MOD_SHIFT);
+        keyMods(InputConstants.KEY_TAB, InputConstants.MOD_SHIFT);
         check(ui.screen.getFocused() == one, "Shift+Tab moves back");
-        ui.focus(null);
+        c.runOnClient(mc -> ui.focus(null));
         press("clear");
         check(ui.state.bounds() == null, "Clear drops the selection");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.state.bounds() != null, "undo brings a cleared selection back");
         press("panelModeButton");
         check(ui.selectionPanel.compact, "the panel collapses");
@@ -463,7 +471,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 w("sizeButton").visible && w("moveButton").visible && w("centerButton").visible,
                 "the menu has Size, Move, Center");
         shot("06_menu");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(!ui.rightClickMenu.quickMenu && b.equals(ui.state.bounds()), "Esc closes only the menu");
         check(!w("quickMenuSave").visible, "the menu's buttons went away with it");
         rightClick(480, 210);
@@ -485,7 +493,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.dialog == Dialog.MOVE, "Move opens its window");
         clickWidget(ui.field(ExactSelectionController.DialogField.OFFSET_X));
         typeInto(ui.field(ExactSelectionController.DialogField.OFFSET_X), "7");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(ui.dialog == Dialog.NONE && ui.state.bounds().minX() == b.minX() + 7, "Enter moves the selection");
         rightClick((sx(b.minX() + 7L) + sx(b.maxX() + 8L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
         press("quickMenuSave");
@@ -498,14 +506,14 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.newAreaWindow.newAreaColor == AreaPalette.COLORS[5], "a swatch picks the color");
         check(ui.dialog == Dialog.AREA_NAME, "a swatch keeps the window open");
         clickWidget(name);
-        cmd(GLFW.GLFW_KEY_A);
-        key(GLFW.GLFW_KEY_BACKSPACE);
+        cmd(InputConstants.KEY_A);
+        key(InputConstants.KEY_BACKSPACE);
         check(!w("modalApply").active, "an empty name cannot be saved");
         shot("07b_empty_name");
         in.typeChars("Alpha");
         c.waitTick();
         check(w("modalApply").active, "typing a name enables Create");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(
                 ui.dialog == Dialog.NONE
                         && ui.areas().size() == 1
@@ -518,7 +526,7 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void areasWindow() throws Exception {
         ExactSelectionController ui = ui();
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         check(ui.dialog == Dialog.AREAS, "J opens Areas");
         check(w("managementClose").visible && w("saveSelectionButton").visible, "the window's widgets show");
         check(!w("toggle").visible && !w("areasButton").visible, "the panel's buttons are hidden behind it");
@@ -533,7 +541,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         clickWidget(name);
         check(ui.screen.getFocused() == name, "a click focuses the name");
         typeInto(name, "Renamed");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(ui.areas().get(0).name().equals("Renamed"), "Enter saves the new name");
         press("areaColor");
         check(ui.dialog == Dialog.COLOR, "Color opens its window");
@@ -581,7 +589,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "Delete asks, with the focus on its button");
         check(!w("deleteButton").visible, "the other buttons hide while it asks");
         shot("14_delete");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(
                 !ui.areasWindow.areaDeleteConfirmation
                         && ui.dialog == Dialog.AREAS
@@ -591,7 +599,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("confirm");
         check(ui.areas().isEmpty(), "Confirm deletes");
         shot("15_empty");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.areas().size() == 1, "Cmd+Z restores the deleted area");
         EditBox search = ui.areasWindow.areaSearch;
         clickWidget(search);
@@ -599,27 +607,27 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTick();
         check(ui.areasWindow.displayedAreas().isEmpty(), "the search filters the list");
         shot("16_search");
-        cmd(GLFW.GLFW_KEY_A);
-        key(GLFW.GLFW_KEY_BACKSPACE);
+        cmd(InputConstants.KEY_A);
+        key(InputConstants.KEY_BACKSPACE);
         check(ui.areasWindow.displayedAreas().size() == 1, "clearing the search brings it back");
         press("areaSortButton");
         press("areaSortButton");
         press("areaSortButton");
         press("areaSortButton");
-        ui.focus(null);
+        c.runOnClient(mc -> ui.focus(null));
         // Plain double click shows the area on the map.
         click(rect()[0] + 54, rect()[1] + 58);
         ui.areasWindow.selectedAreaIds.clear();
         c.waitTick();
         at(rect()[0] + 54, rect()[1] + 58);
-        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
-        in.pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTicks(3);
         check(ui.dialog == Dialog.NONE, "a double click on a row closes the window to show the area");
         shot("17_shown");
         c.waitTicks(20);
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         row(0);
         press("editShapeButton");
         check(
@@ -633,7 +641,7 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void groups() throws Exception {
         ExactSelectionController ui = ui();
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         row(0);
         press("manageGroups");
         check(ui.dialog == Dialog.GROUPS, "Groups opens");
@@ -648,7 +656,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         in.typeChars("Town");
         c.waitTick();
         check(w("modalApply").active, "a typed name enables Create");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(
                 ui.dialog == Dialog.GROUPS
                         && ui.groups().size() == 1
@@ -658,7 +666,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.dialog == Dialog.GROUP_NAME, "Rename asks for a name");
         clickWidget(name);
         typeInto(name, "City");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(ui.groups().get(0).name().equals("City"), "Rename renames");
         press("groupVisibility");
         check(!ui.groups().get(0).visible(), "Hide hides the group");
@@ -684,13 +692,13 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("groupDelete");
         press("confirm");
         check(ui.groups().isEmpty() && ui.areas().get(0).groupId() == null, "Confirm deletes the group, not the area");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.groups().size() == 1, "undo restores the group");
     }
 
     void transfer() throws Exception {
         ExactSelectionController ui = ui();
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         row(0);
         press("areaExportFile");
         check(!ui.message.isEmpty(), "exporting areas reports it");
@@ -720,7 +728,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                         null));
             ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_save");
         });
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         at(rect()[0] + 60, rect()[1] + 100);
         in.scroll(-1);
         c.waitTick();
@@ -748,9 +756,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("areaClearSelection");
         check(ui.areasWindow.selectedAreaIds.isEmpty(), "None clears them");
         row(0);
-        rowMods(4, GLFW.GLFW_MOD_SHIFT);
+        rowMods(4, InputConstants.MOD_SHIFT);
         check(ui.areasWindow.selectedAreaIds.size() == 5, "Shift+click checks a range");
-        rowMods(2, GLFW.GLFW_MOD_SUPER);
+        rowMods(2, InputConstants.MOD_SUPER);
         check(ui.areasWindow.selectedAreaIds.size() == 4, "Cmd+click unchecks one");
         shot("30_range");
         press("deleteButton");
@@ -758,7 +766,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(
                 ui.areas().size() == 37,
                 "Delete removes the checked ones: " + ui.areas().size());
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.areas().size() == 41, "undo restores them all: " + ui.areas().size());
         press("managementClose");
         c.runOnClient(mc -> {
@@ -772,7 +780,7 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void contour() throws Exception {
         ExactSelectionController ui = ui();
-        key(GLFW.GLFW_KEY_O);
+        key(InputConstants.KEY_O);
         check(ui.polygonTool.mode, "O turns the Polygon tool on");
         shot("31_polygon_on");
         click(400, 100);
@@ -783,11 +791,11 @@ public class MapUiGameTest implements FabricClientGameTest {
         at(500, 340);
         c.waitTick();
         shot("32_contour");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.polygonTool.draft.size() == 3, "Cmd+Z takes back a vertex");
-        cmdShift(GLFW.GLFW_KEY_Z);
+        cmdShift(InputConstants.KEY_Z);
         check(ui.polygonTool.draft.size() == 4, "Cmd+Shift+Z returns it");
-        key(GLFW.GLFW_KEY_BACKSPACE);
+        key(InputConstants.KEY_BACKSPACE);
         check(ui.polygonTool.draft.size() == 3, "Backspace removes the last vertex");
         click(420, 280);
         check(ui.polygonTool.draft.size() == 4, "a click adds it again");
@@ -806,7 +814,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(
                 !ui.polygonTool.draft.get(3).equals(third) && ui.polygonTool.draft.size() == 5,
                 "dragging moves a vertex");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.polygonTool.draft.get(3).equals(third), "undo returns the vertex");
         shot("33_contour_edited");
         GridPoint start = ui.polygonTool.draft.get(0);
@@ -826,16 +834,16 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "a double click on a side of the polygon adds a vertex");
         GridPoint added = ui.state.geometry().vertices().get(1);
         at(sx(added.x()), sy(added.z()));
-        pressMods(GLFW.GLFW_MOD_SUPER);
-        pressMods(GLFW.GLFW_MOD_SUPER);
+        pressMods(InputConstants.MOD_SUPER);
+        pressMods(InputConstants.MOD_SUPER);
         pause();
         check(ui.state.geometry().vertices().size() == vertices, "Cmd + double click deletes a vertex");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(!ui.polygonTool.mode || ui.state.geometry() != null, "Esc steps back");
-        if (ui.polygonTool.mode) key(GLFW.GLFW_KEY_O);
+        if (ui.polygonTool.mode) key(InputConstants.KEY_O);
         check(!ui.polygonTool.mode, "the Polygon tool is off");
         if (ui.state.geometry() == null) {
-            cmd(GLFW.GLFW_KEY_Z);
+            cmd(InputConstants.KEY_Z);
         }
         check(
                 ui.state.geometry() instanceof PolygonGeometry,
@@ -847,7 +855,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("quickMenuSave");
         EditBox name = ui.field(ExactSelectionController.DialogField.NEW_AREA);
         typeInto(name, "Poly");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(
                 ui.areas().stream()
                         .anyMatch(area ->
@@ -858,22 +866,22 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void contourCancel() throws Exception {
         ExactSelectionController ui = ui();
-        key(GLFW.GLFW_KEY_O);
+        key(InputConstants.KEY_O);
         click(600, 300);
         click(700, 300);
         click(700, 400);
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(!ui.polygonTool.mode && ui.polygonTool.draft.isEmpty(), "Esc leaves the Polygon tool");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.polygonTool.mode && ui.polygonTool.draft.size() == 3, "undo brings the dropped contour back");
         shot("37_contour_back");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(ui.state.geometry() instanceof PolygonGeometry, "Enter closes the contour");
     }
 
     void ruler() throws Exception {
         ExactSelectionController ui = ui();
-        key(GLFW.GLFW_KEY_R);
+        key(InputConstants.KEY_R);
         check(ui.rulerTool.mode && ui.selectionPanel.compact, "R turns the ruler on");
         shot("38_ruler_on");
         click(600, 60);
@@ -884,24 +892,24 @@ public class MapUiGameTest implements FabricClientGameTest {
         click(700, 120);
         check(ui.rulerTool.pointB != null, "the second click sets B");
         check(w("quickSave").visible && w("quickSave").active, "a measured line can be saved");
-        clickMods(740, 200, GLFW.GLFW_MOD_SUPER);
+        clickMods(740, 200, InputConstants.MOD_SUPER);
         shot("40_route");
         GridPoint end = ui.rulerTool.pointB;
-        key(GLFW.GLFW_KEY_BACKSPACE);
+        key(InputConstants.KEY_BACKSPACE);
         check(!end.equals(ui.rulerTool.pointB), "Backspace takes back a route point");
-        clickMods(740, 200, GLFW.GLFW_MOD_SUPER);
+        clickMods(740, 200, InputConstants.MOD_SUPER);
         press("quickSave");
         check(ui.dialog == Dialog.AREA_NAME && ui.newAreaWindow.routeToSave != null, "Save names the route");
         check(!w("newAreaOpacityButton").visible, "a route has no fill");
         shot("41_route_name");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(ui.areas().stream().anyMatch(a -> !a.geometry().closed()), "the route is saved");
         check(ui.rulerTool.mode && ui.rulerTool.pointA == null, "the ruler is clear for the next one");
         shot("42_route_saved");
         click(600, 300);
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(ui.rulerTool.mode && ui.rulerTool.pointA == null, "Esc clears the measurement first");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(!ui.rulerTool.mode, "Esc then leaves the ruler");
     }
 
@@ -925,23 +933,23 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("44_zone_menu");
         press("quickMenuHide");
         check(!ui.areasWindow.area(poly.id()).visible(), "Hide hides the zone");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.areasWindow.area(poly.id()).visible(), "undo shows it again");
-        key(GLFW.GLFW_KEY_O);
+        key(InputConstants.KEY_O);
         click(sx(vertex.x()) + 1, sy(vertex.z()) + 1);
         check(
                 ui.polygonTool.draft.size() == 1 && ui.polygonTool.draft.get(0).equals(vertex),
                 "a vertex snaps to a zone's vertex");
         shot("45_snapped");
-        cmd(GLFW.GLFW_KEY_Z);
-        clickMods(sx(vertex.x()) + 2, sy(vertex.z()) + 2, GLFW.GLFW_MOD_ALT);
+        cmd(InputConstants.KEY_Z);
+        clickMods(sx(vertex.x()) + 2, sy(vertex.z()) + 2, InputConstants.MOD_ALT);
         check(
                 ui.polygonTool.draft.size() == 1 && !ui.polygonTool.draft.get(0).equals(vertex),
                 "Alt turns snapping off");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         click(px, py);
         check(ui.state.phase() == Phase.PREVIEW, "a press on a zone starts a selection");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         rightClick(px, py);
         press("quickMenuEdit");
         check(
@@ -968,10 +976,10 @@ public class MapUiGameTest implements FabricClientGameTest {
         System.out.println("E2E: after create window=" + ui.dialog + " message=" + ui.message);
         check(points().size() == before + 1, "Create makes a real waypoint");
         shot("48_created");
-        if (ui.dialog != Dialog.NONE) key(GLFW.GLFW_KEY_ESCAPE);
-        cmd(GLFW.GLFW_KEY_Z);
+        if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
+        cmd(InputConstants.KEY_Z);
         check(points().size() == before, "undo removes it (removeCreated)");
-        cmdShift(GLFW.GLFW_KEY_Z);
+        cmdShift(InputConstants.KEY_Z);
         check(points().size() == before + 1, "redo creates it again (recreate)");
         c.runOnClient(mc -> ui.updateSelection());
         press("panelModeButton");
@@ -995,7 +1003,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         clickWidget(rename);
         typeInto(rename, "Renamed point");
         check(w("pointRename").active, "typing enables Rename");
-        key(GLFW.GLFW_KEY_ENTER);
+        key(InputConstants.KEY_RETURN);
         check(points().stream().anyMatch(p -> p.name().equals("Renamed point")), "Enter renames the real waypoint");
         shot("51_renamed");
         press("pointRecolor");
@@ -1013,7 +1021,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         System.out.println("E2E: after delete window=" + ui.dialog + " message=" + ui.message);
         check(points().size() == before, "Delete removes the real waypoint");
         shot("53_deleted");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(points().size() == before + 1, "undo restores it (restore)");
         check(ui.waypointsWindow.filteredPoints().size() == 1, "the window's list shows the restored waypoint");
         check(
@@ -1021,16 +1029,16 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "the restored waypoint comes back unchecked");
         shot("54_restored");
         if (ui.dialog != Dialog.NONE) press(ui.dialog == Dialog.WAYPOINTS ? "cancel" : "modalCancel");
-        cmdShift(GLFW.GLFW_KEY_Z);
+        cmdShift(InputConstants.KEY_Z);
         check(points().size() == before, "redo deletes it again");
         press("pointsButton");
         check(ui.dialog == Dialog.WAYPOINTS, "the window opens again");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(
                 points().size() == before + 1
                         && ui.waypointsWindow.filteredPoints().size() == 1,
                 "undo inside the window shows it");
-        cmdShift(GLFW.GLFW_KEY_Z);
+        cmdShift(InputConstants.KEY_Z);
         check(
                 points().size() == before && ui.waypointsWindow.filteredPoints().isEmpty(),
                 "redo inside the window hides it");
@@ -1059,7 +1067,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTick();
         shot("56_exported");
         check(w("openExportButton").visible || ui.dialog != Dialog.NONE, "the file button shows");
-        if (ui.dialog != Dialog.NONE) key(GLFW.GLFW_KEY_ESCAPE);
+        if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
         press("panelModeButton");
     }
 
@@ -1067,12 +1075,12 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         selectRect(400, 120, 560, 300);
         SelectionBounds b = ui.state.bounds();
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         if (!ui.areaStore.state().showOnMinimap()) press("areaMinimapVisibility");
         check(ui.areaStore.state().showOnMinimap(), "the Minimap switch is on");
         press("managementClose");
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.screen == null);
+        c.waitFor(mc -> mc.gui.screen() == null);
         c.waitTicks(5);
         shot("57_world_minimap");
         in.pressKey(ControlsRegister.keyOpenMap);
@@ -1081,15 +1089,15 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui() == ui && ui.enabled() && b.equals(ui.state.bounds()), "the selection survives closing the map");
         check(w("areasButton").visible, "the panel is back");
         shot("58_reopened");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(!ui.areaStore.state().showOnMinimap(), "the history survives: undo takes back the Minimap switch");
-        cmd(GLFW.GLFW_KEY_Z);
+        cmd(InputConstants.KEY_Z);
         check(ui.state.bounds() == null, "and then the selection");
-        key(GLFW.GLFW_KEY_O);
+        key(InputConstants.KEY_O);
         click(420, 120);
         click(520, 140);
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.screen == null);
+        c.waitFor(mc -> mc.gui.screen() == null);
         c.waitTicks(5);
         in.pressKey(ControlsRegister.keyOpenMap);
         c.waitForScreen(GuiMap.class);
@@ -1097,7 +1105,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.polygonTool.mode && ui.polygonTool.draft.size() == 2, "a contour survives closing the map");
         shot("59_contour_reopened");
         // Tool off: hover and the toggle.
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> ui.reset());
         press("toggle");
         check(!ui.enabled(), "the toggle turns the tool off");
@@ -1118,7 +1126,7 @@ public class MapUiGameTest implements FabricClientGameTest {
     void resize() throws Exception {
         ExactSelectionController ui = ui();
         selectRect(400, 120, 560, 300);
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         row(0);
         EditBox name = ui.field(ExactSelectionController.DialogField.AREA_NAME);
         clickWidget(name);
@@ -1137,9 +1145,9 @@ public class MapUiGameTest implements FabricClientGameTest {
                 close.visible && close.getX() + close.getWidth() <= ui.screen.width && close.getY() >= 0,
                 "the window fits after a resize");
         shot("61_small_areas");
-        cmd(GLFW.GLFW_KEY_A);
-        key(GLFW.GLFW_KEY_BACKSPACE);
-        key(GLFW.GLFW_KEY_ESCAPE);
+        cmd(InputConstants.KEY_A);
+        key(InputConstants.KEY_BACKSPACE);
+        key(InputConstants.KEY_ESCAPE);
         c.waitTick();
         press("panelModeButton");
         shot("62_small_expanded");
@@ -1168,7 +1176,7 @@ public class MapUiGameTest implements FabricClientGameTest {
             mc.options.languageCode = "ru_ru";
             mc.reloadResourcePacks();
         });
-        c.waitFor(mc -> mc.getOverlay() == null, 2400);
+        c.waitFor(mc -> mc.gui.overlay() == null, 2400);
         c.waitTicks(5);
         shot("70_ru_compact");
         selectRect(400, 120, 560, 300);
@@ -1178,8 +1186,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("72_ru_menu");
         press("quickMenuSave");
         shot("73_ru_new_area");
-        key(GLFW.GLFW_KEY_ESCAPE);
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_J);
         row(0);
         shot("74_ru_areas");
         press("autosaveButton");
@@ -1189,20 +1197,20 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("76_ru_groups");
         press("managementClose");
         press("managementClose");
-        key(GLFW.GLFW_KEY_R);
+        key(InputConstants.KEY_R);
         click(600, 60);
         click(700, 120);
         shot("77_ru_ruler");
-        key(GLFW.GLFW_KEY_ESCAPE);
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(ui.enabled(), "still on after the language change");
         in.resizeWindow(854, 480);
         c.waitTicks(3);
         press("panelModeButton");
         shot("78_ru_small_panel");
         press("panelModeButton");
-        key(GLFW.GLFW_KEY_J);
+        key(InputConstants.KEY_J);
         shot("79_ru_small_areas");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
     }
 }

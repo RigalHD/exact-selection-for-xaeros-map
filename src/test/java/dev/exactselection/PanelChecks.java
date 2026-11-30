@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.UiHarness.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Set;
@@ -9,8 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
-import org.lwjgl.glfw.GLFW;
-import sun.misc.Unsafe;
 import xaero.map.gui.GuiMap;
 
 /** The panel beside the map: its lines, hints and copy buttons. */
@@ -169,7 +168,11 @@ final class PanelChecks {
     }
 
     static void checkSeparateCorners(
-            ExactSelectionController controller, GuiMap map, Minecraft minecraft, SavedAreaStore store, Unsafe unsafe)
+            ExactSelectionController controller,
+            GuiMap map,
+            Minecraft minecraft,
+            SavedAreaStore store,
+            Allocator unsafe)
             throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot before = selection.snapshot();
@@ -229,7 +232,7 @@ final class PanelChecks {
             String[] expected = {"-120 -78", "56 -78", "-120 340", "56 340"};
             int[] order = {1, 7, 8, 6};
             for (int i = 0; i < 4; i++) {
-                copies[order[i]].onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                copies[order[i]].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
                 require(expected[i].equals(keyboard.copied), "Saved corner " + i + " copied " + keyboard.copied);
             }
             var polygon = SavedAreaStore.create(
@@ -244,7 +247,7 @@ final class PanelChecks {
             require(
                     copies[1].visible && !copies[6].visible && !copies[7].visible && !copies[8].visible,
                     "Polygon vertex copy exposed rectangle corners");
-            copies[1].onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+            copies[1].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
             require("0 0; 3 0; 0 4".equals(keyboard.copied), "Polygon vertex coordinate pairs must use spaces");
             // Its area is 6 blocks² exactly, its perimeter 12; a sloped one has fractions, copied rounded down, up or
             // exactly.
@@ -266,11 +269,11 @@ final class PanelChecks {
                 require(
                         slopedArea != Math.floor(slopedArea) && perimeter != Math.floor(perimeter),
                         "The sloped polygon has whole metrics");
-                copies[2].onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
                 require(
                         Long.toString((long) Math.floor(slopedArea)).equals(keyboard.copied),
                         "Area was not rounded down: " + keyboard.copied);
-                copies[3].onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                copies[3].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
                 require(
                         Long.toString((long) Math.floor(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded down: " + keyboard.copied);
@@ -283,17 +286,17 @@ final class PanelChecks {
                         settings.rounding() == ModSettings.Rounding.UP
                                 && ModSettings.load(store.root()).rounding() == ModSettings.Rounding.UP,
                         "Rounding up was not switched on and saved");
-                copies[2].onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
                 require(
                         Long.toString((long) Math.ceil(slopedArea)).equals(keyboard.copied),
                         "Area was not rounded up: " + keyboard.copied);
-                copies[3].onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                copies[3].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
                 require(
                         Long.toString((long) Math.ceil(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded up: " + keyboard.copied);
                 press(controller, "roundingButton");
                 require(settings.rounding() == ModSettings.Rounding.EXACT, "Rounding did not cycle to none");
-                copies[2].onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
                 require(keyboard.copied.contains("."), "Exact copying still rounded the area: " + keyboard.copied);
             } finally {
                 settings.setRounding(rounding);

@@ -6,7 +6,7 @@ import static dev.exactselection.ModLog.LOG;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import java.math.BigDecimal;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 
 /** The Size, Move and Center windows of the current selection. */
@@ -53,13 +53,13 @@ final class SelectionDialogs extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             int x = r.x(), y = r.y(), w = r.width();
-            g.drawString(ui.mc.font, ui.tr("width_field"), x + 18, y + 38, -1);
-            g.drawString(ui.mc.font, ui.tr("length_field"), x + 36 + (w - 54) / 2, y + 38, -1);
+            g.text(ui.mc.font, ui.tr("width_field"), x + 18, y + 38, -1);
+            g.text(ui.mc.font, ui.tr("length_field"), x + 36 + (w - 54) / 2, y + 38, -1);
             SelectionBounds b = ui.state.bounds();
             if (b != null)
-                g.drawString(
+                g.text(
                         ui.mc.font,
                         ui.tr(
                                 "current_anchor",
@@ -68,7 +68,7 @@ final class SelectionDialogs extends UiPart {
                         x + 18,
                         y + 108,
                         Theme.TEXT_MUTED);
-            g.drawString(ui.mc.font, ui.tr("lower_left_axes"), x + 18, y + 124, Theme.TEXT_MUTED);
+            g.text(ui.mc.font, ui.tr("lower_left_axes"), x + 18, y + 124, Theme.TEXT_MUTED);
         }
     };
 
@@ -110,11 +110,11 @@ final class SelectionDialogs extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             int x = r.x(), y = r.y(), w = r.width();
-            g.drawString(ui.mc.font, ui.tr("offset_x"), x + 18, y + 38, -1);
-            g.drawString(ui.mc.font, ui.tr("offset_z"), x + 36 + (w - 54) / 2, y + 38, -1);
-            g.drawString(ui.mc.font, ui.tr("move_note"), x + 18, y + 108, Theme.TEXT_MUTED);
+            g.text(ui.mc.font, ui.tr("offset_x"), x + 18, y + 38, -1);
+            g.text(ui.mc.font, ui.tr("offset_z"), x + 36 + (w - 54) / 2, y + 38, -1);
+            g.text(ui.mc.font, ui.tr("move_note"), x + 18, y + 108, Theme.TEXT_MUTED);
         }
     };
 
@@ -149,10 +149,10 @@ final class SelectionDialogs extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             int x = r.x(), y = r.y();
             SelectionBounds b = ui.state.bounds();
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     b == null
                             ? ui.tr("no_selection")
@@ -160,7 +160,7 @@ final class SelectionDialogs extends UiPart {
                     x + 18,
                     y + 34,
                     -1);
-            g.drawString(ui.mc.font, ui.tr("center_waypoint_y"), x + 18, y + 82, Theme.TEXT_MUTED);
+            g.text(ui.mc.font, ui.tr("center_waypoint_y"), x + 18, y + 82, Theme.TEXT_MUTED);
         }
     };
 

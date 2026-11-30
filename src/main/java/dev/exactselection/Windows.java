@@ -5,7 +5,7 @@ import static dev.exactselection.Theme.ACCENT;
 
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
@@ -188,16 +188,16 @@ final class Windows extends UiPart {
         }
     }
 
-    void renderDialog(GuiGraphics g) {
+    void renderDialog(GuiGraphicsExtractor g) {
         Rect r = dialogRect();
         int x = r.x(), y = r.y(), w = r.width(), h = r.height();
         g.nextStratum();
         g.fill(0, 0, ui.screen.width, ui.screen.height, 0xC0080D12);
         g.fill(x, y, x + w, y + h, 0xFF141E29);
-        g.renderOutline(x, y, w, h, Theme.BORDER);
+        g.outline(x, y, w, h, Theme.BORDER);
         Window open = window();
-        if (open.titleOnLeft()) g.drawString(ui.mc.font, ui.tr(open.title()), x + 12, y + 12, ACCENT);
-        else g.drawCenteredString(ui.mc.font, ui.tr(open.title()), x + w / 2, y + 10, ACCENT);
+        if (open.titleOnLeft()) g.text(ui.mc.font, ui.tr(open.title()), x + 12, y + 12, ACCENT);
+        else g.centeredText(ui.mc.font, ui.tr(open.title()), x + w / 2, y + 10, ACCENT);
         open.render(g, r);
     }
 

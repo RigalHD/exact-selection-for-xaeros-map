@@ -1,6 +1,6 @@
 package dev.exactselection;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -24,7 +24,7 @@ final class ToolToggle extends Button {
     }
 
     @Override
-    protected void renderContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         boolean on = ui.enabled(), raised = active && isHovered();
         String[] icon = on ? PixelIcons.TOOL_ON : PixelIcons.TOOL;
         int color = !active

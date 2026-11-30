@@ -1,7 +1,7 @@
 package dev.exactselection;
 
 import dev.exactselection.ExactSelectionController.Dialog;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /**
@@ -33,7 +33,7 @@ abstract class Window {
     void layout(Rect r, int buttonY) {}
 
     /** Draws the body under the title. */
-    void render(GuiGraphics g, Rect r) {}
+    void render(GuiGraphicsExtractor g, Rect r) {}
 
     /** A left click that no widget took. */
     void click(MouseButtonEvent event, Rect r) {}

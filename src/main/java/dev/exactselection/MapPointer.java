@@ -2,10 +2,10 @@ package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.CLICK_SLOP;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.util.Util;
-import org.lwjgl.glfw.GLFW;
 
 /** Presses and releases on the map itself: what a click, double click or drag means for the current selection. */
 final class MapPointer extends UiPart {
@@ -49,11 +49,11 @@ final class MapPointer extends UiPart {
     boolean pressMap(MouseButtonEvent event, boolean twice) {
         MapBridge.Frame frame = ui.checkedFrame();
         if (!ui.enabled() || frame == null) return true;
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             ui.dragging = true;
             ui.lastMouseX = rightPressX = event.x();
             ui.lastMouseY = rightPressY = event.y();
-        } else if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) pressLeft(frame, event, twice);
+        } else if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) pressLeft(frame, event, twice);
         return true;
     }
 
@@ -69,7 +69,7 @@ final class MapPointer extends UiPart {
             ui.rulerTool.clickRuler(frame, event);
             return;
         }
-        boolean ctrl = (event.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0;
+        boolean ctrl = (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0;
         // Minecraft reports a double click only within 250 ms, shorter than the system's double-click time; a
         // second press within 500 ms on the side or vertex just clicked is a double click too.
         if (!twice
@@ -182,7 +182,7 @@ final class MapPointer extends UiPart {
             boolean moveWhole = ui.insideBounds(frame, event.x(), event.y());
             if (handle != null || moveWhole) {
                 // Handles resize; Shift still moves the whole shape even from a handle.
-                boolean shift = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+                boolean shift = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
                 ui.gesture = MapGesture.Drag.start(
                         ui.state.snapshot(),
                         handle == null || moveWhole && shift ? MapGesture.Handle.MOVE : handle,

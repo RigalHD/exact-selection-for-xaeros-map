@@ -9,7 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -69,7 +69,7 @@ final class WaypointsWindow extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             renderWaypointsDialog(g, r.x(), r.y(), r.width(), r.height());
         }
 
@@ -136,13 +136,12 @@ final class WaypointsWindow extends UiPart {
                 .toList();
     }
 
-    void renderWaypointsDialog(GuiGraphics g, int x, int y, int w, int h) {
+    void renderWaypointsDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         if (pending == null) return;
         List<WaypointAccess.Point> points = filteredPoints();
         int rows = waypointRows(h);
         int chosen = filteredChosenPoints().size();
-        g.drawString(
-                ui.mc.font, ui.tr("waypoint_filter_count", chosen, points.size()), x + 12, y + 29, Theme.TEXT_MUTED);
+        g.text(ui.mc.font, ui.tr("waypoint_filter_count", chosen, points.size()), x + 12, y + 29, Theme.TEXT_MUTED);
         boolean scrollable = points.size() > rows;
         int rowRight = x + w - (scrollable ? 18 : 9);
         for (int i = 0; i < rows && i + modalScroll < points.size(); i++) {
@@ -151,7 +150,7 @@ final class WaypointsWindow extends UiPart {
             boolean checked = chosenPoints.contains(p.identity());
             if (checked) g.fill(x + 9, rowY - 2, rowRight, rowY + 12, 0x3342636D);
             String text = (checked ? "[x] " : "[ ] ") + p.name() + "  " + p.x() + ", " + p.y() + ", " + p.z();
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(text, rowRight - x - 17),
                     x + 13,
@@ -164,7 +163,7 @@ final class WaypointsWindow extends UiPart {
             g.fill(x + w - 14, thumb[0], x + w - 10, thumb[0] + thumb[1], scrollbarDragging ? -1 : Theme.TEXT_MUTED);
         }
         String hint = ui.message.isEmpty() ? ui.tr("waypoint_modal_hint").getString() : ui.message;
-        g.drawString(
+        g.text(
                 ui.mc.font,
                 ui.mc.font.plainSubstrByWidth(hint, w - 24),
                 x + 12,

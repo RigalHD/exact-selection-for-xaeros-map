@@ -25,7 +25,7 @@ body:
     id: mod
     attributes:
       label: Mod version / Версия мода
-      placeholder: 1.4.0+1.21.11
+      placeholder: 1.4.0+26.3
     validations:
       required: true
   - type: input
@@ -39,7 +39,7 @@ body:
     id: fabric
     attributes:
       label: Fabric Loader and Fabric API versions / Версии Fabric Loader и Fabric API
-      placeholder: Loader 0.19.5, API 0.141.6+1.21.11
+      placeholder: Loader 0.20.1, API 0.167.0+26.3
   - type: textarea
     id: mods
     attributes:

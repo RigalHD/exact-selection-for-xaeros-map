@@ -3,11 +3,11 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.CLICK_SLOP;
 import static dev.exactselection.SelectionPanel.formatLength;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.glfw.GLFW;
 
 /** The ruler: measures the length of a line through block corners on the map, which can be saved as a route. */
 final class RulerTool extends UiPart {
@@ -154,7 +154,7 @@ final class RulerTool extends UiPart {
                         : ui.selectionPanel.rounded(distance));
     }
 
-    void renderRuler(GuiGraphics g, MapBridge.Frame frame) {
+    void renderRuler(GuiGraphicsExtractor g, MapBridge.Frame frame) {
         List<GridPoint> route = route();
         if (route.isEmpty()) return;
         for (int i = 1; i < route.size(); i++) {
@@ -190,7 +190,8 @@ final class RulerTool extends UiPart {
     void clickRuler(MapBridge.Frame frame, MouseButtonEvent event) {
         // A second click sets B and Ctrl/Cmd + click goes on from it; otherwise the press starts a new measurement,
         // and a drag sets B on release.
-        boolean extend = pointB != null && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0;
+        boolean extend =
+                pointB != null && (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0;
         GridPoint point = rulerPoint(frame, event.x(), event.y(), extend ? pointB : pointB == null ? pointA : null);
         if (point == null) return;
         ui.message = "";

@@ -9,7 +9,7 @@ import dev.exactselection.SavedAreaStore.Group;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 
@@ -71,13 +71,12 @@ final class NewAreaWindow extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             int x = r.x(), y = r.y(), w = r.width();
-            g.drawString(ui.mc.font, ui.tr(routeToSave != null ? "route_name" : "area_name"), x + 16, y + 32, -1);
+            g.text(ui.mc.font, ui.tr(routeToSave != null ? "route_name" : "area_name"), x + 16, y + 32, -1);
             renderNewArea(g, x, y, w);
             if (!ui.message.isEmpty())
-                g.drawString(
-                        ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 32), x + 16, y + 194, Theme.WARNING);
+                g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 32), x + 16, y + 194, Theme.WARNING);
         }
 
         @Override
@@ -222,13 +221,13 @@ final class NewAreaWindow extends UiPart {
                 18);
     }
 
-    void renderNewArea(GuiGraphics g, int x, int y, int w) {
+    void renderNewArea(GuiGraphicsExtractor g, int x, int y, int w) {
         ui.colorWindows.renderSwatches(g, x, y, w, AreaPalette.COLORS, newAreaColor);
-        g.drawString(ui.mc.font, ui.tr("area_custom_color"), x + 16, y + 175, Theme.TEXT_MUTED);
+        g.text(ui.mc.font, ui.tr("area_custom_color"), x + 16, y + 175, Theme.TEXT_MUTED);
         int px = ui.colorWindows.swatchX(x, w, AreaPalette.COLUMNS - 1), sw = ui.colorWindows.colorSampleWidth(w);
         String hex = ui.field(DialogField.HEX).getValue().trim();
         g.fill(px, y + 170, px + sw, y + 188, 0xFF000000 | newAreaColor);
         // A red frame marks text that is not a color yet; the preview keeps the last valid one.
-        g.renderOutline(px, y + 170, sw, 18, !hex.isEmpty() && AreaPalette.parse(hex) < 0 ? Theme.INVALID : -1);
+        g.outline(px, y + 170, sw, 18, !hex.isEmpty() && AreaPalette.parse(hex) < 0 ? Theme.INVALID : -1);
     }
 }

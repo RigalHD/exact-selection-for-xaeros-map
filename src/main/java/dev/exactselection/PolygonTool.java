@@ -6,7 +6,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** The Polygon tool: the contour being drawn and vertex edits of contours and finished polygons. */
 final class PolygonTool extends UiPart {
@@ -358,7 +358,7 @@ final class PolygonTool extends UiPart {
     }
 
     /** The contour being drawn: its lines and vertices, and the closing hint on the first vertex. */
-    void renderDraft(GuiGraphics g, MapBridge.Frame frame, double mouseX, double mouseY) {
+    void renderDraft(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY) {
         GeometryScreenRenderer.drawPolyline(g, frame, draft, cursor, ui.screen.width, ui.screen.height, ACCENT);
         for (int i = 0; i < draft.size(); i++) {
             GridPoint point = draft.get(i);
@@ -371,7 +371,7 @@ final class PolygonTool extends UiPart {
             int color = ui.mapOverlays.vertexColor(i, i == 0 ? 0xFF80FF95 : ACCENT);
             MapOverlays.marker(g, (int) px, (int) py, 3, color);
             if (closing) {
-                g.renderOutline((int) px - 5, (int) py - 5, 11, 11, -1);
+                g.outline((int) px - 5, (int) py - 5, 11, 11, -1);
                 ui.mapOverlays.label(g, ui.tr("polygon_close"), (int) px, (int) py - 16);
             }
         }

@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.UiHarness.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -10,13 +11,11 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
-import org.lwjgl.glfw.GLFW;
-import sun.misc.Unsafe;
 import xaero.map.gui.GuiMap;
 
 /** Contours and polygons: drawing, editing vertices and the labels over them. */
@@ -54,36 +53,36 @@ final class PolygonChecks {
                         && !((Button) get(controller, "selectionExportButton")).active,
                 "Unfinished contour can operate on an old saved/exported selection");
         List<GridPoint> original = List.copyOf(draft);
-        controller.mouseClicked(left(400, 60, GLFW.GLFW_MOD_CONTROL), false);
+        controller.mouseClicked(left(400, 60, InputConstants.MOD_CONTROL), false);
         controller.beforeRender(420, 80);
         require(
                 draft.size() == 4 && draft.get(0).equals(new GridPoint(100, -100)),
                 "Ctrl did not drag the draft vertex");
-        controller.mouseReleased(left(420, 80, GLFW.GLFW_MOD_CONTROL));
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        controller.mouseReleased(left(420, 80, InputConstants.MOD_CONTROL));
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         require(draft.equals(original), "Undo draft vertex movement removed a point instead of restoring its position");
-        key(controller, GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_SUPER);
+        key(controller, InputConstants.KEY_Y, InputConstants.MOD_SUPER);
         require(draft.get(0).equals(new GridPoint(100, -100)), "Cmd+Y did not redo draft vertex movement");
-        controller.mouseClicked(left(560, 60, GLFW.GLFW_MOD_SUPER), false);
-        controller.mouseReleased(left(580, 70, GLFW.GLFW_MOD_SUPER));
+        controller.mouseClicked(left(560, 60, InputConstants.MOD_SUPER), false);
+        controller.mouseReleased(left(580, 70, InputConstants.MOD_SUPER));
         require(draft.get(1).equals(new GridPoint(260, -110)), "Cmd drag missed the final release position");
         List<GridPoint> beforeCancel = List.copyOf(draft);
-        controller.mouseClicked(left(560, 260, GLFW.GLFW_MOD_CONTROL), false);
+        controller.mouseClicked(left(560, 260, InputConstants.MOD_CONTROL), false);
         controller.beforeRender(590, 280);
-        key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+        key(controller, InputConstants.KEY_ESCAPE, 0);
         controller.mouseReleased(left(590, 280, 0));
         require(
                 draft.equals(beforeCancel) && (Boolean) get(polygon(controller), "mode"),
                 "Esc cancelled the entire path instead of just the vertex drag");
-        key(controller, GLFW.GLFW_KEY_BACKSPACE, 0);
+        key(controller, InputConstants.KEY_BACKSPACE, 0);
         require(draft.size() == 3, "Backspace did not remove the last vertex");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_SUPER);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_SUPER);
         require(draft.equals(beforeCancel), "Undo did not restore the removed vertex");
-        clickMap(controller, 620, 320, GLFW.GLFW_MOD_CONTROL);
+        clickMap(controller, 620, 320, InputConstants.MOD_CONTROL);
         require(
                 draft.size() == 5 && draft.getLast().equals(new GridPoint(300, 140)),
                 "Ctrl click away from a vertex added no point");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         // As on a finished shape: a click on a side only shows the controls, a double click adds a vertex on it.
         clickMap(controller, 480, 260, 0);
         require(draft.equals(beforeCancel), "A click on a contour side added a vertex");
@@ -92,23 +91,23 @@ final class PolygonChecks {
         require(
                 draft.size() == 5 && draft.get(3).equals(new GridPoint(160, 80)),
                 "A double click on a contour side added no vertex on it: " + draft);
-        clickMap(controller, 480, 260, GLFW.GLFW_MOD_SUPER);
-        controller.mouseClicked(left(480, 260, GLFW.GLFW_MOD_SUPER), true);
-        controller.mouseReleased(left(480, 260, GLFW.GLFW_MOD_SUPER));
+        clickMap(controller, 480, 260, InputConstants.MOD_SUPER);
+        controller.mouseClicked(left(480, 260, InputConstants.MOD_SUPER), true);
+        controller.mouseReleased(left(480, 260, InputConstants.MOD_SUPER));
         require(draft.equals(beforeCancel), "Cmd+double click did not delete the contour vertex: " + draft);
         // A double click Minecraft did not report (a slow frame between the presses) still deletes the vertex.
         clickMap(controller, 480, 260, 0);
         controller.mouseClicked(left(480, 260, 0), true);
         controller.mouseReleased(left(480, 260, 0));
-        clickMap(controller, 480, 260, GLFW.GLFW_MOD_SUPER);
-        clickMap(controller, 480, 260, GLFW.GLFW_MOD_SUPER);
+        clickMap(controller, 480, 260, InputConstants.MOD_SUPER);
+        clickMap(controller, 480, 260, InputConstants.MOD_SUPER);
         require(draft.equals(beforeCancel), "Two quick Cmd clicks on a contour vertex did not delete it: " + draft);
         clickMap(controller, 480, 260, 0);
         clickMap(controller, 480, 260, 0);
         require(
                 draft.size() == 5 && draft.get(3).equals(new GridPoint(160, 80)),
                 "Two quick clicks on a contour side added no vertex: " + draft);
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         // The left button alone drags a vertex; a click on one without movement leaves it.
         controller.mouseClicked(left(560, 260, 0), false);
         controller.beforeRender(570, 270);
@@ -116,12 +115,12 @@ final class PolygonChecks {
         require(
                 draft.size() == 4 && draft.get(2).equals(new GridPoint(250, 90)),
                 "A plain drag did not move the contour vertex: " + draft);
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         // Shift lines a dragged contour vertex up with a neighbour.
         GridPoint before2 = draft.get(1), after2 = draft.get(3);
-        controller.mouseClicked(left(560, 260, GLFW.GLFW_MOD_SHIFT), false);
+        controller.mouseClicked(left(560, 260, InputConstants.MOD_SHIFT), false);
         controller.beforeRender(570, 270);
-        controller.mouseReleased(left(570, 270, GLFW.GLFW_MOD_SHIFT));
+        controller.mouseReleased(left(570, 270, InputConstants.MOD_SHIFT));
         GridPoint aligned = draft.get(2);
         require(
                 aligned.x() == before2.x()
@@ -129,7 +128,7 @@ final class PolygonChecks {
                         || aligned.x() == after2.x()
                         || aligned.z() == after2.z(),
                 "Shift did not align the contour vertex: " + draft);
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         controller.mouseClicked(left(560, 260, 0), false);
         controller.beforeRender(561, 261);
         controller.mouseReleased(left(561, 261, 0));
@@ -149,16 +148,16 @@ final class PolygonChecks {
         require(
                 ((Button) get(controller, "areasButton")).active && (Boolean) call(controller, "canExportSelection"),
                 "Completed polygon cannot be saved or exported");
-        controller.mouseClicked(left(580, 70, GLFW.GLFW_MOD_CONTROL), false);
-        controller.mouseReleased(left(590, 90, GLFW.GLFW_MOD_CONTROL));
+        controller.mouseClicked(left(580, 70, InputConstants.MOD_CONTROL), false);
+        controller.mouseReleased(left(590, 90, InputConstants.MOD_CONTROL));
         PolygonGeometry moved = (PolygonGeometry) selection.geometry();
         require(
                 moved.vertices().get(1).equals(new GridPoint(270, -90))
                         && moved.vertices().get(2).equals(closed.vertices().get(2)),
                 "Closed vertex edit changed other vertices");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_SUPER);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_SUPER);
         require(selection.geometry().equals(closed), "Undo did not restore the complete polygon");
-        key(controller, GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Y, InputConstants.MOD_CONTROL);
         require(selection.geometry().equals(moved), "Redo did not restore the edited polygon");
         // Shift goes to the nearest axis line through a neighbour, also when pressed during the drag: x 240 of vertex
         // 2.
@@ -167,51 +166,51 @@ final class PolygonChecks {
         require(
                 selection.geometry().vertices().get(1).equals(new GridPoint(275, -60)),
                 "The vertex did not follow the pointer");
-        key(controller, GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_MOD_SHIFT);
+        key(controller, InputConstants.KEY_LSHIFT, InputConstants.MOD_SHIFT);
         controller.beforeRender(595, 120);
         require(
                 selection.geometry().vertices().get(1).equals(new GridPoint(240, -60)),
                 "Shift did not align the side: " + selection.geometry().vertices());
-        controller.keyReleased(new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_LEFT_SHIFT, 0, 0));
+        controller.keyReleased(new net.minecraft.client.input.KeyEvent(InputConstants.KEY_LSHIFT, 0, 0));
         controller.beforeRender(595, 120);
         require(
                 selection.geometry().vertices().get(1).equals(new GridPoint(275, -60)),
                 "Releasing Shift kept the vertex aligned");
-        key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+        key(controller, InputConstants.KEY_ESCAPE, 0);
         require(selection.geometry().equals(moved), "Esc did not cancel the aligned drag");
         controller.mouseReleased(left(595, 120, 0));
-        controller.mouseClicked(left(590, 90, GLFW.GLFW_MOD_SUPER), false);
+        controller.mouseClicked(left(590, 90, InputConstants.MOD_SUPER), false);
         controller.beforeRender(400, 260);
         require(((MapGesture.VertexDrag) get(controller, "gesture")).invalid, "Duplicate closed vertex was accepted");
-        controller.mouseReleased(left(400, 260, GLFW.GLFW_MOD_SUPER));
+        controller.mouseReleased(left(400, 260, InputConstants.MOD_SUPER));
         require(selection.geometry().equals(moved), "Rejected vertex edit did not restore original geometry");
-        controller.mouseClicked(left(590, 90, GLFW.GLFW_MOD_CONTROL), false);
+        controller.mouseClicked(left(590, 90, InputConstants.MOD_CONTROL), false);
         controller.beforeRender(450, 290);
         require(
                 ((MapGesture.VertexDrag) get(controller, "gesture")).invalid,
                 "Self-intersecting vertex move was accepted");
-        controller.mouseReleased(left(450, 290, GLFW.GLFW_MOD_CONTROL));
+        controller.mouseReleased(left(450, 290, InputConstants.MOD_CONTROL));
         require(selection.geometry().equals(moved), "Self-intersection rejection changed the completed area");
-        controller.mouseClicked(left(590, 90, GLFW.GLFW_MOD_CONTROL), false);
+        controller.mouseClicked(left(590, 90, InputConstants.MOD_CONTROL), false);
         controller.beforeRender(30_000_400, 100);
         require(
                 ((MapGesture.VertexDrag) get(controller, "gesture")).invalid,
                 "World-boundary vertex move was accepted");
-        controller.mouseReleased(left(30_000_400, 100, GLFW.GLFW_MOD_CONTROL));
+        controller.mouseReleased(left(30_000_400, 100, InputConstants.MOD_CONTROL));
         require(selection.geometry().equals(moved), "World-boundary rejection changed the completed area");
-        controller.mouseClicked(left(480, 160, GLFW.GLFW_MOD_SHIFT), false);
+        controller.mouseClicked(left(480, 160, InputConstants.MOD_SHIFT), false);
         controller.beforeRender(500, 180);
-        controller.mouseReleased(left(500, 180, GLFW.GLFW_MOD_SHIFT));
+        controller.mouseReleased(left(500, 180, InputConstants.MOD_SHIFT));
         require(
                 selection.geometry().equals(moved.translated(20, 20)),
                 "Shift drag cannot move a closed polygon while the polygon tool remains enabled");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_SUPER);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_SUPER);
         require(selection.geometry().equals(moved), "Undo whole-polygon move did not restore geometry");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_SUPER | GLFW.GLFW_MOD_SHIFT);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_SUPER | InputConstants.MOD_SHIFT);
         require(
                 selection.geometry().equals(moved.translated(20, 20)),
                 "Cmd+Shift+Z did not redo the whole-polygon move");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_SUPER);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_SUPER);
         // In contour mode a plain drag inside moves the shape too; a click without movement starts a new contour.
         controller.mouseClicked(left(480, 160, 0), false);
         controller.beforeRender(500, 180);
@@ -219,7 +218,7 @@ final class PolygonChecks {
         require(
                 selection.geometry().equals(moved.translated(20, 20)),
                 "A plain drag inside a polygon in contour mode did not move it");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_SUPER);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_SUPER);
         require(selection.geometry().equals(moved), "Undo did not restore the dragged polygon");
         controller.mouseClicked(left(480, 160, 0), false);
         controller.beforeRender(481, 161);
@@ -232,7 +231,7 @@ final class PolygonChecks {
                         .geometry()
                         .equals(moved),
                 "A jittery click in contour mode also moved the polygon");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         require(
                 ((List<?>) get(polygon(controller), "draft")).isEmpty()
                         && selection.geometry().equals(moved),
@@ -264,31 +263,31 @@ final class PolygonChecks {
                         && selection.geometry().vertices().size()
                                 == moved.vertices().size() + 1,
                 "A double click on a side of the closed contour added no vertex");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         require(
                 selection.geometry().equals(moved),
                 "Undo did not remove the vertex added on the side: " + selection.geometry());
-        controller.mouseClicked(left(590, 90, GLFW.GLFW_MOD_CONTROL), false);
+        controller.mouseClicked(left(590, 90, InputConstants.MOD_CONTROL), false);
         controller.beforeRender(620, 110);
-        key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+        key(controller, InputConstants.KEY_ESCAPE, 0);
         controller.mouseReleased(left(620, 110, 0));
         require(selection.geometry().equals(moved), "Esc did not restore the closed polygon");
         clickMap(controller, 620, 320, 0);
         require(draft.size() == 1, "Next click did not start another polygon");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         require(
                 draft.isEmpty() && selection.geometry().equals(moved),
                 "Undo first draft point changed the finished area");
         require(
                 !((Button) get(controller, "undo")).active,
                 "Exhausted draft undo still exposes unrelated area history");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
         require(
                 selection.geometry().equals(moved),
                 "Undo crossed from the unfinished path into unrelated area history");
-        key(controller, GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Y, InputConstants.MOD_CONTROL);
         require(draft.size() == 1 && selection.geometry().equals(moved), "Redo did not restore the first draft point");
-        key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+        key(controller, InputConstants.KEY_ESCAPE, 0);
         require(
                 draft.isEmpty() && selection.geometry().equals(moved),
                 "Cancelling the next path lost the completed area");
@@ -301,8 +300,8 @@ final class PolygonChecks {
                 area.geometry().equals(moved) && area.opacity() > 0 && area.visible(),
                 "Saved polygon lost its geometry, visibility, or fill");
         press(controller, "editShapeButton");
-        controller.mouseClicked(left(590, 90, GLFW.GLFW_MOD_SUPER), false);
-        controller.mouseReleased(left(600, 95, GLFW.GLFW_MOD_SUPER));
+        controller.mouseClicked(left(590, 90, InputConstants.MOD_SUPER), false);
+        controller.mouseReleased(left(600, 95, InputConstants.MOD_SUPER));
         AreaGeometry editedSaved = selection.geometry();
         require(!editedSaved.equals(moved), "Loaded saved polygon cannot be edited with Cmd");
         press(controller, "quickSave");
@@ -365,12 +364,12 @@ final class PolygonChecks {
                 "Applying rectangle coordinates destroyed a polygon");
         for (EditBox field : (EditBox[]) get(controller, "fields"))
             require(!field.active, "Polygon bounds are editable as rectangle coordinates");
-        clickMap(controller, 480, 65, GLFW.GLFW_MOD_SHIFT);
+        clickMap(controller, 480, 65, InputConstants.MOD_SHIFT);
         require(
                 selection.geometry().equals(polygon) && ((List<?>) get(polygon(controller), "draft")).isEmpty(),
                 "First click of a double click started an unrelated path");
-        controller.mouseClicked(left(480, 65, GLFW.GLFW_MOD_SHIFT), true);
-        controller.mouseReleased(left(480, 65, GLFW.GLFW_MOD_SHIFT));
+        controller.mouseClicked(left(480, 65, InputConstants.MOD_SHIFT), true);
+        controller.mouseReleased(left(480, 65, InputConstants.MOD_SHIFT));
         PolygonGeometry inserted = (PolygonGeometry) selection.geometry();
         require(
                 inserted.vertices().size() == 5 && inserted.vertices().get(1).equals(new GridPoint(160, -120)),
@@ -380,9 +379,9 @@ final class PolygonChecks {
                         && inserted.areaTwice() == polygon.areaTwice()
                         && !inserted.triangulate().isEmpty(),
                 "Collinear insertion changed bounds, area, or fill");
-        key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_SUPER);
+        key(controller, InputConstants.KEY_Z, InputConstants.MOD_SUPER);
         require(selection.geometry().equals(polygon), "Insertion undo did not restore the original polygon");
-        key(controller, GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL);
+        key(controller, InputConstants.KEY_Y, InputConstants.MOD_CONTROL);
         require(selection.geometry().equals(inserted), "Insertion redo did not restore the new vertex");
         Button update = (Button) get(controller, "quickSave");
         require(update.visible && update.active, "Polygon geometry update is unavailable");
@@ -408,8 +407,8 @@ final class PolygonChecks {
                                         .getString()),
                 "The territory being edited can be loaded again instead of showing that it is being edited");
         press(controller, "managementClose");
-        controller.mouseClicked(left(480, 60, GLFW.GLFW_MOD_SUPER), false);
-        controller.mouseReleased(left(480, 40, GLFW.GLFW_MOD_SUPER));
+        controller.mouseClicked(left(480, 60, InputConstants.MOD_SUPER), false);
+        controller.mouseReleased(left(480, 40, InputConstants.MOD_SUPER));
         PolygonGeometry moved = (PolygonGeometry) selection.geometry();
         require(moved.vertices().get(1).equals(new GridPoint(160, -140)), "Inserted vertex cannot be moved with Cmd");
         press(controller, "quickSave");
@@ -426,19 +425,19 @@ final class PolygonChecks {
         call(controller, "reset");
         press(controller, "polygonModeButton");
         clickMap(controller, 400, 60, 0);
-        key(controller, GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_MOD_SHIFT);
+        key(controller, InputConstants.KEY_LSHIFT, InputConstants.MOD_SHIFT);
         controller.beforeRender(550, 85);
         require(get(polygon(controller), "cursor").equals(new GridPoint(230, -120)), "Shift preview is not horizontal");
-        clickMap(controller, 550, 85, GLFW.GLFW_MOD_SHIFT);
+        clickMap(controller, 550, 85, InputConstants.MOD_SHIFT);
         controller.beforeRender(570, 245);
         require(get(polygon(controller), "cursor").equals(new GridPoint(230, 65)), "Shift preview is not vertical");
-        clickMap(controller, 570, 245, GLFW.GLFW_MOD_SHIFT);
+        clickMap(controller, 570, 245, InputConstants.MOD_SHIFT);
         @SuppressWarnings("unchecked")
         List<GridPoint> draft = (List<GridPoint>) get(polygon(controller), "draft");
         require(
                 draft.equals(List.of(new GridPoint(80, -120), new GridPoint(230, -120), new GridPoint(230, 65))),
                 "Shift draft placement disagrees with preview");
-        controller.keyReleased(new KeyEvent(GLFW.GLFW_KEY_LEFT_SHIFT, 0, GLFW.GLFW_MOD_SHIFT));
+        controller.keyReleased(new KeyEvent(InputConstants.KEY_LSHIFT, 0, InputConstants.MOD_SHIFT));
         controller.beforeRender(405, 230);
         require(
                 get(polygon(controller), "cursor").equals(new GridPoint(85, 50)),
@@ -463,7 +462,7 @@ final class PolygonChecks {
                 "PASS: edge double clicks, insertion undo/redo, Shift point preview/placement, safe saved polygon editing and geometry update persistence");
     }
 
-    static void checkSavedLabelLayering(ExactSelectionController controller, SavedAreaStore store, Unsafe unsafe)
+    static void checkSavedLabelLayering(ExactSelectionController controller, SavedAreaStore store, Allocator unsafe)
             throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
@@ -485,9 +484,9 @@ final class PolygonChecks {
                 graphics.transform = new Matrix3x2fStack(16);
                 graphics.state = new GuiRenderState() {
                     @Override
-                    public void submitGuiElement(GuiElementRenderState element) {
+                    public void addGuiElement(GuiElementRenderState element) {
                         graphics.events.add(new DrawEvent(null, graphics.stratum));
-                        super.submitGuiElement(element);
+                        super.addGuiElement(element);
                     }
                 };
                 controller.renderMapOverlays(graphics, 600, 330);
@@ -562,9 +561,9 @@ final class PolygonChecks {
             graphics.transform = new Matrix3x2fStack(16);
             graphics.state = new GuiRenderState() {
                 @Override
-                public void submitGuiElement(GuiElementRenderState element) {
+                public void addGuiElement(GuiElementRenderState element) {
                     graphics.events.add(new DrawEvent(null, graphics.stratum));
-                    super.submitGuiElement(element);
+                    super.addGuiElement(element);
                 }
             };
             controller.renderMapOverlays(graphics, 600, 330);
@@ -601,13 +600,13 @@ final class PolygonChecks {
             clickMap(controller, 400, 60, 0);
             clickMap(controller, 600, 60, 0);
             clickMap(controller, 600, 330, 0);
-            key(controller, GLFW.GLFW_KEY_ENTER, 0);
+            key(controller, InputConstants.KEY_RETURN, 0);
             require(
                     selection.geometry() instanceof PolygonGeometry
                             && selection.source() == null
                             && store.state().areas().get(0).geometry().equals(area.geometry()),
                     "A contour finished over a loaded area wrote into it: " + selection.snapshot());
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(area.id().equals(selection.source()), "Undo did not return to editing the loaded area");
         } finally {
             autosave.setEnabled(autosaveWas);

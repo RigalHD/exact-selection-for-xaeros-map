@@ -3,17 +3,17 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
 
+import com.mojang.blaze3d.Blaze3D;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Util;
 
 /** Exporting the map to PNG: opening the export window, running the export and reporting its result. */
 final class MapExport extends UiPart {
@@ -62,7 +62,7 @@ final class MapExport extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             ui.exportWindow.render(g, r.x(), r.y(), r.width(), ui.message);
         }
     };
@@ -201,7 +201,7 @@ final class MapExport extends UiPart {
             ui.say("export_file_missing");
             return;
         }
-        Util.getPlatform().openPath(lastExport.getParent());
+        Blaze3D.openPath(lastExport.getParent());
     }
 
     void createExportWidgets() {

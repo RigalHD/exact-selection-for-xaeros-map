@@ -3,6 +3,7 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
 
+import com.mojang.blaze3d.Blaze3D;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
@@ -15,11 +16,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Util;
 
 /** Area exchange files: exporting areas and groups, and the import window. */
 final class TransferWindow extends UiPart {
@@ -71,7 +71,7 @@ final class TransferWindow extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             renderImportDialog(g, r.x(), r.y(), r.width(), r.height());
         }
 
@@ -99,7 +99,7 @@ final class TransferWindow extends UiPart {
             Files.createDirectories(transferFolder());
         } catch (IOException ignored) {
         }
-        Util.getPlatform().openPath(transferFolder());
+        Blaze3D.openPath(transferFolder());
     }
 
     /** Exports the checked areas, or every area of this world when none is checked. */
@@ -183,8 +183,8 @@ final class TransferWindow extends UiPart {
         ui.focus(null);
     }
 
-    void renderImportDialog(GuiGraphics g, int x, int y, int w, int h) {
-        g.drawString(
+    void renderImportDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        g.text(
                 ui.mc.font,
                 ui.mc.font.plainSubstrByWidth(ui.tr("import_hint").getString(), w - 24),
                 x + 12,
@@ -192,22 +192,21 @@ final class TransferWindow extends UiPart {
                 Theme.TEXT_MUTED);
         int rows = importRows(h);
         g.fill(x + 10, y + 46, x + w - 10, y + 48 + rows * 20, Theme.LIST_BACKGROUND);
-        if (importFiles.isEmpty()) g.drawString(ui.mc.font, ui.tr("import_empty"), x + 16, y + 54, Theme.TEXT_MUTED);
+        if (importFiles.isEmpty()) g.text(ui.mc.font, ui.tr("import_empty"), x + 16, y + 54, Theme.TEXT_MUTED);
         for (int i = 0; i < rows && i + importScroll < importFiles.size(); i++) {
             Path file = importFiles.get(i + importScroll);
             int rowY = y + 48 + i * 20;
             String when = importDates.getOrDefault(file, "");
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(file.getFileName().toString(), w - 150),
                     x + 16,
                     rowY + 6,
                     -1);
-            g.drawString(ui.mc.font, when, x + w - 16 - ui.mc.font.width(when), rowY + 6, Theme.TEXT_MUTED);
+            g.text(ui.mc.font, when, x + w - 16 - ui.mc.font.width(when), rowY + 6, Theme.TEXT_MUTED);
         }
         if (!ui.message.isEmpty())
-            g.drawString(
-                    ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 190), x + 172, y + h - 23, Theme.WARNING);
+            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 190), x + 172, y + h - 23, Theme.WARNING);
     }
 
     void clickImportRow(MouseButtonEvent event, int x, int y, int w, int h) {

@@ -5,4 +5,8 @@ pluginManagement {
         mavenCentral()
     }
 }
+plugins {
+    // Minecraft 26.3 runs on Java 25; Gradle fetches it when the machine has none.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
 rootProject.name = 'exact-selection-for-xaeros-map'

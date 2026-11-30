@@ -6,7 +6,7 @@ import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 
@@ -62,7 +62,7 @@ final class ColorWindows extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             renderPicker(g, r.x(), r.y(), r.width(), r.height());
         }
 
@@ -106,7 +106,7 @@ final class ColorWindows extends UiPart {
         }
 
         @Override
-        void render(GuiGraphics g, Rect r) {
+        void render(GuiGraphicsExtractor g, Rect r) {
             renderColorDialog(g, r.x(), r.y(), r.width(), r.height());
         }
 
@@ -223,12 +223,12 @@ final class ColorWindows extends UiPart {
         return -1;
     }
 
-    void renderSwatches(GuiGraphics g, int x, int y, int w, int[] colors, int current) {
+    void renderSwatches(GuiGraphicsExtractor g, int x, int y, int w, int[] colors, int current) {
         int sw = colorSampleWidth(w);
         for (int i = 0; i < colors.length; i++) {
             int sx = swatchX(x, w, i % AreaPalette.COLUMNS), sy = swatchTop(y) + (i / AreaPalette.COLUMNS) * 22;
             g.fill(sx, sy, sx + sw, sy + 18, 0xFF000000 | colors[i]);
-            g.renderOutline(sx, sy, sw, 18, current == colors[i] ? -1 : Theme.BORDER);
+            g.outline(sx, sy, sw, 18, current == colors[i] ? -1 : Theme.BORDER);
         }
     }
 
@@ -237,7 +237,7 @@ final class ColorWindows extends UiPart {
         return x + w - 146;
     }
 
-    void renderColorDialog(GuiGraphics g, int x, int y, int w, int h) {
+    void renderColorDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         List<WaypointAccess.Point> points = ui.waypointsWindow.filteredChosenPoints();
         int current = colorReturn == Dialog.WAYPOINTS
                 ? points.isEmpty() ? -1 : ui.waypoints.colorRgb(points.get(0).color())
@@ -246,10 +246,10 @@ final class ColorWindows extends UiPart {
         if (colorReturn != Dialog.WAYPOINTS) {
             int px = colorPreviewX(x, w);
             g.fill(px, y + 110, px + 40, y + 128, current < 0 ? 0xFF000000 : 0xFF000000 | current);
-            g.renderOutline(px, y + 110, 40, 18, current < 0 ? Theme.INVALID : -1);
+            g.outline(px, y + 110, 40, 18, current < 0 ? Theme.INVALID : -1);
         }
         if (!ui.message.isEmpty())
-            g.drawString(
+            g.text(
                     ui.mc.font,
                     ui.mc.font.plainSubstrByWidth(ui.message, w - 24),
                     x + 12,
@@ -309,7 +309,7 @@ final class ColorWindows extends UiPart {
         }
     }
 
-    void renderPicker(GuiGraphics g, int x, int y, int w, int h) {
+    void renderPicker(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         Rect square = pickerSquare(x, y, w, h), hue = pickerHueBar(x, y, w, h);
         // Each column runs from its saturation at full brightness down to black.
         for (int i = 0; i < square.width(); i++)
@@ -327,17 +327,17 @@ final class ColorWindows extends UiPart {
                     hue.x() + hue.width(),
                     hue.y() + j + 1,
                     0xFF000000 | AreaPalette.hsv(j / (double) hue.height(), 1, 1));
-        g.renderOutline(square.x() - 1, square.y() - 1, square.width() + 2, square.height() + 2, Theme.BORDER);
-        g.renderOutline(hue.x() - 1, hue.y() - 1, hue.width() + 2, hue.height() + 2, Theme.BORDER);
+        g.outline(square.x() - 1, square.y() - 1, square.width() + 2, square.height() + 2, Theme.BORDER);
+        g.outline(hue.x() - 1, hue.y() - 1, hue.width() + 2, hue.height() + 2, Theme.BORDER);
         int mx = square.x() + (int) Math.round(pickerSat * (square.width() - 1));
         int my = square.y() + (int) Math.round((1 - pickerValue) * (square.height() - 1));
-        g.renderOutline(mx - 3, my - 3, 7, 7, pickerValue > 0.5 ? 0xFF000000 : -1);
+        g.outline(mx - 3, my - 3, 7, 7, pickerValue > 0.5 ? 0xFF000000 : -1);
         int hy = hue.y() + (int) Math.round(pickerHue * (hue.height() - 1));
-        g.renderOutline(hue.x() - 2, hy - 2, hue.width() + 4, 5, -1);
+        g.outline(hue.x() - 2, hy - 2, hue.width() + 4, 5, -1);
         int color = pickerColor(), py = y + h - 54;
         g.fill(x + 16, py, x + 56, py + 18, 0xFF000000 | color);
-        g.renderOutline(x + 16, py, 40, 18, -1);
-        g.drawString(ui.mc.font, AreaPalette.format(color), x + 64, py + 5, -1);
+        g.outline(x + 16, py, 40, 18, -1);
+        g.text(ui.mc.font, AreaPalette.format(color), x + 64, py + 5, -1);
     }
 
     void clickColorDialog(MouseButtonEvent event, int x, int y, int w, int h) {

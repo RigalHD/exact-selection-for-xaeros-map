@@ -17,7 +17,7 @@
 
 ## Сборка и проверки
 
-Нужна Java 21. Всё остальное, включая моды Xaero, скачает Gradle wrapper.
+Gradle работает на Java 25; если её нет, Gradle wrapper скачает её сам, как и всё остальное, включая моды Xaero.
 
 ```sh
 ./gradlew build

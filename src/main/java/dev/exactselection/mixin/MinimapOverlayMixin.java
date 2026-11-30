@@ -1,7 +1,6 @@
 package dev.exactselection.mixin;
 
 import dev.exactselection.MinimapAreaOverlay;
-import net.minecraft.client.renderer.MultiBufferSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -9,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xaero.hud.minimap.element.render.MinimapElementRenderInfo;
+import xaero.lib.client.graphics.XaeroBufferProvider;
 
 /**
  * Draws saved areas on the minimap before its own elements. Optional: an unsupported Minimap only loses this overlay.
@@ -36,7 +36,7 @@ public abstract class MinimapOverlayMixin {
 
     @Inject(method = "beforeRender", at = @At("HEAD"))
     private void exactselection$renderAreas(
-            MinimapElementRenderInfo info, MultiBufferSource.BufferSource bufferSource, CallbackInfo ci) {
+            MinimapElementRenderInfo info, XaeroBufferProvider buffers, CallbackInfo ci) {
         MinimapAreaOverlay.render(this, info.renderPos, info.mapDimension, zoom, ps, pc, halfViewW, halfViewH, circle);
     }
 }

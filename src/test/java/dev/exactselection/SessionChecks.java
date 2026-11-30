@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.UiHarness.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,16 +12,14 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
 import org.joml.Matrix3x2fStack;
-import org.lwjgl.glfw.GLFW;
-import sun.misc.Unsafe;
 import xaero.map.gui.GuiMap;
 
 /** What survives between windows, map openings and releases. */
@@ -106,15 +105,15 @@ final class SessionChecks {
             require(
                     selection.phase() == SelectionState.Phase.READY && selection.bounds() == null,
                     "Selection was not cleared after saving the area");
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(
                     selection.snapshot().equals(beforeSave)
                             && store.state().areas().size() == countBefore + 1,
                     "First undo after saving should only bring the selection back");
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(store.state().areas().size() == countBefore, "Second undo did not remove the saved area");
-            key(controller, GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL);
-            key(controller, GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Y, InputConstants.MOD_CONTROL);
+            key(controller, InputConstants.KEY_Y, InputConstants.MOD_CONTROL);
             require(
                     store.state().areas().getLast().equals(added) && selection.bounds() == null,
                     "Redo did not restore the save and clear");
@@ -160,7 +159,7 @@ final class SessionChecks {
                             .equals(Component.translatable("exactselection.quick_apply")
                                     .getString()),
                     "Editing button is not labelled Apply");
-            clickMap(controller, 400, 60, GLFW.GLFW_MOD_CONTROL);
+            clickMap(controller, 400, 60, InputConstants.MOD_CONTROL);
             require(selection.geometry() instanceof RectangleGeometry, "Stationary Ctrl click converted a rectangle");
             clickMap(controller, 480, 60, 0);
             require(
@@ -178,31 +177,31 @@ final class SessionChecks {
             require(
                     store.state().areas().getLast().geometry().equals(selection.geometry()),
                     "Apply did not save the linked area");
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(
                     store.state().areas().getLast().geometry() instanceof RectangleGeometry,
                     "Apply undo lost the original rectangle");
-            doubleClickMap(controller, 480, 60, GLFW.GLFW_MOD_CONTROL);
+            doubleClickMap(controller, 480, 60, InputConstants.MOD_CONTROL);
             require(selection.geometry().vertices().size() == 4, "Ctrl double click did not delete a polygon vertex");
-            doubleClickMap(controller, 400, 60, GLFW.GLFW_MOD_SUPER);
+            doubleClickMap(controller, 400, 60, InputConstants.MOD_SUPER);
             require(selection.geometry().vertices().size() == 3, "Cmd double click did not delete a polygon vertex");
             AreaGeometry triangle = selection.geometry();
-            doubleClickMap(controller, 561, 60, GLFW.GLFW_MOD_CONTROL);
+            doubleClickMap(controller, 561, 60, InputConstants.MOD_CONTROL);
             require(selection.geometry().equals(triangle), "Deleting a triangle vertex was allowed");
             call(controller, "reset");
             press(controller, "polygonModeButton");
             clickMap(controller, 400, 60, 0);
             clickMap(controller, 560, 60, 0);
             clickMap(controller, 560, 260, 0);
-            doubleClickMap(controller, 560, 60, GLFW.GLFW_MOD_CONTROL);
+            doubleClickMap(controller, 560, 60, InputConstants.MOD_CONTROL);
             require(draft.size() == 2, "Ctrl double click did not delete a draft vertex");
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(draft.size() == 3, "Draft vertex deletion cannot be undone");
-            key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             selection.set(new SelectionBounds(80, -120, 240, 80));
             call(controller, "updateVisibility");
-            controller.mouseClicked(left(400, 60, GLFW.GLFW_MOD_CONTROL), false);
-            controller.mouseReleased(left(410, 50, GLFW.GLFW_MOD_CONTROL));
+            controller.mouseClicked(left(400, 60, InputConstants.MOD_CONTROL), false);
+            controller.mouseReleased(left(410, 50, InputConstants.MOD_CONTROL));
             require(
                     selection.geometry() instanceof PolygonGeometry
                             && selection.geometry().vertices().get(0).equals(new GridPoint(90, -130)),
@@ -215,7 +214,7 @@ final class SessionChecks {
                 press(controller, "areaSelectAll");
                 press(controller, "areaColor");
                 checkLayout(controller);
-                key(controller, GLFW.GLFW_KEY_ESCAPE, 0);
+                key(controller, InputConstants.KEY_ESCAPE, 0);
                 require(!window(controller).equals("COLOR"), "Esc did not close the color window");
                 press(controller, "saveSelectionButton");
                 checkLayout(controller);
@@ -257,7 +256,7 @@ final class SessionChecks {
         int[] window = dialogRect(tool);
         tool.mouseClicked(left(window[0] + 54, window[1] + 54, 0), false);
         require(edit.active, "A click left the buttons out of date for the next event of its frame");
-        key(tool, GLFW.GLFW_KEY_ESCAPE, 0);
+        key(tool, InputConstants.KEY_ESCAPE, 0);
         require(!close.visible, "A key left the buttons out of date for the next event of its frame");
         press(tool, "areasButton");
         tool.focus(edit);
@@ -268,10 +267,15 @@ final class SessionChecks {
     }
 
     static void checkModesAcrossWindows(
-            GuiMap map, MapBridge bridge, Minecraft minecraft, Unsafe unsafe, Path directory, MapBridge.Context context)
+            GuiMap map,
+            MapBridge bridge,
+            Minecraft minecraft,
+            Allocator unsafe,
+            Path directory,
+            MapBridge.Context context)
             throws Exception {
         Object children = get(map, "children");
-        int left = GLFW.GLFW_MOUSE_BUTTON_LEFT, right = GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+        int left = InputConstants.MOUSE_BUTTON_LEFT, right = InputConstants.MOUSE_BUTTON_RIGHT;
         try {
             // Saved areas show with the tool on even when the Map switch is off, and only then.
             ExactSelectionController hidden = toolOn(map, bridge, minecraft, directory, context, false, "map-off");
@@ -348,7 +352,7 @@ final class SessionChecks {
             require(
                     ((SelectionState) get(typed, "state")).phase() == SelectionState.Phase.READY,
                     "A map click ignored typed coordinates");
-            key(typed, GLFW.GLFW_KEY_ESCAPE, 0);
+            key(typed, InputConstants.KEY_ESCAPE, 0);
             mapClick(typed, 100, 300, left);
             require(
                     ((SelectionState) get(typed, "state")).phase() == SelectionState.Phase.PREVIEW,
@@ -453,10 +457,15 @@ final class SessionChecks {
     }
 
     static void checkKeepingWork(
-            GuiMap map, MapBridge bridge, Minecraft minecraft, Unsafe unsafe, Path directory, MapBridge.Context context)
+            GuiMap map,
+            MapBridge bridge,
+            Minecraft minecraft,
+            Allocator unsafe,
+            Path directory,
+            MapBridge.Context context)
             throws Exception {
         Object children = get(map, "children");
-        int left = GLFW.GLFW_MOUSE_BUTTON_LEFT, ctrl = GLFW.GLFW_MOD_CONTROL;
+        int left = InputConstants.MOUSE_BUTTON_LEFT, ctrl = InputConstants.MOD_CONTROL;
         try {
             // However a contour is dropped, undo brings it back with its own steps, on the tool.
             for (int way = 0; way < 4; way++) {
@@ -465,7 +474,7 @@ final class SessionChecks {
                 press(contour, "polygonModeButton");
                 drawContour(contour);
                 switch (way) {
-                    case 0 -> key(contour, GLFW.GLFW_KEY_ESCAPE, 0);
+                    case 0 -> key(contour, InputConstants.KEY_ESCAPE, 0);
                     case 1 -> press(contour, "polygonModeButton");
                     case 2 -> call(contour, "reset");
                     default -> {
@@ -474,11 +483,11 @@ final class SessionChecks {
                     }
                 }
                 require(draft(contour).isEmpty(), "The contour was not dropped, way " + way);
-                key(contour, GLFW.GLFW_KEY_Z, ctrl);
+                key(contour, InputConstants.KEY_Z, ctrl);
                 require(
                         draft(contour).size() == 5 && (boolean) get(polygon(contour), "mode"),
                         "Undo did not bring the contour back, way " + way);
-                key(contour, GLFW.GLFW_KEY_Z, ctrl);
+                key(contour, InputConstants.KEY_Z, ctrl);
                 require(draft(contour).size() == 4, "The contour came back without its own undo steps, way " + way);
             }
 
@@ -569,7 +578,8 @@ final class SessionChecks {
                     new MouseButtonEvent(rect[0] + 54, rect[1] + 74, new MouseButtonInfo(left, 0));
             editing.mouseClicked(plainClick, false);
             editing.mouseClicked(
-                    new MouseButtonEvent(rect[0] + 54, rect[1] + 74, new MouseButtonInfo(left, GLFW.GLFW_MOD_CONTROL)),
+                    new MouseButtonEvent(
+                            rect[0] + 54, rect[1] + 74, new MouseButtonInfo(left, InputConstants.MOD_CONTROL)),
                     false);
             require(
                     window(editing).equals("AREAS") && camera.camera == null,
@@ -588,7 +598,7 @@ final class SessionChecks {
             call(modal, "updateVisibility");
             call(modal, "quickSave");
             map.setFocused(null);
-            key(modal, GLFW.GLFW_KEY_Z, ctrl);
+            key(modal, InputConstants.KEY_Z, ctrl);
             require(
                     modalState.phase() == SelectionState.Phase.SELECTED,
                     "Undo changed the selection behind the new area window");
@@ -702,14 +712,14 @@ final class SessionChecks {
             call(closer, "layoutMainPanel");
             call(closer, "updateVisibility");
             map.setFocused(((EditBox[]) get(closer, "fields"))[0]);
-            key(closer, GLFW.GLFW_KEY_M, 0);
+            key(closer, InputConstants.KEY_M, 0);
             require(!closing.closed, "The map key closed the map while typing");
             map.setFocused(null);
             press(closer, "areasButton");
-            key(closer, GLFW.GLFW_KEY_M, 0);
+            key(closer, InputConstants.KEY_M, 0);
             require(!closing.closed, "The map key closed the map behind a window");
             call(closer, "cancelDialog");
-            key(closer, GLFW.GLFW_KEY_M, 0);
+            key(closer, InputConstants.KEY_M, 0);
             require(closing.closed, "The map key did not close the map");
         } finally {
             set(map, "children", children);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0+26.3
+
+The features of 1.4.0 for Minecraft 26.3.
+
+- Requires Minecraft 26.3, Java 25, Fabric Loader 0.19.5+, Fabric API 0.167.0+, Xaero's World Map 1.46.2 – 1.47.x and, optionally, Xaero's Minimap 26.5.1 or newer.
+- The folder picker of the PNG export window is the system dialog that Minecraft's SDL opens; it no longer blocks the game while it is open.
+- Internal: the build uses Gradle 9.9 and Loom 1.19 without remapping, as Minecraft 26.x ships unobfuscated; Gradle downloads Java 25 when the machine has none.
+
 ## 1.4.0+1.21.11
 
 ### Added

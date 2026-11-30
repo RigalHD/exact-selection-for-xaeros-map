@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.UiHarness.*;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -12,12 +13,10 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
-import org.lwjgl.glfw.GLFW;
-import sun.misc.Unsafe;
 import xaero.map.gui.GuiMap;
 
 /** Saved areas and groups: their windows, unsaved edits, exchange files and what shows on the map. */
@@ -25,10 +24,15 @@ final class AreaChecks {
     private AreaChecks() {}
 
     static void checkZonesOnTheMap(
-            GuiMap map, MapBridge bridge, Minecraft minecraft, Unsafe unsafe, Path directory, MapBridge.Context context)
+            GuiMap map,
+            MapBridge bridge,
+            Minecraft minecraft,
+            Allocator unsafe,
+            Path directory,
+            MapBridge.Context context)
             throws Exception {
         Object children = get(map, "children");
-        int right = GLFW.GLFW_MOUSE_BUTTON_RIGHT, left = GLFW.GLFW_MOUSE_BUTTON_LEFT;
+        int right = InputConstants.MOUSE_BUTTON_RIGHT, left = InputConstants.MOUSE_BUTTON_LEFT;
         try {
             // Saved: 320..420 x 180..280 on screen; Small inside it: 330..340 x 190..200.
             ExactSelectionController zones = toolOn(map, bridge, minecraft, directory, context, true, "zone-menu");
@@ -129,7 +133,7 @@ final class AreaChecks {
     }
 
     static void checkAreaDraftAndAutosave(
-            ExactSelectionController controller, GuiMap map, SavedAreaStore store, Unsafe unsafe) throws Exception {
+            ExactSelectionController controller, GuiMap map, SavedAreaStore store, Allocator unsafe) throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
         SavedAreaStore.State saved = store.state();
@@ -216,9 +220,9 @@ final class AreaChecks {
             require(
                     autosave.enabled() && fieldButtons.values().stream().allMatch(button -> button.active),
                     "Autosave did not switch on with its field toggles");
-            fieldButtons.get(ModSettings.Field.NAME).onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+            fieldButtons.get(ModSettings.Field.NAME).onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
             if (!autosave.includes(ModSettings.Field.GEOMETRY))
-                fieldButtons.get(ModSettings.Field.GEOMETRY).onPress(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                fieldButtons.get(ModSettings.Field.GEOMETRY).onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
             press(controller, "autosaveClose");
             require(!save.visible, "Save stays visible under autosave with nothing pending");
             call(controller, "layoutDialog");
@@ -264,7 +268,7 @@ final class AreaChecks {
             require(
                     reshaped.bounds().equals(new SelectionBounds(0, 0, 19, 19)),
                     "Edited territory shape was not autosaved");
-            key(controller, GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL);
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(
                     store.state().areas().get(0).bounds().equals(new SelectionBounds(0, 0, 9, 9))
                             && selection.bounds().equals(new SelectionBounds(0, 0, 9, 9)),
@@ -447,15 +451,15 @@ final class AreaChecks {
             store.replace(new SavedAreaStore.State(List.of(c, a, d, b), List.of(roads), true, true));
             press(controller, "areasButton");
             clickRow(controller, 0, 0);
-            clickRow(controller, 2, GLFW.GLFW_MOD_SHIFT);
+            clickRow(controller, 2, InputConstants.MOD_SHIFT);
             require(
                     checkedNames(controller, store).equals(Set.of("Charlie", "alpha", "Delta")),
                     "Shift+click did not check the range");
-            clickRow(controller, 1, GLFW.GLFW_MOD_CONTROL);
+            clickRow(controller, 1, InputConstants.MOD_CONTROL);
             require(
                     checkedNames(controller, store).equals(Set.of("Charlie", "Delta")),
                     "Ctrl+click did not toggle one area");
-            clickRow(controller, 3, GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT);
+            clickRow(controller, 3, InputConstants.MOD_CONTROL | InputConstants.MOD_SHIFT);
             // The Ctrl+click on alpha moved the anchor there, so the added range is alpha..Bravo.
             require(
                     checkedNames(controller, store).equals(Set.of("Charlie", "alpha", "Delta", "Bravo")),

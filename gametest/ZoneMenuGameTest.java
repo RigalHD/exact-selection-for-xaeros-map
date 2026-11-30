@@ -1,10 +1,10 @@
 package dev.exactselection;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.sounds.SoundSource;
-import org.lwjgl.glfw.GLFW;
 import xaero.map.controls.ControlsRegister;
 import xaero.map.gui.GuiMap;
 
@@ -21,11 +21,11 @@ public class ZoneMenuGameTest extends MapUiGameTest {
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         String saved = c.computeOnClient(mc -> mc.keyboardHandler.getClipboard());
         try (TestSingleplayerContext w = c.worldBuilder().create()) {
-            w.getClientWorld().waitForChunksRender();
+            w.getConnection().waitForChunksRender();
             in.resizeWindow(1600, 900);
             c.runOnClient(mc -> {
                 mc.options.guiScale().set(2);
-                mc.resizeDisplay();
+                mc.resizeGui();
             });
             c.waitTicks(10);
             in.pressKey(ControlsRegister.keyOpenMap);
@@ -44,6 +44,8 @@ public class ZoneMenuGameTest extends MapUiGameTest {
         // Copy rounding is remembered between sessions; the checks below expect the default.
         c.runOnClient(mc -> ui.autosave.setRounding(ModSettings.Rounding.DOWN));
         press("toggle");
+        // The panel's view is remembered between sessions; the expanded one would cover the route below.
+        if (!ui.selectionPanel.compact) press("panelModeButton");
         c.runOnClient(mc -> {
             MapBridge.Frame f = ui.bridge.exactselection$frame();
             int x1 = (int) f.worldX(420), z1 = (int) f.worldZ(120), x2 = (int) f.worldX(540), z2 = (int) f.worldZ(260);
@@ -81,7 +83,7 @@ public class ZoneMenuGameTest extends MapUiGameTest {
         shot("z2_copied");
         press("quickMenuOpacity");
         check(ui.rightClickMenu.quickMenu, "the actions still work");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         check(!ui.rightClickMenu.quickMenu, "Esc closes the menu");
         SavedAreaStore.Area route = ui.areas().get(1);
         GridPoint a = route.geometry().vertices().get(0),
@@ -98,17 +100,17 @@ public class ZoneMenuGameTest extends MapUiGameTest {
         check(
                 clipboard().equals(String.valueOf((long) route.geometry().perimeter())),
                 "a click copies the route's length: " + clipboard());
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> {
             mc.getLanguageManager().setSelected("ru_ru");
             mc.options.languageCode = "ru_ru";
             mc.reloadResourcePacks();
         });
-        c.waitFor(mc -> mc.getOverlay() == null, 2400);
+        c.waitFor(mc -> mc.gui.overlay() == null, 2400);
         c.waitTicks(5);
         rightClick(480, 190);
         shot("z4_ru");
-        key(GLFW.GLFW_KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
         rightClick(ui.screen.width - 60, ui.screen.height - 20);
         selectEdge();
     }

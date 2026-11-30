@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -740,7 +740,7 @@ public final class ExactSelectionController {
         LOG.error("Could not draw the selection tool; this frame is skipped", error);
     }
 
-    public void renderMapOverlays(GuiGraphics g, int renderMouseX, int renderMouseY) {
+    public void renderMapOverlays(GuiGraphicsExtractor g, int renderMouseX, int renderMouseY) {
         try {
             drawMapOverlays(g, renderMouseX, renderMouseY);
         } catch (RuntimeException error) {
@@ -748,7 +748,7 @@ public final class ExactSelectionController {
         }
     }
 
-    private void drawMapOverlays(GuiGraphics g, int renderMouseX, int renderMouseY) {
+    private void drawMapOverlays(GuiGraphicsExtractor g, int renderMouseX, int renderMouseY) {
         double mouseX = pointerX(renderMouseX), mouseY = pointerY(renderMouseY);
         MapBridge.Frame frame = checkedFrame();
         if (frame == null || !enabled() && (!areaStore.state().showOnMap() || areas().isEmpty())) return;
@@ -776,7 +776,7 @@ public final class ExactSelectionController {
         }
     }
 
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         try {
             drawInterface(g, mouseX, mouseY, delta);
         } catch (RuntimeException error) {
@@ -784,14 +784,14 @@ public final class ExactSelectionController {
         }
     }
 
-    private void drawInterface(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    private void drawInterface(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         MapBridge.Frame frame = checkedFrame();
         updateVisibility();
         if (enabled() && frame != null && dialog == Dialog.NONE) selectionPanel.renderPanel(g);
         if (dialog != Dialog.NONE) windows.renderDialog(g);
         List<Button> menu = rightClickMenu.quickMenu ? rightClickMenu.quickMenuButtons() : List.of();
         for (AbstractWidget widget : widgets) {
-            if (widget.visible && !menu.contains(widget)) widget.render(g, mouseX, mouseY, delta);
+            if (widget.visible && !menu.contains(widget)) widget.extractRenderState(g, mouseX, mouseY, delta);
         }
         g.nextStratum();
         if (selectionPanel.panelModeButton.visible)

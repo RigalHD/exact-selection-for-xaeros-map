@@ -1,7 +1,6 @@
 package dev.exactselection;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.geom.Path2D;
@@ -58,10 +57,14 @@ public final class PolygonRenderingCheck {
             return this;
         }
 
+        // spotless:off
+        //? if >=26.3 {
         @Override
         public VertexConsumer setUv3(float u, float v) {
             return this;
         }
+        //?}
+        // spotless:on
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
@@ -103,9 +106,18 @@ public final class PolygonRenderingCheck {
                 require(
                         element.pipeline() == RenderPipelines.GUI,
                         "Polygon bypasses the native GUI pipeline used by its handles");
+                // spotless:off
+                //? if >=26.2 {
                 require(
-                        element.pipeline().getPrimitiveTopology() == PrimitiveTopology.QUADS,
+                        element.pipeline().getPrimitiveTopology()
+                                == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS,
                         "GUI renderer requires quad indices");
+                //?} else {
+                /*require(
+                        element.pipeline().getVertexFormatMode() == com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS,
+                        "GUI renderer requires quad indices");
+                *///?}
+                // spotless:on
                 List<Vertex> vertices = capture(element).vertices;
                 require(vertices.size() % 4 == 0, "Incomplete GUI quad");
                 ScreenRectangle scissor = element.scissorArea();

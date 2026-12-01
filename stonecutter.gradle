@@ -1,0 +1,100 @@
+plugins {
+    id 'base'
+    id 'dev.kikugie.stonecutter'
+    id 'com.diffplug.spotless'
+}
+// The version whose code is open in src/ and gametest/; commit only with 26.3 here ("Reset active project").
+stonecutter.active '26.3'
+
+// What differs between the versions. The code is written for the newest one; renames that run through many files are
+// rewritten here, and the rest is marked in the code with `//? if <26.1 {` ... `//?} else {` ... `//?}` blocks.
+stonecutter.parameters {
+    // Each pair is [pattern on 26.3, replacement on the older version, pattern there, replacement back].
+    def renames = [
+        // Minecraft 26.1 renamed GuiGraphics and its drawing methods, and moved the GUI render state.
+        '26.1': [
+            ['\\bGuiGraphicsExtractor\\b', 'GuiGraphics', '\\bGuiGraphics\\b', 'GuiGraphicsExtractor'],
+            // Only calls that pass Minecraft's font: java.awt.Graphics2D has a drawString too.
+            ['(\\.|void )text\\((?=\\s*([\\w.]*[fF]ont\\b|$))', '$1drawString(',
+             '(\\.|void )drawString\\((?=\\s*([\\w.]*[fF]ont\\b|$))', '$1text('],
+            ['(\\.|void )centeredText\\(', '$1drawCenteredString(', '(\\.|void )drawCenteredString\\(', '$1centeredText('],
+            ['(\\.|void )outline\\((?!\\))', '$1renderOutline(', '(\\.|void )renderOutline\\(', '$1outline('],
+            ['\\.horizontalLine\\(', '.hLine(', '\\.hLine\\(', '.horizontalLine('],
+            ['\\baddGuiElement\\b', 'submitGuiElement', '\\bsubmitGuiElement\\b', 'addGuiElement'],
+            ['net\\.minecraft\\.client\\.renderer\\.state\\.gui\\.', 'net.minecraft.client.gui.render.state.',
+             'net\\.minecraft\\.client\\.gui\\.render\\.state\\.', 'net.minecraft.client.renderer.state.gui.'],
+            ['\\bresizeGui\\(\\)', 'resizeDisplay()', '\\bresizeDisplay\\(\\)', 'resizeGui()'],
+            // Fabric API followed with its key mapping helper.
+            ['\\bkeymapping\\.v1\\.KeyMappingHelper\\b', 'keybinding.v1.KeyBindingHelper',
+             '\\bkeybinding\\.v1\\.KeyBindingHelper\\b', 'keymapping.v1.KeyMappingHelper'],
+            ['\\bKeyMappingHelper\\.registerKeyMapping\\b', 'KeyBindingHelper.registerKeyBinding',
+             '\\bKeyBindingHelper\\.registerKeyBinding\\b', 'KeyMappingHelper.registerKeyMapping'],
+        ],
+        // Minecraft 26.2 moved the screen and its overlay from Minecraft to Gui.
+        '26.2': [
+            ['\\bmc\\.gui\\.overlay\\(\\)', 'mc.getOverlay()', '\\bmc\\.getOverlay\\(\\)', 'mc.gui.overlay()'],
+        ],
+        // Minecraft 26.3 moved the render pipelines to the renderpearl package.
+        '26.3': [
+            ['com\\.mojang\\.renderpearl\\.api\\.pipeline\\.RenderPipeline\\b', 'com.mojang.blaze3d.pipeline.RenderPipeline',
+             'com\\.mojang\\.blaze3d\\.pipeline\\.RenderPipeline\\b', 'com.mojang.renderpearl.api.pipeline.RenderPipeline'],
+            ['com\\.mojang\\.renderpearl\\.api\\.pipeline\\.PrimitiveTopology\\b', 'com.mojang.blaze3d.PrimitiveTopology',
+             'com\\.mojang\\.blaze3d\\.PrimitiveTopology\\b', 'com.mojang.renderpearl.api.pipeline.PrimitiveTopology'],
+        ],
+    ]
+    renames.each { since, pairs ->
+        replacements {
+            regex(current.parsed < since) {
+                // MULTILINE: a call may break the line right after its parenthesis.
+                pairs.each { replace(it[0], it[1], it[2], it[3], java.util.regex.Pattern.MULTILINE) }
+            }
+        }
+    }
+    // On 1.21.11 Xaero's screen keeps Minecraft's intermediary names in the game and Mojang's in development, so its
+    // mixin names both; 26.1 renamed render to extractRenderState.
+    def screenMethods = [
+        init: 'method_25426', mouseClicked: 'method_25402', mouseReleased: 'method_25406',
+        mouseScrolled: 'method_25401', keyPressed: 'method_25404', keyReleased: 'method_16803',
+        charTyped: 'method_25400', removed: 'method_25432',
+    ]
+    replacements {
+        regex(current.parsed < '26.1') {
+            include '**/GuiMapMixin.java'
+            replace('method = "extractRenderState"', 'method = {"render", "method_25394"}',
+                    'method = \\{"render", "method_25394"\\}', 'method = "extractRenderState"')
+            screenMethods.each { named, intermediary ->
+                replace("method = \"$named\"", "method = {\"$named\", \"$intermediary\"}",
+                        "method = \\{\"$named\", \"$intermediary\"\\}", "method = \"$named\"")
+            }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+// One code style for the whole project; `./gradlew spotlessApply` formats, and `check` fails on unformatted code.
+// The version blocks keep their layout: Stonecutter rewrites them, so they sit between `spotless:off` and `on`.
+spotless {
+    java {
+        target 'src/*/java/**/*.java', 'tools/*.java', 'gametest/*.java'
+        // Its imports differ between versions, which the formatter cannot keep apart.
+        targetExclude 'src/main/java/dev/exactselection/Platform.java'
+        toggleOffOn()
+        palantirJavaFormat('2.101.0')
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+// `./gradlew build` builds every version; this also copies their JARs to build/libs.
+tasks.register('collectJars', Copy) {
+    group = 'build'
+    description = 'Builds the mod for every Minecraft version and copies the JARs to build/libs.'
+    stonecutter.versions.each { version ->
+        dependsOn ":${version.project}:assemble"
+        from(file("versions/${version.project}/build/libs")) { include '*.jar' }
+    }
+    into layout.buildDirectory.dir('libs')
+}
+tasks.named('assemble') { dependsOn 'collectJars' }

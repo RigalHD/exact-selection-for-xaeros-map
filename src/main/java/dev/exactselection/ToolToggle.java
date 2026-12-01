@@ -24,7 +24,13 @@ final class ToolToggle extends Button {
     }
 
     @Override
+    // spotless:off
+    //? if >=26.1 {
     protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    //?} else {
+    /*protected void renderContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    *///?}
+    // spotless:on
         boolean on = ui.enabled(), raised = active && isHovered();
         String[] icon = on ? PixelIcons.TOOL_ON : PixelIcons.TOOL;
         int color = !active

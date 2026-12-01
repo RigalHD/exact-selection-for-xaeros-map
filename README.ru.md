@@ -4,13 +4,13 @@
 
 [![Build](https://github.com/RigalHD/xaero-exact-selection/actions/workflows/build.yml/badge.svg)](https://github.com/RigalHD/xaero-exact-selection/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/RigalHD/xaero-exact-selection)](https://github.com/RigalHD/xaero-exact-selection/releases/latest)
-![Minecraft 26.3](https://img.shields.io/badge/Minecraft-26.3-62b47a)
+![Minecraft 1.21.11 – 26.3](https://img.shields.io/badge/Minecraft-1.21.11%20%E2%80%93%2026.3-62b47a)
 ![Fabric](https://img.shields.io/badge/loader-Fabric-dbd0b4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) | **Русский**
 
-Клиентский Fabric-аддон для Minecraft **26.3**: точное выделение областей, сохранённые области, группы и экспорт карты в PNG для Xaero’s World Map.
+Клиентский Fabric-аддон для Minecraft **1.21.11, 26.1, 26.2 и 26.3**: точное выделение областей, сохранённые области, группы и экспорт карты в PNG для Xaero’s World Map.
 
 Создавайте прямоугольники и произвольные многоугольники, редактируйте их границы и показывайте сохранённые области на карте мира и миникарте.
 
@@ -47,11 +47,19 @@
 
 ## Установка
 
-1. Скачайте JAR со страницы [Releases](https://github.com/RigalHD/xaero-exact-selection/releases/latest).
-2. Используйте Minecraft 26.3, Java 25 и Fabric Loader **0.19.5 или новее**.
-3. Установите Fabric API для Minecraft 26.3 (**0.167.0 или новее**), Xaero’s World Map **от 1.46.2 до 1.47.x** и XaeroLib той версии, которую требует World Map.
-4. Для создания и удаления точек и показа областей на миникарте нужна Xaero’s Minimap **26.5.1 или новее**. Проверены все версии для 26.3 до 26.6.2. Если будущая версия миникарты изменит то, чем пользуется аддон, отключатся только миникарта и вейпоинты — игра всё равно запустится.
-5. Поместите `exact-selection-for-xaeros-map-1.4.0+26.3.jar` в `mods`, откройте полноэкранную карту и включите режим.
+1. Скачайте со страницы [Releases](https://github.com/RigalHD/xaero-exact-selection/releases/latest) JAR для своей версии Minecraft (см. таблицу).
+2. Установите Java, Fabric Loader, Fabric API и Xaero’s World Map подходящих версий, а также XaeroLib той версии, которую требует World Map.
+3. Для создания и удаления точек и показа областей на миникарте нужна Xaero’s Minimap. Проверены все версии World Map и Minimap для этих версий Minecraft, вплоть до World Map 1.47.2 и Minimap 26.6.2. Если будущая версия миникарты изменит то, чем пользуется аддон, отключатся только миникарта и вейпоинты — игра всё равно запустится.
+4. Поместите JAR в `mods`, откройте полноэкранную карту и включите режим.
+
+| Minecraft | JAR | Java | Fabric Loader | Fabric API | Xaero’s World Map | Xaero’s Minimap |
+| --- | --- | --- | --- | --- | --- | --- |
+| 26.3 | `exact-selection-for-xaeros-map-1.4.0+26.3.jar` | 25 | 0.19.5+ | 0.167.0+ | 1.46.2 – 1.47.x | 26.5.1+ |
+| 26.2 | `exact-selection-for-xaeros-map-1.4.0+26.2.jar` | 25 | 0.19.5+ | 0.161.0+ | 1.41.0 – 1.47.x | 26.1.0+ |
+| 26.1, 26.1.1, 26.1.2 | `exact-selection-for-xaeros-map-1.4.0+26.1.jar` | 25 | 0.19.5+ | 0.145.1+ | 1.40.14 – 1.47.x | 25.3.10+ |
+| 1.21.11 | `exact-selection-for-xaeros-map-1.4.0+1.21.11.jar` | 21 | 0.17.3+ | 0.139.4+ | 1.40.4 – 1.47.x | 25.3.5+ |
+
+В окне экспорта PNG на 26.3 папку выбирают в собственном окне Minecraft; на более старых версиях — в системном окне, которое на время выбора останавливает игру.
 
 Версии Xaero закреплены, потому что аддон использует внутренние поля World Map. Для других версий требуется отдельная проверка совместимости. Аддон работает только на клиенте; серверная установка не нужна.
 
@@ -237,6 +245,8 @@
 ./gradlew build
 ```
 
+Команда собирает и проверяет аддон под каждую версию Minecraft и складывает JAR-файлы в `build/libs/`; `./gradlew :26.2:build` собирает одну версию. Все версии собираются из одного исходного кода с помощью [Stonecutter](https://stonecutter.kikugie.dev/): каждая версия — это проект в `versions/<версия>/`, чей `gradle.properties` называет версии Minecraft, Fabric и Xaero, с которыми он собирается. Код написан под 26.3; то, что отличается на старых версиях, перечислено в `stonecutter.gradle` и отмечено в коде (см. [CONTRIBUTING.ru.md](CONTRIBUTING.ru.md)). Gradle работает на Java 25, 1.21.11 собирается на Java 21; недостающую Java Gradle скачивает сам.
+
 Код форматируется Spotless (palantir-java-format, 120 символов в строке); сборка падает на неотформатированном коде и на предупреждениях компилятора. Отформатировать:
 
 ```sh
@@ -249,15 +259,15 @@
 python3 tools/check_localization.py
 ```
 
-`tools/XaeroApiCheck.java` перечисляет классы, методы и поля Xaero (включая цели миксинов, `@Shadow` и `@Accessor`), которые использует собранный JAR и которых нет в указанных JAR-файлах Xaero. Если ничего не пропало, выводит `OK`.
+`tools/XaeroApiCheck.java` перечисляет классы, методы и поля Xaero (включая цели миксинов, `@Shadow` и `@Accessor`), которые использует собранный JAR и которых нет в указанных JAR-файлах Xaero, а также инъекции, чьи аргументы не совпадают с методом Xaero. Если ничего не пропало, выводит `OK`.
 
-Зависимости Xaero можно передать локально через `-PxaeroDeps=build/xaero-deps`. Maven-координаты проверены успешной сборкой без локальных JAR. GitHub Actions собирает проект на Temurin Java 25, проверяет локализацию и сохраняет `build/libs/*.jar` в артефакты.
+Зависимости Xaero можно передать локально через `-PxaeroDeps=build/xaero-deps` (для одной версии, например `:26.3:build`). GitHub Actions собирает все версии на Temurin Java 21 и 25, проверяет локализацию и сохраняет `build/libs/*.jar` в артефакты.
 
-Проверки идут под JUnit в составе `./gradlew build`; отчёт лежит в `build/reports/tests/test/index.html`.
+Проверки идут под JUnit для каждой версии в составе `./gradlew build`; отчёты лежат в `versions/<версия>/build/reports/tests/test/index.html`.
 
-Игровые сценарии из `gametest/` управляют инструментом в настоящем клиенте; в сборку они не входят и запускаются командой `./gradlew -PgameTest runClientGameTest`.
+Игровые сценарии из `gametest/` управляют инструментом в настоящем клиенте; в сборку они не входят и запускаются командой `./gradlew -PgameTest :<версия>:runClientGameTest`.
 
-Исходники скомпилированы Java 25 против Minecraft 26.3, Xaero World Map 1.47.2 и Minimap 26.6.2. Собранный JAR проверен `XaeroApiCheck` против всех World Map 1.46.2–1.47.2 и Minimap 26.5.1–26.6.2 для 26.3. Игровые сценарии проходят в настоящем клиенте 26.3.
+Каждая версия скомпилирована против Xaero World Map 1.47.2 и Minimap 26.6.2 для своей версии Minecraft. Собранные JAR проверены `XaeroApiCheck` против всех World Map и Minimap для своих версий Minecraft (диапазоны в таблице выше), в том числе с самой старой XaeroLib, которую они приносят. Игровые сценарии проходят в настоящем клиенте каждой версии.
 
 ## Участие в разработке
 

@@ -102,6 +102,8 @@ public abstract class GuiMapMixin extends Screen implements MapBridge {
         super(title);
     }
 
+    // On 1.21.11 the build gives each of Minecraft's screen methods its intermediary name as well (see
+    // stonecutter.gradle): Xaero's methods are named in development and intermediary in the game.
     @Inject(method = "init", at = @At("TAIL"))
     private void exactselection$init(CallbackInfo ci) {
         if (exactselection$controller == null)
@@ -114,15 +116,28 @@ public abstract class GuiMapMixin extends Screen implements MapBridge {
         if (exactselection$controller != null) exactselection$controller.beforeRender(x, y);
     }
 
+    // spotless:off
+    //? if >=26.1 {
     @Inject(
             method = "extractRenderState",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target =
-                                    "Lxaero/lib/client/gui/ScreenBase;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lxaero/lib/client/gui/ScreenBase;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
             require = 1,
             allow = 1)
+    //?} else {
+    /*@Inject(
+            method = "extractRenderState",
+            at = {
+                @At(
+                        value = "INVOKE",
+                        target = "Lxaero/lib/client/gui/ScreenBase;render(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+                @At(value = "INVOKE", target = "Lxaero/lib/client/gui/ScreenBase;method_25394(Lnet/minecraft/class_332;IIF)V")
+            },
+            require = 1,
+            allow = 1)
+    *///?}
+    // spotless:on
     private void exactselection$mapOverlays(GuiGraphicsExtractor g, int x, int y, float delta, CallbackInfo ci) {
         if (exactselection$controller != null) exactselection$controller.renderMapOverlays(g, x, y);
     }

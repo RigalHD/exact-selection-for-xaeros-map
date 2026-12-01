@@ -37,11 +37,15 @@ def outline(name):
 
 readme_sections = outline('README.md') == outline('README.ru.md')
 
-# Both READMEs name the JAR of the version in gradle.properties.
-version = re.search(r'^mod_version=(.+)$', (root / 'gradle.properties').read_text(encoding='utf-8'), re.M).group(1)
+# Both READMEs name the JAR of every Minecraft version in versions/, with the version in gradle.properties.
+def setting(path, key):
+    return re.search(rf'^{key}=(.+)$', path.read_text(encoding='utf-8'), re.M).group(1)
+
+version = setting(root / 'gradle.properties', 'mod_version')
+built = {f'{version}+{setting(path, "mod_minecraft")}' for path in (root / 'versions').glob('*/gradle.properties')}
 for name in ('README.md', 'README.ru.md'):
-    jars = re.findall(r'exact-selection-for-xaeros-map-([^`\s]+)\.jar', (root / name).read_text(encoding='utf-8'))
-    assert jars and all(jar == version for jar in jars), f'{name} names the JAR of {jars}, the version is {version}'
+    jars = set(re.findall(r'exact-selection-for-xaeros-map-([^`\s]+)\.jar', (root / name).read_text(encoding='utf-8')))
+    assert jars == built, f'{name} names the JARs {sorted(jars)}, the build makes {sorted(built)}'
 print(f'PASS: {len(en)} matching localization keys, placeholders, English text, keys used by the code')
 if not readme_sections:
     print('NOTE: README.md and README.ru.md differ in their headings')

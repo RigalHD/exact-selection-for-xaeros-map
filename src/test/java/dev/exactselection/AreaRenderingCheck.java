@@ -1,7 +1,6 @@
 package dev.exactselection;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.util.List;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.world.phys.Vec3;
@@ -17,15 +16,33 @@ public final class AreaRenderingCheck {
                 RenderPipelines.GUI.isCull(),
                 "Regression case changed: native GUI no longer culls reverse-facing triangles");
         require(!AreaRenderPipelines.COLOR.isCull(), "Area triangles are still subject to face culling");
+        // spotless:off
+        //? if >=26.2 {
         require(
-                AreaRenderPipelines.COLOR.getPrimitiveTopology() == PrimitiveTopology.TRIANGLES,
+                AreaRenderPipelines.COLOR.getPrimitiveTopology()
+                        == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.TRIANGLES,
                 "Area pipeline has the wrong topology");
         require(
                 AreaRenderPipelines.COLOR.getBindGroupLayouts().equals(RenderPipelines.GUI.getBindGroupLayouts()),
                 "Area pipeline is missing GUI transform uniforms");
+        //?} else {
+        /*require(
+                AreaRenderPipelines.COLOR.getVertexFormatMode() == com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES,
+                "Area pipeline has the wrong topology");
+        require(
+                AreaRenderPipelines.COLOR.getUniforms().equals(RenderPipelines.GUI.getUniforms()),
+                "Area pipeline is missing GUI transform uniforms");
+        *///?}
+        //? if >=26.3 {
         require(
                 AreaRenderPipelines.COLOR.getShaders().equals(RenderPipelines.GUI.getShaders()),
                 "Area shader does not match the GUI vertex data");
+        //?} else {
+        /*require(
+                AreaRenderPipelines.COLOR.getVertexShader().equals(RenderPipelines.GUI.getVertexShader()),
+                "Area shader does not match the GUI vertex data");
+        *///?}
+        // spotless:on
         Vec3 center = new Vec3(-29999000.75, 64, 29999000.25);
         for (double angle : new double[] {0, Math.PI / 2, Math.PI, Math.PI * 1.5, 0.33, -1.27}) {
             for (double zoom : new double[] {0.125, 0.5, 1, 2, 8}) {

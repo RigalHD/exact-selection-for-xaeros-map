@@ -4,13 +4,13 @@
 
 [![Build](https://github.com/RigalHD/xaero-exact-selection/actions/workflows/build.yml/badge.svg)](https://github.com/RigalHD/xaero-exact-selection/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/RigalHD/xaero-exact-selection)](https://github.com/RigalHD/xaero-exact-selection/releases/latest)
-![Minecraft 26.3](https://img.shields.io/badge/Minecraft-26.3-62b47a)
+![Minecraft 1.21.11 – 26.3](https://img.shields.io/badge/Minecraft-1.21.11%20%E2%80%93%2026.3-62b47a)
 ![Fabric](https://img.shields.io/badge/loader-Fabric-dbd0b4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **English** | [Русский](README.ru.md)
 
-A client-side Fabric addon for Minecraft **26.3** that adds precise area selection, saved zones, groups, and PNG map exports to Xaero’s World Map.
+A client-side Fabric addon for Minecraft **1.21.11, 26.1, 26.2 and 26.3** that adds precise area selection, saved zones, groups, and PNG map exports to Xaero’s World Map.
 
 Create rectangles or custom polygons, edit their boundaries, and display your saved areas on both the world map and minimap.
 
@@ -47,11 +47,18 @@ Create rectangles or custom polygons, edit their boundaries, and display your sa
 
 ## Installation and compatibility
 
-- Download the JAR from [Releases](https://github.com/RigalHD/xaero-exact-selection/releases/latest).
-- Minecraft **26.3**, Java **25**, Fabric Loader **0.19.5+**, and Fabric API **0.167.0+** for this Minecraft version.
-- Xaero’s World Map **1.46.2 – 1.47.x** is required, together with the XaeroLib version that World Map asks for.
-- Xaero’s Minimap **26.5.1 or newer** is optional. It enables minimap overlays and waypoint creation/editing/deletion. Every Minimap release for 26.3 up to 26.6.2 has been checked. If a future Minimap changes the parts the addon uses, only the minimap overlay and waypoint features turn off; the game still starts.
-- Put `exact-selection-for-xaeros-map-1.4.0+26.3.jar` in your instance’s `mods` folder and enable the selection tool on the fullscreen map. Install it on the client only.
+- Download the JAR for your Minecraft version from [Releases](https://github.com/RigalHD/xaero-exact-selection/releases/latest), put it in your instance’s `mods` folder and enable the selection tool on the fullscreen map. Install it on the client only.
+
+| Minecraft | JAR | Java | Fabric Loader | Fabric API | Xaero’s World Map | Xaero’s Minimap |
+| --- | --- | --- | --- | --- | --- | --- |
+| 26.3 | `exact-selection-for-xaeros-map-1.4.0+26.3.jar` | 25 | 0.19.5+ | 0.167.0+ | 1.46.2 – 1.47.x | 26.5.1+ |
+| 26.2 | `exact-selection-for-xaeros-map-1.4.0+26.2.jar` | 25 | 0.19.5+ | 0.161.0+ | 1.41.0 – 1.47.x | 26.1.0+ |
+| 26.1, 26.1.1, 26.1.2 | `exact-selection-for-xaeros-map-1.4.0+26.1.jar` | 25 | 0.19.5+ | 0.145.1+ | 1.40.14 – 1.47.x | 25.3.10+ |
+| 1.21.11 | `exact-selection-for-xaeros-map-1.4.0+1.21.11.jar` | 21 | 0.17.3+ | 0.139.4+ | 1.40.4 – 1.47.x | 25.3.5+ |
+
+- Xaero’s World Map is required, together with the XaeroLib version that World Map asks for.
+- Xaero’s Minimap is optional. It enables minimap overlays and waypoint creation/editing/deletion. Every World Map and Minimap release for these Minecraft versions, up to World Map 1.47.2 and Minimap 26.6.2, has been checked. If a future Minimap changes the parts the addon uses, only the minimap overlay and waypoint features turn off; the game still starts.
+- The folder picker of the PNG export window is Minecraft’s own dialog on 26.3; on the older versions it is the system dialog of the time, which blocks the game while it is open.
 
 The addon uses Xaero internals. Other World Map or Minecraft versions need separate compatibility work.
 
@@ -187,10 +194,12 @@ Native map preparation runs on the client thread; enlarging, drawing and PNG enc
 ./gradlew build
 ```
 
-The default build resolves Xaero dependencies from its Maven repository. The exact dependency coordinates above were verified with a successful Gradle build. GitHub Actions builds on Temurin Java 25, checks localization, and uploads `build/libs/*.jar`. To use local Xaero JARs:
+This builds and checks the addon for every Minecraft version and collects the JARs in `build/libs/`; `./gradlew :26.2:build` builds one version. One source tree serves all of them through [Stonecutter](https://stonecutter.kikugie.dev/): each version is a project in `versions/<version>/`, whose `gradle.properties` names the Minecraft, Fabric and Xaero versions it builds against. The code is written for 26.3; what differs on the older versions is listed in `stonecutter.gradle` and marked in the code (see [CONTRIBUTING.md](CONTRIBUTING.md)). Gradle runs on Java 25, 1.21.11 builds on Java 21, and Gradle downloads either when it is missing.
+
+The default build resolves Xaero dependencies from its Maven repository. GitHub Actions builds every version on Temurin Java 21 and 25, checks localization, and uploads `build/libs/*.jar`. To use local Xaero JARs (for one version):
 
 ```sh
-./gradlew -PxaeroDeps=build/xaero-deps build
+./gradlew -PxaeroDeps=build/xaero-deps :26.3:build
 ```
 
 The code is formatted with Spotless (palantir-java-format, 120 columns), and the build fails on unformatted code or on a compiler warning. To format:
@@ -205,11 +214,13 @@ To check the language files:
 python3 tools/check_localization.py
 ```
 
-`tools/XaeroApiCheck.java` lists every Xaero class, method and field the built JAR uses, including Mixin targets, shadows and accessors, that a given set of Xaero JARs lacks: `java -cp <asm, asm-tree>:<classes> XaeroApiCheck <addon.jar> <xaero jars…>`. It prints `OK` when nothing is missing.
+`tools/XaeroApiCheck.java` lists every Xaero class, method and field the built JAR uses, including Mixin targets, shadows and accessors, that a given set of Xaero JARs lacks, and every injection whose arguments do not match its Xaero method: `java -cp <asm, asm-tree>:<classes> XaeroApiCheck <addon.jar> <xaero jars…>`. It prints `OK` when nothing is missing.
 
-The checks run under JUnit as part of `./gradlew build`; the report is in `build/reports/tests/test/index.html`.
+The checks run under JUnit for every version as part of `./gradlew build`; the reports are in `versions/<version>/build/reports/tests/test/index.html`.
 
-In-game scenarios in `gametest/` drive the tool in a real client; they are not part of the build and run with `./gradlew -PgameTest runClientGameTest`.
+In-game scenarios in `gametest/` drive the tool in a real client; they are not part of the build and run with `./gradlew -PgameTest :<version>:runClientGameTest`.
+
+Each version is compiled against Xaero’s World Map 1.47.2 and Minimap 26.6.2 for its Minecraft version. The built JARs were checked with `XaeroApiCheck` against every World Map and Minimap release for their Minecraft version (the ranges in the table above), also with the oldest XaeroLib those releases bring. The in-game scenarios pass in a real client of each version.
 
 Tests cover geometry, saved-area persistence, waypoint write rollback, editing/undo, localization, and UI widget layouts at 320×240, 480×270 and 960×540. They run without a game; the in-game scenarios above check drawing and input in a real client.
 

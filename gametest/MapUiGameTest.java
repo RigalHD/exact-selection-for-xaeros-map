@@ -12,13 +12,15 @@ import net.fabricmc.fabric.api.client.gametest.v1.TestInput;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputQuirks;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.sounds.SoundSource;
-import org.lwjgl.sdl.SDLKeyboard;
 import xaero.map.controls.ControlsRegister;
 import xaero.map.gui.GuiMap;
 
@@ -147,8 +149,9 @@ public class MapUiGameTest implements FabricClientGameTest {
     }
 
     /**
-     * A key with modifiers as SDL reports them; TestInput always reports none. Shortcuts such as Cmd+A read the keycode,
-     * which for letters is taken from the U.S. layout so the result does not depend on the layout the system has on.
+     * A key with modifiers as the window reports them; TestInput always reports none. Since 26.3 shortcuts such as Cmd+A
+     * read SDL's keycode, which for letters is taken from the U.S. layout so the result does not depend on the layout
+     * the system has on.
      */
     void keyMods(int code, int mods) {
         c.runOnClient(mc -> {
@@ -157,10 +160,16 @@ public class MapUiGameTest implements FabricClientGameTest {
                         KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, KeyEvent.class);
                 press.setAccessible(true);
                 long window = mc.getWindow().handle();
+                // spotless:off
+                //? if >=26.3 {
                 int keycode = code >= InputConstants.KEY_A && code <= InputConstants.KEY_Z
                         ? 'a' + code - InputConstants.KEY_A
-                        : SDLKeyboard.SDL_GetKeyFromScancode(code, (short) 0, false);
+                        : org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyFromScancode(code, (short) 0, false);
                 KeyEvent event = new KeyEvent(code, keycode, mods);
+                //?} else {
+                /*KeyEvent event = new KeyEvent(code, 0, mods);
+                *///?}
+                // spotless:on
                 press.invoke(mc.keyboardHandler, window, InputConstants.PRESS, event);
                 press.invoke(mc.keyboardHandler, window, InputConstants.RELEASE, event);
             } catch (ReflectiveOperationException e) {
@@ -170,12 +179,13 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTick();
     }
 
+    /** The edit shortcut of the system: Cmd+key on macOS, Ctrl+key elsewhere, as text fields read it. */
     void cmd(int code) {
-        keyMods(code, InputConstants.MOD_SUPER);
+        keyMods(code, InputQuirks.EDIT_SHORTCUT_KEY_MODIFIER);
     }
 
     void cmdShift(int code) {
-        keyMods(code, InputConstants.MOD_SUPER | InputConstants.MOD_SHIFT);
+        keyMods(code, InputQuirks.EDIT_SHORTCUT_KEY_MODIFIER | InputConstants.MOD_SHIFT);
     }
 
     void pressMods(int mods) {
@@ -288,6 +298,30 @@ public class MapUiGameTest implements FabricClientGameTest {
         pause();
     }
 
+    /** The open screen; it lives in Gui since 26.2. */
+    static Screen screen(Minecraft mc) {
+        // spotless:off
+        //? if >=26.2 {
+        return mc.gui.screen();
+        //?} else {
+        /*return mc.screen;
+        *///?}
+        // spotless:on
+    }
+
+    /** Waits until the world around the player is drawn; Fabric API renamed the world's context twice. */
+    static void waitForChunks(TestSingleplayerContext world) {
+        // spotless:off
+        //? if >=26.2 {
+        world.getConnection().waitForChunksRender();
+        //?} else if >=26.1 {
+        /*world.getClientLevel().waitForChunksRender();
+        *///?} else {
+        /*world.getClientWorld().waitForChunksRender();
+        *///?}
+        // spotless:on
+    }
+
     @Override
     public void runTest(ClientGameTestContext context) {
         c = context;
@@ -295,7 +329,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         try (TestSingleplayerContext world = c.worldBuilder().create()) {
-            world.getConnection().waitForChunksRender();
+            waitForChunks(world);
             in.resizeWindow(1600, 900);
             c.runOnClient(mc -> {
                 mc.options.guiScale().set(2);
@@ -1080,7 +1114,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.areaStore.state().showOnMinimap(), "the Minimap switch is on");
         press("managementClose");
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.gui.screen() == null);
+        c.waitFor(mc -> screen(mc) == null);
         c.waitTicks(5);
         shot("57_world_minimap");
         in.pressKey(ControlsRegister.keyOpenMap);
@@ -1097,7 +1131,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         click(420, 120);
         click(520, 140);
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.gui.screen() == null);
+        c.waitFor(mc -> screen(mc) == null);
         c.waitTicks(5);
         in.pressKey(ControlsRegister.keyOpenMap);
         c.waitForScreen(GuiMap.class);

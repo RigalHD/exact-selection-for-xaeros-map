@@ -77,14 +77,24 @@ final class SettingsScreen extends Screen {
                         settings.includes(field) ? "exactselection.state_on" : "exactselection.state_off"));
     }
 
+    // spotless:off
+    //? if >=26.1 {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         graphics.centeredText(font, title, width / 2, 15, 0xFFFFFFFF);
     }
+    //?} else {
+    /*@Override
+    public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.centeredText(font, title, width / 2, 15, 0xFFFFFFFF);
+    }
+    *///?}
+    // spotless:on
 
     @Override
     public void onClose() {
-        minecraft.gui.setScreen(parent);
+        Platform.setScreen(minecraft, parent);
     }
 }

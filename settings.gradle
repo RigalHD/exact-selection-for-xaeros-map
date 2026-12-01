@@ -4,9 +4,23 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
     }
+    plugins {
+        // One Loom for every version: the remapping plugin for obfuscated 1.21.11, the plain one for 26.x.
+        id 'net.fabricmc.fabric-loom' version '1.19.6'
+        id 'net.fabricmc.fabric-loom-remap' version '1.19.6'
+        id 'com.diffplug.spotless' version '8.8.0'
+    }
 }
 plugins {
-    // Minecraft 26.3 runs on Java 25; Gradle fetches it when the machine has none.
+    // Minecraft 26.x runs on Java 25 and 1.21.11 on Java 21; Gradle fetches them when the machine has none.
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+    id 'dev.kikugie.stonecutter' version '0.10'
+}
+// Each Minecraft version is a project in versions/<version>, built from the shared src/ and gametest/.
+stonecutter {
+    create(rootProject) {
+        versions '1.21.11', '26.1', '26.2', '26.3'
+        vcsVersion.set('26.3')
+    }
 }
 rootProject.name = 'exact-selection-for-xaeros-map'

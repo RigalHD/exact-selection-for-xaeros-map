@@ -20,14 +20,14 @@
     "xaero-exact-selection-minimap.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.19.5",
-    "minecraft": "26.3",
-    "java": ">=25",
-    "fabric-api": ">=0.167.0",
-    "xaeroworldmap": ">=1.46.2 <1.48.0"
+    "fabricloader": ">=${loader}",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "fabric-api": ">=${fabric_api}",
+    "xaeroworldmap": "${xaero_worldmap}"
   },
   "suggests": {
-    "xaerominimap": ">=26.5.1",
+    "xaerominimap": ">=${xaero_minimap}",
     "modmenu": "*"
   },
   "authors": [

@@ -39,7 +39,7 @@ public class BugHuntGameTest extends MapUiGameTest {
 
     private void closeMap() {
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.gui.screen() == null);
+        c.waitFor(mc -> screen(mc) == null);
         c.waitTicks(3);
     }
 
@@ -64,7 +64,7 @@ public class BugHuntGameTest extends MapUiGameTest {
     }
 
     private void setup() {
-        world.getConnection().waitForChunksRender();
+        waitForChunks(world);
         world.getServer().runCommand("gamemode creative @a");
         in.resizeWindow(1600, 900);
         c.runOnClient(mc -> {
@@ -99,7 +99,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         }
         try (TestSingleplayerContext w = first.open()) {
             world = w;
-            world.getConnection().waitForChunksRender();
+            waitForChunks(world);
             c.waitTicks(10);
             openMap();
             section("back in the first world", this::backInFirstWorld);
@@ -291,7 +291,7 @@ public class BugHuntGameTest extends MapUiGameTest {
     private void teleport(String dimension, int y) {
         world.getServer().runCommand("execute in minecraft:" + dimension + " run tp @a 0 " + y + " 0");
         c.waitTicks(60);
-        boolean open = c.computeOnClient(mc -> mc.gui.screen() instanceof GuiMap);
+        boolean open = c.computeOnClient(mc -> screen(mc) instanceof GuiMap);
         System.out.println("E2E: after teleport to " + dimension + " the map is " + (open ? "still open" : "closed")
                 + ", window=" + ui().dialog);
         if (!open) openMap();
@@ -428,12 +428,12 @@ public class BugHuntGameTest extends MapUiGameTest {
     }
 
     private void recover() {
-        boolean map = c.computeOnClient(mc -> mc.gui.screen() instanceof GuiMap);
+        boolean map = c.computeOnClient(mc -> screen(mc) instanceof GuiMap);
         if (map) return;
         c.setScreen(() -> null);
         c.waitTick();
         in.pressKey(ControlsRegister.keyOpenMap);
-        c.waitFor(mc -> mc.gui.screen() instanceof GuiMap, 300);
+        c.waitFor(mc -> screen(mc) instanceof GuiMap, 300);
         c.waitTick();
     }
 

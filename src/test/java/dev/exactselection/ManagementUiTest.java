@@ -9,7 +9,6 @@ import static dev.exactselection.ToolChecks.*;
 import static dev.exactselection.UiHarness.*;
 import static dev.exactselection.WindowChecks.*;
 
-import com.mojang.blaze3d.platform.TextInputManager;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,10 +55,12 @@ class ManagementUiTest {
         instance.set(null, minecraft);
         FixedFont font = new FixedFont();
         set(minecraft, "font", font);
-        // Focus changes ask the game for its open screen, which lives in Gui since 26.1.
+        // Focus changes ask the game for its open screen, which lives in Gui since 26.2.
         set(minecraft, "gui", unsafe.allocateInstance(Gui.class));
-        // A focused field asks the window for text input; the checks have no window.
-        set(minecraft, "textInputManager", new TextInputManager(null) {
+        // A focused field asks the window for text input (since 26.1); the checks have no window.
+        // spotless:off
+        //? if >=26.3 {
+        set(minecraft, "textInputManager", new com.mojang.blaze3d.platform.TextInputManager(null) {
             @Override
             public void onTextInputFocusChange(Object owner, boolean focused) {}
 
@@ -75,6 +76,22 @@ class ManagementUiTest {
             @Override
             public void setTextInputArea(int x, int y, int width, int height) {}
         });
+        //?} else if >=26.1 {
+        /*set(minecraft, "textInputManager", new com.mojang.blaze3d.platform.TextInputManager(null) {
+            @Override
+            public void onTextInputFocusChange(boolean focused) {}
+
+            @Override
+            public void startTextInput() {}
+
+            @Override
+            public void stopTextInput() {}
+
+            @Override
+            public void setTextInputArea(int x, int y, int width, int height) {}
+        });
+        *///?}
+        // spotless:on
         map = (GuiMap) unsafe.allocateInstance(GuiMap.class);
         set(map, "minecraft", minecraft);
         set(map, "font", font);

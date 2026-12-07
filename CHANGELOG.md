@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0+26.2 and 1.4.0+26.1
+
+The features of 1.4.0 for Minecraft 26.2 and for 26.1 – 26.1.2, built from the same code as 1.4.0+26.3 and 1.4.0+1.21.11.
+
+- 1.4.0+26.2 requires Minecraft 26.2, Java 25, Fabric Loader 0.19.5+, Fabric API 0.161.0+ and Xaero's World Map; Xaero's Minimap is optional.
+- 1.4.0+26.1 runs on Minecraft 26.1, 26.1.1 and 26.1.2, like Xaero's mods for 26.1, and requires Java 25, Fabric Loader 0.19.5+, Fabric API 0.145.1+ and Xaero's World Map; Xaero's Minimap is optional.
+- The folder picker of the PNG export window blocks the game while it is open on these versions, as on 1.21.11; on 26.3 it is Minecraft's own SDL dialog.
+- Internal: one source tree builds every Minecraft version from 1.21.11 to 26.3 with Stonecutter; `./gradlew build` builds and checks them all and collects the JARs in `build/libs`. `tools/XaeroApiCheck` also checks that the arguments of an injection match its Xaero method.
+
 ## 1.4.0+26.3
 
 The features of 1.4.0 for Minecraft 26.3.

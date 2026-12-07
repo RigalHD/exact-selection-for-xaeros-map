@@ -16,7 +16,7 @@ public class LayersGameTest extends MapUiGameTest {
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         try (TestSingleplayerContext w = c.worldBuilder().create()) {
-            w.getConnection().waitForChunksRender();
+            waitForChunks(w);
             in.resizeWindow(1600, 900);
             c.runOnClient(mc -> {
                 mc.options.guiScale().set(2);

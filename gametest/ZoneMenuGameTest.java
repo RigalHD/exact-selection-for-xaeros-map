@@ -21,7 +21,7 @@ public class ZoneMenuGameTest extends MapUiGameTest {
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         String saved = c.computeOnClient(mc -> mc.keyboardHandler.getClipboard());
         try (TestSingleplayerContext w = c.worldBuilder().create()) {
-            w.getConnection().waitForChunksRender();
+            waitForChunks(w);
             in.resizeWindow(1600, 900);
             c.runOnClient(mc -> {
                 mc.options.guiScale().set(2);

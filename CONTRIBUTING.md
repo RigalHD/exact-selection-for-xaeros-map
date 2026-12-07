@@ -17,13 +17,13 @@ Saved areas live in `config/xaero-exact-selection/`. An area file names the worl
 
 ## Building and checking
 
-You need Java 25 to run Gradle; if it is missing, the wrapper downloads it, as it does everything else, including the Xaero mods.
+You need Java 25 to run Gradle; Minecraft 1.21.11 builds on Java 21. If either is missing, Gradle downloads it, as it does everything else, including the Xaero mods.
 
 ```sh
 ./gradlew build
 ```
 
-This compiles the mod, runs the JUnit checks and fails on unformatted code or on any compiler warning. The JAR is written to `build/libs/`.
+This compiles the mod for every Minecraft version, runs the JUnit checks on each and fails on unformatted code or on any compiler warning. The JARs are collected in `build/libs/`. `./gradlew :26.2:build` builds one version.
 
 Before opening a pull request, also run:
 
@@ -37,8 +37,30 @@ python3 tools/check_localization.py
 Changes to the map or the windows are best checked in a real client as well. The in-game scenarios in [`gametest/`](gametest/README.md) open a world and drive the tool with real input:
 
 ```sh
-./gradlew -PgameTest runClientGameTest
+./gradlew -PgameTest :26.3:runClientGameTest
 ```
+
+## Minecraft versions
+
+One source tree builds every supported Minecraft version with [Stonecutter](https://stonecutter.kikugie.dev/). Each version is a Gradle project in `versions/<version>/`, whose `gradle.properties` names the Minecraft, Fabric and Xaero versions it builds against and the ranges written into `fabric.mod.json`.
+
+- The code in `src/` and `gametest/` is written for the newest version, 26.3.
+- Renames that run through many files (`GuiGraphicsExtractor` and its drawing methods, packages) are rewritten for the older versions by the replacements in `stonecutter.gradle`.
+- Everything else that differs is marked in the code, between `// spotless:off` and `// spotless:on` so the formatter keeps Stonecutter's layout:
+
+  ```java
+  // spotless:off
+  //? if >=26.2 {
+  minecraft.gui.setScreen(screen);
+  //?} else {
+  /*minecraft.setScreen(screen);
+  *///?}
+  // spotless:on
+  ```
+
+  A type that only one version has is written with its full name inside its block, as imports cannot be switched. `Platform` holds the platform calls that differ (folders, the folder picker, screens).
+- To work on an older version in the IDE, run `./gradlew "Set active project to 1.21.11"`: the code in `src/` becomes that version's. Run `./gradlew "Reset active project"` before committing, so the code is the 26.3 one again.
+- A new Minecraft version is a new entry in `settings.gradle` and a new `versions/<version>/gradle.properties`.
 
 ## Guidelines
 
@@ -54,5 +76,6 @@ Changes to the map or the windows are best checked in a real client as well. The
 - Each window describes itself in a `Window` object; `Windows.window()` is the one place that lists them.
 - `SavedAreaStore` reads and writes the area files; `AreaExportService` writes PNG exports.
 - `src/test` holds the JUnit checks; `gametest/` holds the in-game scenarios; `tools/` holds the localization check and the Xaero API check.
+- `versions/` holds the settings of each Minecraft version; `stonecutter.gradle` lists what differs between them.
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

@@ -117,6 +117,22 @@ public final class ExportFinishCheck {
         }
     }
 
+    /** Whether a folder without write permission keeps this user from creating files in it. */
+    private static boolean permissionsLock(Path root) throws IOException {
+        Path folder = Files.createDirectory(root.resolve(".permissions"));
+        Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            Files.createFile(folder.resolve("probe"));
+            return false;
+        } catch (IOException denied) {
+            return true;
+        } finally {
+            Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwxr-xr-x"));
+            Files.deleteIfExists(folder.resolve("probe"));
+            Files.delete(folder);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
         Path root = Files.createTempDirectory("exact-selection-export-");
@@ -128,32 +144,36 @@ public final class ExportFinishCheck {
             require(written.getWidth() == 16 && written.getRGB(4, 4) == 0xFF336699, "Composed PNG has wrong content");
             require(!leftovers(root, "ok"), "Successful export left temporary files");
 
-            AreaExportService.RawJob locked = job(root, "locked", 16);
-            Files.setPosixFilePermissions(locked.jobDirectory(), PosixFilePermissions.fromString("r-xr-xr-x"));
-            try {
-                AreaExportService.Result kept = AreaExportService.finish(locked);
-                require(Files.isRegularFile(kept.file()), "A cleanup failure discarded the finished PNG");
-            } catch (Exception e) {
-                throw new AssertionError("A cleanup failure turned a finished export into an error", e);
-            } finally {
-                Files.setPosixFilePermissions(locked.jobDirectory(), PosixFilePermissions.fromString("rwxr-xr-x"));
-            }
+            // A folder without write permission makes the cleanup fail; root writes into it anyway.
+            if (permissionsLock(root)) {
+                AreaExportService.RawJob locked = job(root, "locked", 16);
+                Files.setPosixFilePermissions(locked.jobDirectory(), PosixFilePermissions.fromString("r-xr-xr-x"));
+                try {
+                    AreaExportService.Result kept = AreaExportService.finish(locked);
+                    require(Files.isRegularFile(kept.file()), "A cleanup failure discarded the finished PNG");
+                } catch (Exception e) {
+                    throw new AssertionError("A cleanup failure turned a finished export into an error", e);
+                } finally {
+                    Files.setPosixFilePermissions(locked.jobDirectory(), PosixFilePermissions.fromString("rwxr-xr-x"));
+                }
 
-            AreaExportService.RawJob wrongSize = job(root, "wrong", 32);
-            Files.setPosixFilePermissions(wrongSize.jobDirectory(), PosixFilePermissions.fromString("r-xr-xr-x"));
-            try {
-                AreaExportService.finish(wrongSize);
-                throw new AssertionError("An image of the wrong size was accepted");
-            } catch (IOException expected) {
-                require(
-                        expected.getMessage().contains("unexpected image size"),
-                        "Cleanup failure replaced the original export error: " + expected);
-                require(
-                        expected.getSuppressed().length > 0,
-                        "The cleanup failure was not attached to the export error");
-            } finally {
-                Files.setPosixFilePermissions(wrongSize.jobDirectory(), PosixFilePermissions.fromString("rwxr-xr-x"));
-            }
+                AreaExportService.RawJob wrongSize = job(root, "wrong", 32);
+                Files.setPosixFilePermissions(wrongSize.jobDirectory(), PosixFilePermissions.fromString("r-xr-xr-x"));
+                try {
+                    AreaExportService.finish(wrongSize);
+                    throw new AssertionError("An image of the wrong size was accepted");
+                } catch (IOException expected) {
+                    require(
+                            expected.getMessage().contains("unexpected image size"),
+                            "Cleanup failure replaced the original export error: " + expected);
+                    require(
+                            expected.getSuppressed().length > 0,
+                            "The cleanup failure was not attached to the export error");
+                } finally {
+                    Files.setPosixFilePermissions(
+                            wrongSize.jobDirectory(), PosixFilePermissions.fromString("rwxr-xr-x"));
+                }
+            } else System.out.println("SKIP: cleanup failures, as this user can write into read-only folders");
             try (var files = Files.list(root)) {
                 require(
                         files.noneMatch(path -> path.getFileName().toString().contains("wrong")

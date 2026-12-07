@@ -3,7 +3,6 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
 
-import com.mojang.blaze3d.Blaze3D;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -20,10 +19,6 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.sdl.SDLDialog;
-import org.lwjgl.sdl.SDLProperties;
-import org.lwjgl.sdl.SDL_DialogFileCallback;
-import org.lwjgl.system.MemoryUtil;
 
 /**
  * The PNG export window: target folder, day or night, scale, saved areas and labels. The controller shows it as one
@@ -85,7 +80,7 @@ final class ExportWindow {
         standardFolder = button("export_default_folder", () -> folder.setValue(""));
         openFolder = button("import_open_folder", () -> {
             Path target = folder();
-            if (target != null && Files.isDirectory(target)) Blaze3D.openPath(target);
+            if (target != null && Files.isDirectory(target)) Platform.openPath(target);
         });
         time = button("export_day", "export_time_tooltip", () -> {
             preferences.night = !preferences.night;
@@ -155,42 +150,14 @@ final class ExportWindow {
                 + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)) + ".png";
     }
 
-    /**
-     * The system folder picker. SDL answers once the user closes it, possibly on another thread; the answer is applied
-     * on the game's thread.
-     */
+    /** The system folder picker; a chosen folder goes into the folder field. */
     private void pickFolder(Consumer<String> report) {
-        int properties = 0;
-        try {
-            Path current = folder();
-            int props = SDLProperties.SDL_CreateProperties();
-            properties = props;
-            SDLProperties.SDL_SetStringProperty(
-                    props,
-                    SDLDialog.SDL_PROP_FILE_DIALOG_TITLE_STRING,
-                    tr("export_pick_title").getString());
-            if (current != null)
-                SDLProperties.SDL_SetStringProperty(
-                        props, SDLDialog.SDL_PROP_FILE_DIALOG_LOCATION_STRING, current.toString());
-            SDL_DialogFileCallback[] callback = new SDL_DialogFileCallback[1];
-            callback[0] = SDL_DialogFileCallback.create((userdata, files, filter) -> {
-                // No list is an error; a list whose first entry is null means the user cancelled.
-                String chosen = files == 0 ? null : MemoryUtil.memUTF8Safe(MemoryUtil.memGetAddress(files));
-                boolean failed = files == 0;
-                Minecraft.getInstance().execute(() -> {
-                    // The dialog is closed: its callback and properties are no longer used.
-                    callback[0].free();
-                    SDLProperties.SDL_DestroyProperties(props);
-                    if (failed) report.accept(tr("export_pick_unavailable").getString());
-                    else if (chosen != null && !chosen.isBlank()) folder.setValue(chosen);
-                });
-            });
-            SDLDialog.SDL_ShowFileDialogWithProperties(SDLDialog.SDL_FILEDIALOG_OPENFOLDER, callback[0], 0L, props);
-        } catch (Throwable unavailable) {
-            // The dialog did not open, so its callback will never free them.
-            if (properties != 0) SDLProperties.SDL_DestroyProperties(properties);
-            report.accept(tr("export_pick_unavailable").getString());
-        }
+        Platform.pickFolder(
+                tr("export_pick_title").getString(),
+                folder(),
+                // The field is read when the answer comes: the window may have been rebuilt in the meantime.
+                chosen -> folder.setValue(chosen),
+                () -> report.accept(tr("export_pick_unavailable").getString()));
     }
 
     /** Remembers the choices and describes the export, or returns null when the folder is not usable. */

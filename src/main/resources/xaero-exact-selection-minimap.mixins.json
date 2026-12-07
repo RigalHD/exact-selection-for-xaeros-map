@@ -1,7 +1,7 @@
 {
   "required": false,
   "package": "dev.exactselection.mixin",
-  "compatibilityLevel": "JAVA_25",
+  "compatibilityLevel": "JAVA_${java}",
   "client": [
     "MinimapOverlayMixin"
   ],

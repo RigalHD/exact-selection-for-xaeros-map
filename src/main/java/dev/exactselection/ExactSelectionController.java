@@ -791,7 +791,13 @@ public final class ExactSelectionController {
         if (dialog != Dialog.NONE) windows.renderDialog(g);
         List<Button> menu = rightClickMenu.quickMenu ? rightClickMenu.quickMenuButtons() : List.of();
         for (AbstractWidget widget : widgets) {
+            // spotless:off
+            //? if >=26.1 {
             if (widget.visible && !menu.contains(widget)) widget.extractRenderState(g, mouseX, mouseY, delta);
+            //?} else {
+            /*if (widget.visible && !menu.contains(widget)) widget.render(g, mouseX, mouseY, delta);
+            *///?}
+            // spotless:on
         }
         g.nextStratum();
         if (selectionPanel.panelModeButton.visible)

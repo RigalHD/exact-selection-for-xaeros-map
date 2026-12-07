@@ -3,7 +3,6 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
 
-import com.mojang.blaze3d.Blaze3D;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import java.nio.file.Files;
@@ -201,7 +200,7 @@ final class MapExport extends UiPart {
             ui.say("export_file_missing");
             return;
         }
-        Blaze3D.openPath(lastExport.getParent());
+        Platform.openPath(lastExport.getParent());
     }
 
     void createExportWidgets() {

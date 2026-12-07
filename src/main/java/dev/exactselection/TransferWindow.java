@@ -3,7 +3,6 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
 
-import com.mojang.blaze3d.Blaze3D;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
@@ -99,7 +98,7 @@ final class TransferWindow extends UiPart {
             Files.createDirectories(transferFolder());
         } catch (IOException ignored) {
         }
-        Blaze3D.openPath(transferFolder());
+        Platform.openPath(transferFolder());
     }
 
     /** Exports the checked areas, or every area of this world when none is checked. */

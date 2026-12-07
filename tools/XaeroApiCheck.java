@@ -106,6 +106,7 @@ public final class XaeroApiCheck {
                     List<String> names = (List<String>) get(a, "method");
                     if (names != null && names.stream().noneMatch(name -> methodNamed(target, name)))
                         missing.add(target + "." + names + " (" + where + " @" + kind + ")");
+                    else if (names != null && kind.equals("Inject")) injectArguments(target, names, method, where);
                     for (AnnotationNode at : ats(a)) atTarget(at, where);
                 }
                 default -> {}
@@ -135,6 +136,22 @@ public final class XaeroApiCheck {
         if (at instanceof AnnotationNode single) result.add(single);
         else if (at instanceof List<?> list) for (Object o : list) result.add((AnnotationNode) o);
         return result;
+    }
+
+    /**
+     * An @Inject handler that takes the target's arguments before its CallbackInfo must take exactly them: Mixin
+     * refuses the whole config otherwise, even with require = 0.
+     */
+    private void injectArguments(String target, List<String> names, MethodNode handler, String where) {
+        Type[] all = Type.getArgumentTypes(handler.desc);
+        int callback = 0;
+        while (callback < all.length && !all[callback].getInternalName().startsWith("org/spongepowered/")) callback++;
+        if (callback == 0) return;
+        String arguments = Type.getMethodDescriptor(Type.VOID_TYPE, java.util.Arrays.copyOf(all, callback));
+        String prefix = arguments.substring(0, arguments.indexOf(')') + 1);
+        for (ClassNode c = xaero.get(target); c != null; c = xaero.get(c.superName))
+            for (MethodNode m : c.methods) if (names.contains(m.name) && m.desc.startsWith(prefix)) return;
+        missing.add("method " + target + "." + names + prefix + " (" + where + " @Inject arguments)");
     }
 
     private boolean methodNamed(String owner, String name) {

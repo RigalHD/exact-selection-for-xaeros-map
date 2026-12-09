@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0.1+26.3
+
+The same as 1.4.0+26.3, re-released under a new version number; nothing changed.
+
 ## 1.4.0+26.2 and 1.4.0+26.1
 
 The features of 1.4.0 for Minecraft 26.2 and for 26.1 – 26.1.2, built from the same code as 1.4.0+26.3 and 1.4.0+1.21.11.

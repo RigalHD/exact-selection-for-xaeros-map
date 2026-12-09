@@ -38,11 +38,14 @@ def outline(name):
 readme_sections = outline('README.md') == outline('README.ru.md')
 
 # Both READMEs name the JAR of every Minecraft version in versions/, with the version in gradle.properties.
-def setting(path, key):
-    return re.search(rf'^{key}=(.+)$', path.read_text(encoding='utf-8'), re.M).group(1)
+def setting(path, key, default=None):
+    found = re.search(rf'^{key}=(.+)$', path.read_text(encoding='utf-8'), re.M)
+    return found.group(1) if found else default
 
+# A version may set its own mod_version, as Gradle lets a project's gradle.properties override the root one.
 version = setting(root / 'gradle.properties', 'mod_version')
-built = {f'{version}+{setting(path, "mod_minecraft")}' for path in (root / 'versions').glob('*/gradle.properties')}
+built = {f'{setting(path, "mod_version", version)}+{setting(path, "mod_minecraft")}'
+         for path in (root / 'versions').glob('*/gradle.properties')}
 for name in ('README.md', 'README.ru.md'):
     jars = set(re.findall(r'exact-selection-for-xaeros-map-([^`\s]+)\.jar', (root / name).read_text(encoding='utf-8')))
     assert jars == built, f'{name} names the JARs {sorted(jars)}, the build makes {sorted(built)}'

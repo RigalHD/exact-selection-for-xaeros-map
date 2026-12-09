@@ -25,7 +25,7 @@ body:
     id: mod
     attributes:
       label: Mod version / Версия мода
-      placeholder: 1.4.0+26.3
+      placeholder: 1.4.0.1+26.3
     validations:
       required: true
   - type: input

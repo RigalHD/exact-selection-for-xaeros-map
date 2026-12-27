@@ -75,7 +75,7 @@ One source tree builds every supported Minecraft version with [Stonecutter](http
 - `ExactSelectionController` owns the state; each part of the interface (`SelectionPanel`, `AreasWindow`, `GroupsWindow`, `RulerTool`, `PolygonTool` and so on) is a `UiPart`.
 - Each window describes itself in a `Window` object; `Windows.window()` is the one place that lists them.
 - `SavedAreaStore` reads and writes the area files; `AreaExportService` writes PNG exports.
-- `src/test` holds the JUnit checks; `gametest/` holds the in-game scenarios; `tools/` holds the localization check and the Xaero API check.
+- `src/test` holds the JUnit checks; `gametest/` holds the in-game scenarios; `tools/` holds the localization check and the Xaero API check; `tools/sprites` draws the icons and the window of the interface.
 - `versions/` holds the settings of each Minecraft version; `stonecutter.gradle` lists what differs between them.
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

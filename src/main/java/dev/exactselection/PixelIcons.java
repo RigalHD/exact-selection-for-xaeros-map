@@ -99,6 +99,63 @@ final class PixelIcons {
         "....#....",
     };
 
+    /** Undo. */
+    static final String[] UNDO = {
+        "..#......", ".##......", "#######..", ".##....#.", "..#.....#", "........#", ".......#.", "..#####.."
+    };
+
+    /** Redo. */
+    static final String[] REDO = {
+        "......#..", "......##.", "..#######", ".#....##.", "#.....#..", "#........", ".#.......", "..#####.."
+    };
+
+    /** Sticking to saved areas. */
+    static final String[] MAGNET = {
+        "###...###",
+        "###...###",
+        "#.#...#.#",
+        "#.#...#.#",
+        "#.#...#.#",
+        "#..#.#..#",
+        ".#..#..#.",
+        "..#...#..",
+        "...###..."
+    };
+
+    /** The arrow of a button that opens a list. */
+    static final String[] DROP = {"#####", ".###.", "..#.."};
+
+    /** Adds something new. */
+    static final String[] PLUS = {
+        "....#....",
+        "....#....",
+        "....#....",
+        "....#....",
+        "#########",
+        "....#....",
+        "....#....",
+        "....#....",
+        "....#...."
+    };
+
+    /** A chosen place of the 3x3 grid and a finished step. */
+    static final String[] CHECK = {
+        "........#", ".......##", "#.....##.", "##...##..", ".##.##...", "..###....", "...#....."
+    };
+
+    /** Arrows that move an edge by one step. */
+    static final String[] UP = {
+        "....#....", "...###...", "..#####..", ".#######.", "....#....", "....#....", "....#...."
+    };
+
+    static final String[] DOWN = {
+        "....#....", "....#....", "....#....", ".#######.", "..#####..", "...###...", "....#...."
+    };
+
+    static final String[] LEFT = {"...#...", "..##...", ".######", "###....", ".######", "..##...", "...#..."};
+
+    static final String[] RIGHT = {"...#...", "...##..", "######.", "#######", "######.", "...##..", "...#..."};
+
     private PixelIcons() {}
 
     /** A pixel icon centred on an empty button, with a one-pixel shadow like the button labels. */

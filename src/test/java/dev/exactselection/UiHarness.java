@@ -1,6 +1,7 @@
 package dev.exactselection;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -22,6 +23,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2fStack;
 import xaero.map.MapProcessor;
 import xaero.map.gui.GuiMap;
@@ -118,6 +120,28 @@ final class UiHarness {
         @Override
         public void centeredText(Font font, Component text, int x, int y, int color) {
             events.add(new DrawEvent(text.getString(), stratum));
+        }
+
+        @Override
+        public void text(Font font, String text, int x, int y, int color, boolean shadow) {
+            events.add(new DrawEvent(text, stratum));
+        }
+
+        @Override
+        public void text(Font font, Component text, int x, int y, int color, boolean shadow) {
+            events.add(new DrawEvent(text.getString(), stratum));
+        }
+
+        /** Sprites need the game's atlas; the checks look only at what is drawn over what. */
+        @Override
+        public void blitSprite(RenderPipeline pipeline, Identifier sprite, int x, int y, int width, int height) {
+            events.add(new DrawEvent(null, stratum));
+        }
+
+        @Override
+        public void blitSprite(
+                RenderPipeline pipeline, Identifier sprite, int x, int y, int width, int height, int color) {
+            events.add(new DrawEvent(null, stratum));
         }
     }
 

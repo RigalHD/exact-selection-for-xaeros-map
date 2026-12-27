@@ -23,20 +23,22 @@ import net.minecraft.util.Util;
  * switch under Xaero's gear.
  */
 final class Hotbar extends UiPart {
-    /** Widths of the three groups: undo and redo, the nine slots, the units and snapping. */
-    private static final int HISTORY = 42, TOOLS = 182, UNITS = 42, GROUP_GAP = 7;
+    /** Widths of the three groups: undo and redo, the ten slots, the units and snapping. */
+    private static final int HISTORY = 42, TOOLS = 202, UNITS = 42, GROUP_GAP = 7;
+    /** A screen narrower than this shows the tools without the units and snapping. */
+    private static final int NARROW = 320;
 
     private static final int HEIGHT = 22, FROM_BOTTOM = 38, HINTS_FROM_BOTTOM = 64, HINT_HEIGHT = 18;
     /** The room the hotbar needs beside a window it cannot stay under, and the gap it keeps from any window. */
-    private static final int BESIDE = 294, MARGIN = 8;
+    private static final int BESIDE = 314, MARGIN = 8;
 
     private static final int GROUP_EDGE = 0xFF0B0B0D, CURRENT = 0xFFF2F2F2, STRIP = 0xB80A0A0C;
     private static final long MESSAGE_MILLIS = 5000;
 
     Button toggle;
     SkinButton undo, redo, frameButton, polygonModeButton, rulerButton, areasButton, pointsButton;
-    SkinButton selectionExportButton, exchangeButton, settingsButton, searchButton, chunkMode, snapButton;
-    /** The nine tools in the order of their number keys. */
+    SkinButton selectionExportButton, exchangeButton, settingsButton, searchButton, brushButton, chunkMode, snapButton;
+    /** The ten tools in the order of their number keys, the last being 0. */
     final List<SkinButton> slots = new ArrayList<>();
 
     /** The hotbar and the strip above it; null while they are not shown. */
@@ -103,6 +105,11 @@ final class Hotbar extends UiPart {
             closeWindow();
             if (!open) ui.searchWindow.openSearch();
         });
+        brushButton = slot(Item.BRUSH, "tool_brush", "tool_brush_hint", () -> {
+            boolean open = ui.dialog == Dialog.BRUSH;
+            closeWindow();
+            if (!open) ui.brushTool.open();
+        });
         chunkMode = add(new SkinButton(SkinButton.Look.HOTBAR, Item.GRASS, Component.empty(), b -> ui.toggleChunks()));
         snapButton = glyph(PixelIcons.MAGNET, () -> {
             ui.uiState.snap = !ui.uiState.snap;
@@ -125,7 +132,7 @@ final class Hotbar extends UiPart {
     private SkinButton slot(Item item, String name, String about, Runnable action) {
         SkinButton button = new SkinButton(SkinButton.Look.HOTBAR, item, ui.tr(name), b -> action.run());
         slots.add(button);
-        button.digit = Integer.toString(slots.size());
+        button.digit = Integer.toString(slots.size() % 10);
         button.about = about;
         return add(button);
     }
@@ -174,7 +181,7 @@ final class Hotbar extends UiPart {
         ui.show(main, undo, redo);
         for (SkinButton slot : slots) slot.visible = main;
         // A screen too narrow for the whole hotbar keeps the tools.
-        ui.show(main && ui.screen.width >= 300, chunkMode, snapButton);
+        ui.show(main && ui.screen.width >= NARROW, chunkMode, snapButton);
         updateActions();
         updateCurrent();
         updateTooltips();
@@ -188,7 +195,7 @@ final class Hotbar extends UiPart {
             strip = message ? stripRect() : null;
             return;
         }
-        boolean units = ui.screen.width >= 300;
+        boolean units = ui.screen.width >= NARROW;
         int width = width();
         int x = middle - width / 2, y = ui.screen.height - FROM_BOTTOM;
         bar = new Rect(x, y, width, HEIGHT);
@@ -216,6 +223,7 @@ final class Hotbar extends UiPart {
         selectionExportButton.active =
                 idle && !contour && !ui.dragging && ui.gesture == null && !ui.loadFailed && !ui.mapExport.exportRunning;
         searchButton.active = idle && !contour;
+        brushButton.active = idle && !contour && ui.brushTool.supported();
         chunkMode.active = !(ui.state.geometry() instanceof PolygonGeometry) && !contour && !ui.holding();
         chunkMode.item = ui.chunks ? Item.CHUNK : Item.GRASS;
         snapButton.glyphColor = ui.uiState.snap ? Skin.RED : 0xFF8F8C87;
@@ -231,6 +239,7 @@ final class Hotbar extends UiPart {
             case WAYPOINTS -> pointsButton;
             case EXPORT -> selectionExportButton;
             case IMPORT -> exchangeButton;
+            case BRUSH -> brushButton;
             default -> ui.rulerTool.mode ? rulerButton : ui.polygonTool.mode ? polygonModeButton : frameButton;
         };
         for (SkinButton slot : slots) slot.on = slot == current;
@@ -246,6 +255,7 @@ final class Hotbar extends UiPart {
                     ? ToolKeys.POLYGON
                     : slot == rulerButton ? ToolKeys.RULER : slot == searchButton ? ToolKeys.SEARCH : null;
             if (slot == pointsButton && ui.waypoints == null) ui.tip(slot, ui.tr("minimap_missing"));
+            else if (slot == brushButton && !ui.brushTool.supported()) ui.tip(slot, ui.tr("brush_unsupported"));
             else ui.tip(slot, explained(keyed(slot.getMessage(), slot.digit, bound), slot.about));
         }
         Component units = keyed(stated(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS);
@@ -286,6 +296,7 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
         if (ui.dialog == Dialog.GROUP) return ui.tr(ui.groupsWindow.drafting() ? "tab_new_group" : "group_title");
         if (ui.dialog == Dialog.EXACT) return ui.tr("exact_title");
+        if (ui.dialog == Dialog.BRUSH) return ui.tr("tool_brush");
         if (ui.dialog == Dialog.WAYPOINTS) return ui.tr("tool_waypoints");
         if (ui.dialog == Dialog.SETTINGS) return ui.tr("tool_settings");
         if (ui.dialog == Dialog.EXPORT) return ui.tr(ui.mapExport.exportRunning ? "shot_running" : "tool_picture");
@@ -318,6 +329,10 @@ final class Hotbar extends UiPart {
                     ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))
                     : List.of(hint(command() + "+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
         if (ui.dialog == Dialog.EXACT) return List.of(hint("Enter", "hint_apply"), hint("Esc", "hint_close"));
+        if (ui.dialog == Dialog.BRUSH)
+            return List.of(
+                    hint(cap("cap_left"), "hint_select"),
+                    ui.brushTool.current() ? hint("Enter", "hint_save") : hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.IMPORT) return List.of(hint("Enter", "hint_add"), hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.EXPORT)
             return ui.mapExport.exportRunning
@@ -382,7 +397,7 @@ final class Hotbar extends UiPart {
     }
 
     private int width() {
-        return HISTORY + GROUP_GAP + TOOLS + (ui.screen.width >= 300 ? GROUP_GAP + UNITS : 0);
+        return HISTORY + GROUP_GAP + TOOLS + (ui.screen.width >= NARROW ? GROUP_GAP + UNITS : 0);
     }
 
     /**

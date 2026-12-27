@@ -15,6 +15,11 @@ class ChecksTest {
     }
 
     @Test
+    void brush() {
+        BrushChecks.main(new String[0]);
+    }
+
+    @Test
     void exportFinish() throws Exception {
         ExportFinishCheck.main(new String[0]);
     }

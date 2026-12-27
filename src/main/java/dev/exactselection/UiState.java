@@ -31,6 +31,8 @@ final class UiState {
     int newAreaOpacity = 25;
     /** The step of the exact numbers, as a place in their list of steps. */
     int exactStep;
+    /** How much land the magic brush takes, {@link BrushFill#USUAL} in the middle. */
+    int brushReach = BrushFill.USUAL;
     /** Which of the frame's nine points stays when its size is typed; 0 is corner A. */
     int exactAnchor;
     /** Where the player left each window and the tooltip, by name; one that is absent stands at its usual place. */
@@ -63,6 +65,9 @@ final class UiState {
                         Math.max(0, Math.min(100, json.get("newAreaOpacity").getAsInt()));
             if (json.has("exactStep"))
                 state.exactStep = Math.max(0, Math.min(2, json.get("exactStep").getAsInt()));
+            if (json.has("brushReach"))
+                state.brushReach =
+                        Math.max(0, Math.min(100, json.get("brushReach").getAsInt()));
             if (json.has("exactAnchor"))
                 state.exactAnchor =
                         Math.max(0, Math.min(8, json.get("exactAnchor").getAsInt()));
@@ -90,6 +95,7 @@ final class UiState {
         json.addProperty("newAreaColor", newAreaColor);
         json.addProperty("newAreaOpacity", newAreaOpacity);
         json.addProperty("exactStep", exactStep);
+        json.addProperty("brushReach", brushReach);
         json.addProperty("exactAnchor", exactAnchor);
         JsonObject left = new JsonObject();
         places.forEach((name, at) -> {

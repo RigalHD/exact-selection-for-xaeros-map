@@ -36,7 +36,7 @@ final class DockChecks {
             map.height = 540;
             controller.windows.openDialog(ExactSelectionController.Dialog.SETTINGS);
             controller.updateVisibility();
-            int centered = 480 - 140;
+            int centered = 480 - 150;
             require(hotbar.bar.x() == centered, "The hotbar moved on a wide screen: " + hotbar.bar);
             int[] start = dialogRect(controller);
             drag(controller, start[0] + 40, start[1] + 8, start[0] + 41, start[1] + 9);

@@ -23,6 +23,7 @@ I={
 'clock':'................/.....kkkkkk...../...kkYYYYYYkk.../..kYyyyyyyyyOk../..kyUUUUUUUUOk../.kYyUUYYUUUUyOk./.kYyUUYYUUUUyOk./.kYyUUUUUUUUyOk./.kYykkkkkkkkyOk./.kYyuuuuuuuuyOk./.kYyuuuuuuwuyOk./..kyuuuuuuuuOk../..kOyyyyyyyyok../...kkOOOOOOkk.../.....kkkkkk.....',
 'lampon':'kkkkkkkkkkkkkkkk/kttttttttttttttk/ktYYYYyttyYYYYtk/ktYwwYyttyYwwYtk/ktYwwYYttYYwwYtk/ktYYYYYYYYYYYYtk/ktyyYYYwwYYYyytk/ktttttYwwYtttttk/ktttttYwwYtttttk/ktyyYYYwwYYYyytk/ktYYYYYYYYYYYYtk/ktYwwYYttYYwwYtk/ktYwwYyttyYwwYtk/ktYYYYyttyYYYYtk/kttttttttttttttk/kkkkkkkkkkkkkkkk',
 }
+I['brush']='............kkk./...........kYYyk/...Y......kYYyyk/..YwY....kkyyyk./...Y....klgkyk../.......klgGkk.../......klgGk...../.....kkgGk....../....ktBkk......./...ktBbk......../..ktBbk.....Y.../.ktBbk.....YwY../ktBbk.......Y.../kBbk............/.kk............./................'
 I['lampoff']=I['lampon'].translate(str.maketrans('tyYw','bBBt')).replace('B','B')
 def rope():
     g=[['.']*16 for _ in range(16)]

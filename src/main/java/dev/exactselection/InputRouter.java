@@ -23,7 +23,8 @@ final class InputRouter extends UiPart {
         InputConstants.KEY_6,
         InputConstants.KEY_7,
         InputConstants.KEY_8,
-        InputConstants.KEY_9
+        InputConstants.KEY_9,
+        InputConstants.KEY_0
     };
 
     /** Set while the key that pressed a button is held: its character is not for a text field. */
@@ -99,6 +100,7 @@ final class InputRouter extends UiPart {
             if (!ui.mapFree(event.x(), event.y())) clickWindow(event, twice);
             else if (!left) ui.mapPointer.pressMap(event, twice);
             else if (ui.dialog == Dialog.AREAS) ui.areasWindow.pickOnMap(event.x(), event.y(), event.modifiers());
+            else if (ui.dialog == Dialog.BRUSH) ui.brushTool.click(event.x(), event.y());
             // The frame whose numbers are open can still be dragged.
             else if (ui.dialog == Dialog.EXACT && ui.hitHandle(ui.checkedFrame(), event.x(), event.y()) != null)
                 ui.mapPointer.pressMap(event, twice);
@@ -223,7 +225,8 @@ final class InputRouter extends UiPart {
                 || ui.dialog == Dialog.GROUP
                 || ui.dialog == Dialog.SETTINGS
                 || ui.dialog == Dialog.WAYPOINTS
-                || ui.dialog == Dialog.EXACT;
+                || ui.dialog == Dialog.EXACT
+                || ui.dialog == Dialog.BRUSH;
         if (!editing
                 && undoable
                 && (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) {

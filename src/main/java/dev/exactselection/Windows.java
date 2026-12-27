@@ -40,6 +40,7 @@ final class Windows extends UiPart {
         if (next == Dialog.AREAS) ui.areasWindow.resetForOpening();
         else if (next == Dialog.EXACT) ui.exactNumbers.reset();
         else if (next == Dialog.SETTINGS) ui.settingsWindow.reset();
+        else if (next == Dialog.BRUSH) ui.brushTool.reset();
         ui.focus(null);
     }
 
@@ -56,6 +57,7 @@ final class Windows extends UiPart {
             case EXPORT -> ui.mapExport.window;
             case SETTINGS -> ui.settingsWindow.window;
             case SEARCH -> ui.searchWindow.window;
+            case BRUSH -> ui.brushTool.window;
             case NONE -> null;
         };
     }

@@ -16,6 +16,7 @@ enum Item {
     BOOK,
     LEVER,
     SPY,
+    BRUSH,
     CHEST,
     TAG,
     LAVA,

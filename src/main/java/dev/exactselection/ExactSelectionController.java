@@ -46,6 +46,7 @@ public final class ExactSelectionController {
     final MapPointer mapPointer = new MapPointer(this);
     final ExactNumbers exactNumbers = new ExactNumbers(this);
     final ActionMenu actionMenu = new ActionMenu(this);
+    final BrushTool brushTool = new BrushTool(this);
     final ZoneSnap zoneSnap = new ZoneSnap(this);
     final AreaEdits areaEdits = new AreaEdits(this);
     final NewAreaWindow newAreaWindow = new NewAreaWindow(this);
@@ -89,7 +90,9 @@ public final class ExactSelectionController {
         IMPORT,
         EXPORT,
         SETTINGS,
-        SEARCH
+        SEARCH,
+        /** The magic brush. */
+        BRUSH
     }
     /**
      * Xaero builds a new screen for every map opening; the tool outlives them, so its selection and history survive.
@@ -350,6 +353,7 @@ public final class ExactSelectionController {
         transferWindow.createTransferWidgets();
         waypointsWindow.createWaypointWidgets();
         actionMenu.createMenuWidgets();
+        brushTool.createBrushWidgets();
         mapExport.createExportWidgets();
         settingsWindow.createSettingsWidgets();
         searchWindow.createSearchWidgets();
@@ -526,6 +530,7 @@ public final class ExactSelectionController {
             areasWindow.forgetAreas();
             searchWindow.forgetRecent();
             groupsWindow.forgetGroups();
+            brushTool.reset();
             areasStale = true;
         }
         if (frame != null && areasStale) {
@@ -702,6 +707,7 @@ public final class ExactSelectionController {
             if (!windows.dragTitle(mouseX, mouseY) && dialog != Dialog.NONE)
                 windows.window().drag(mouseX, mouseY);
         }
+        if (dialog == Dialog.BRUSH) brushTool.tick();
         if (frame != null && dragging && waypointsWindow.pending == null && !windows.modal())
             bridge.exactselection$pan(mouseX - lastMouseX, mouseY - lastMouseY);
         if (frame != null && !windows.modal()) hotbar.expireMessage();
@@ -913,6 +919,7 @@ public final class ExactSelectionController {
         if (dialog == Dialog.GROUP) groupsWindow.updateGroupWidgets();
         else groupsWindow.dropDraft();
         if (dialog == Dialog.EXACT) exactNumbers.updateWidgets();
+        if (dialog == Dialog.BRUSH) brushTool.updateWidgets();
         windows.layoutDialog();
         selectionTip.update(bridge.exactselection$frame());
         // A hidden field would keep taking the keys meant for the map, such as undo and the tool keys.

@@ -276,6 +276,7 @@ final class Hotbar extends UiPart {
             return ui.waypointsWindow.renaming
                     ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))
                     : List.of(hint("Ctrl+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
+        if (ui.dialog == Dialog.IMPORT) return List.of(hint("Enter", "hint_add"), hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.EXPORT)
             return ui.mapExport.exportRunning
                     ? List.of()

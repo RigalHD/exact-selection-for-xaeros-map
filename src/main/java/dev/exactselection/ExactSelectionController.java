@@ -788,6 +788,7 @@ public final class ExactSelectionController {
             } else {
                 if (state.bounds() != null && polygonTool.draft.isEmpty())
                     mapOverlays.renderBounds(g, frame, mouseX, mouseY);
+                if (dialog == Dialog.IMPORT) mapOverlays.renderIncoming(g, frame, transferWindow.incoming());
                 mapOverlays.renderBanners(g, frame);
             }
         }

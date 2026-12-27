@@ -42,8 +42,13 @@ final class Toasts extends UiPart {
 
     /** Something was deleted as the latest undoable step, which the message can take back. */
     void deleted(int count) {
+        undoable(Item.LAVA, ui.tr("toast_deleted", count), ui.tr("toast_can_undo"));
+    }
+
+    /** Announces the latest undoable step, which the message can take back. */
+    void undoable(Item item, Component title, Component text) {
         SelectionHistory.Action step = ui.history.undoTop();
-        show(Item.LAVA, ui.tr("toast_deleted", count), ui.tr("toast_can_undo"), ui.tr("toast_undo"), () -> {
+        show(item, title, text, ui.tr("toast_undo"), () -> {
             // A later change is not what the message offers to take back.
             if (ui.history.undoTop() == step) ui.undo();
         });

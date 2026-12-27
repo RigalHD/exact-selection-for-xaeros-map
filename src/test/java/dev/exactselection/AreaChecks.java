@@ -3,7 +3,9 @@ package dev.exactselection;
 import static dev.exactselection.UiHarness.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
@@ -510,15 +512,28 @@ final class AreaChecks {
             require(
                     ((Button) get(controller, "importOpenFolder")).visible,
                     "The import window has no button for its folder");
+            readFiles(controller);
             checkLayout(controller);
-            int[] rect = dialogRect(controller);
-            controller.mouseClicked(left(rect[0] + 40, rect[1] + 54, 0), false);
+            TransferWindow exchange = (TransferWindow) get(controller, "transferWindow");
             require(
-                    window(controller).equals("AREAS") && store.state().areas().size() == 4,
+                    exchange.chosenFile().equals(files.get(0))
+                            && exchange.summary(files.get(0)).contains("file_summary"),
+                    "The newest file is not the chosen one");
+            require(
+                    !((Button) get(controller, "importAdd")).active
+                            && !((Button) get(controller, "importKeep")).visible
+                            && exchange.incoming().isEmpty(),
+                    "A file whose areas are all here offers to add them");
+            key(controller, InputConstants.KEY_RETURN, 0);
+            require(
+                    window(controller).equals("IMPORT") && store.state().areas().size() == 4,
                     "Re-importing the same areas created duplicates");
+            press(controller, "managementClose");
+            checkImportChoices(controller, store, folder);
             store.replace(new SavedAreaStore.State(List.of(c), List.of(), true, true));
             press(controller, "areaImport");
-            controller.mouseClicked(left(rect[0] + 40, rect[1] + 54, 0), false);
+            readFiles(controller);
+            press(controller, "importAdd");
             require(
                     store.state().areas().size() == 4
                             && store.state().groups().size() == 1
@@ -559,6 +574,76 @@ final class AreaChecks {
         }
         System.out.println(
                 "PASS: Shift/Ctrl area selection, sorting, name copy, export/import with duplicate skipping and group matching, group export");
+    }
+
+    /** The exchange window reads its files in the background; a test waits for them. */
+    private static void readFiles(ExactSelectionController controller) throws Exception {
+        TransferWindow exchange = (TransferWindow) get(controller, "transferWindow");
+        exchange.importInfos.values().forEach(read -> read.join());
+        controller.updateVisibility();
+    }
+
+    /** A file with a new area and a namesake: what the window says, both ways of adding, broken files and undo. */
+    private static void checkImportChoices(ExactSelectionController controller, SavedAreaStore store, Path folder)
+            throws Exception {
+        SavedAreaStore.State before = store.state();
+        var here = before.areas().get(0);
+        var moved = SavedAreaStore.create(here.name(), new SelectionBounds(500, 500, 509, 509), 0x010203, 60, null);
+        var fresh = SavedAreaStore.create("Fresh", new SelectionBounds(520, 500, 529, 509), 0x040506, 40, null);
+        store.replace(new SavedAreaStore.State(
+                before.areas().stream().map(area -> area.withGroup(null)).toList(), List.of()));
+        SavedAreaStore.State ungrouped = store.state();
+        Path broken = Files.writeString(folder.resolve("zz broken.json"), "{");
+        Path file = AreaTransfer.export(folder, "choices", List.of(moved, fresh), List.of());
+        Files.setLastModifiedTime(broken, FileTime.fromMillis(System.currentTimeMillis() + 60_000));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 30_000));
+        press(controller, "areaImport");
+        readFiles(controller);
+        TransferWindow exchange = (TransferWindow) get(controller, "transferWindow");
+        require(
+                exchange.importFiles.get(0).equals(broken)
+                        && exchange.chosenFile().equals(file),
+                "A file that cannot be read was chosen: " + exchange.chosenFile());
+        require(exchange.summary(broken).contains("file_broken"), "A damaged file gives no reason");
+        require(
+                ((Button) get(controller, "importAdd")).active
+                        && ((Button) get(controller, "importKeep")).visible
+                        && exchange.incoming().size() == 2,
+                "A namesake offers no choice");
+        checkLayout(controller);
+        // A click on a file that cannot be read picks nothing.
+        Rect row = exchange.rowRect(rect(controller), 0);
+        controller.mouseClicked(left(row.x() + 40, row.y() + 8, 0), false);
+        controller.mouseReleased(left(row.x() + 40, row.y() + 8, 0));
+        require(exchange.chosenFile().equals(file), "A click on a damaged file picked it");
+        press(controller, "importReplace");
+        press(controller, "importAdd");
+        var replaced = store.state().areas();
+        require(
+                window(controller).equals("AREAS")
+                        && replaced.size() == ungrouped.areas().size() + 1
+                        && replaced.get(0).id().equals(here.id())
+                        && replaced.get(0).color() == 0x010203,
+                "Replacing by name did not keep the area here and give it the file's look");
+        Toasts toasts = (Toasts) get(controller, "toasts");
+        require(toasts.shown.get(toasts.shown.size() - 1).run != null, "An import offers no undo");
+        toasts.shown.get(toasts.shown.size() - 1).run.run();
+        require(store.state().equals(ungrouped), "Undo did not take the import back");
+        press(controller, "areaImport");
+        readFiles(controller);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        require(
+                store.state().areas().size() == ungrouped.areas().size() + 2,
+                "Enter did not add the chosen file keeping both");
+        controller.undo();
+        Files.delete(broken);
+        Files.delete(file);
+        store.replace(before);
+    }
+
+    private static Rect rect(ExactSelectionController controller) throws Exception {
+        int[] rect = dialogRect(controller);
+        return new Rect(rect[0], rect[1], rect[2], rect[3]);
     }
 
     /** Groups in their own window and from the Areas window: creating, assigning, hiding, undo and the layouts. */

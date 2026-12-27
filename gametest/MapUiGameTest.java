@@ -837,7 +837,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         key(InputConstants.KEY_J);
         row(0);
         press("areaImport");
-        press("areaExportFile");
+        press("exportEverything");
         check(fileToast(ui), "exporting areas reports it");
         shot("26_area_file");
         check(ui.dialog == Dialog.IMPORT, "Import opens");
@@ -863,13 +863,24 @@ public class MapUiGameTest implements FabricClientGameTest {
         at(600, 200);
         in.scroll(-1);
         c.waitTicks(40);
+        // The file just written holds what is already here; with the areas gone it has them all to add.
         int areasBefore = ui.areas().size();
-        click(rect()[0] + 60, rect()[1] + 58);
+        check(!ui.transferWindow.importAdd.active, "a file of areas that are all here adds nothing");
+        key(InputConstants.KEY_ESCAPE);
+        cmd(InputConstants.KEY_A);
+        key(InputConstants.KEY_DELETE);
+        check(ui.areas().isEmpty(), "the areas are gone");
+        press("areaImport");
+        c.waitFor(mc -> ui.transferWindow.chosenFile() != null, 200);
+        c.waitTick();
+        check(ui.transferWindow.importAdd.active, "they can be added back");
+        shot("27c_import_new");
+        press("importAdd");
         c.waitTick();
         shot("28_imported");
-        check(ui.areas().size() >= areasBefore, "importing keeps the areas: " + ui.message);
-        if (ui.dialog == Dialog.IMPORT) press("managementClose");
+        check(ui.areas().size() == areasBefore, "importing brings the areas back: " + ui.message);
         check(ui.dialog == Dialog.AREAS, "back to Areas");
+        c.runOnClient(mc -> ui.toasts.shown.clear());
     }
 
     void longList() throws Exception {
@@ -1201,6 +1212,7 @@ public class MapUiGameTest implements FabricClientGameTest {
     void export() throws Exception {
         ExactSelectionController ui = ui();
         selectRect(300, 120, 500, 300);
+        SelectionBounds framed = c.computeOnClient(mc -> ui.state.bounds());
         press("selectionExportButton");
         check(ui.dialog == Dialog.EXPORT, "Export opens");
         shot("55_export");
@@ -1226,11 +1238,11 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTick();
         check(ui.dialog == Dialog.NONE, "the viewfinder closes once the picture is written");
         shot("56_exported");
-        viewfinderShots(ui);
+        viewfinderShots(ui, framed);
     }
 
     /** A polygon, and a selection larger than the screen, whose corners keep to the screen's edges. */
-    private void viewfinderShots(ExactSelectionController ui) throws Exception {
+    private void viewfinderShots(ExactSelectionController ui, SelectionBounds framed) throws Exception {
         c.runOnClient(mc -> ui.state.load(
                 new PolygonGeometry(List.of(new GridPoint(10, 10), new GridPoint(110, 20), new GridPoint(40, 100))),
                 null));
@@ -1244,6 +1256,26 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("selectionExportButton");
         shot("58_export_large");
         key(InputConstants.KEY_ESCAPE);
+        // A screen of 480x270, where the choices may have no room beside the frame.
+        c.runOnClient(mc -> ui.state.set(framed));
+        in.resizeWindow(1920, 1080);
+        c.runOnClient(mc -> {
+            mc.options.guiScale().set(4);
+            mc.resizeGui();
+        });
+        c.waitTicks(5);
+        press("selectionExportButton");
+        check(
+                c.computeOnClient(mc -> ui.mapExport.optionsRect().bottom() <= ui.screen.height),
+                "the choices fit 480x270");
+        shot("59_export_480x270");
+        key(InputConstants.KEY_ESCAPE);
+        in.resizeWindow(1600, 900);
+        c.runOnClient(mc -> {
+            mc.options.guiScale().set(2);
+            mc.resizeGui();
+        });
+        c.waitTicks(3);
         c.runOnClient(mc -> ui.state.reset());
         c.waitTick();
     }

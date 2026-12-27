@@ -274,17 +274,32 @@ final class MapOverlays extends UiPart {
         shape.submit(g);
     }
 
+    /** The shapes a file would add: gold dashes over a faint gold fill. */
+    void renderIncoming(GuiGraphicsExtractor g, MapBridge.Frame frame, List<Area> incoming) {
+        GeometryScreenRenderer.Batch shapes =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        for (Area area : incoming) {
+            AreaGeometry geometry = area.geometry();
+            if (!onScreen(frame, geometry.bounds())) continue;
+            if (geometry.closed()) shapes.add(frame, geometry, 0x38F4C95D, 0, 0);
+            selectionOutline(shapes, frame, geometry);
+        }
+        shapes.submit(g);
+    }
+
     /** The sides of the selection: a dark line with gold dashes on it. */
     static void selectionOutline(GeometryScreenRenderer.Batch batch, MapBridge.Frame frame, AreaGeometry geometry) {
         List<GridPoint> corners = geometry.vertices();
-        for (int i = 0; i < corners.size(); i++)
+        // A route's last point does not join its first.
+        int sides = geometry.closed() ? corners.size() : corners.size() - 1;
+        for (int i = 0; i < sides; i++)
             batch.line(
                     batch.project(corners.get(i), frame),
                     batch.project(corners.get((i + 1) % corners.size()), frame),
                     1.5,
                     0xFF141014);
         // Over all the dark sides, so that no side covers the dashes of the one before at their corner.
-        for (int i = 0; i < corners.size(); i++)
+        for (int i = 0; i < sides; i++)
             batch.dashed(
                     batch.project(corners.get(i), frame),
                     batch.project(corners.get((i + 1) % corners.size()), frame),

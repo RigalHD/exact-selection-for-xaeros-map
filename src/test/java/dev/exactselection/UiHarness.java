@@ -791,7 +791,7 @@ final class UiHarness {
     /** Whether the Areas or a group's window is open: they have no close button, and their undo is the hotbar's. */
     private static boolean dockedOpen(ExactSelectionController controller) throws Exception {
         String dialog = get(controller, "dialog").toString();
-        return dialog.equals("AREAS") || dialog.equals("GROUP");
+        return dialog.equals("AREAS") || dialog.equals("GROUP") || dialog.equals("IMPORT");
     }
 
     static Set<String> checkedNames(ExactSelectionController controller, SavedAreaStore store) throws Exception {

@@ -1512,6 +1512,21 @@ public class MapUiGameTest implements FabricClientGameTest {
         click(sx(x) + (sx(x + 1L) - sx(x)) / 2, sy(z) + (sy(z + 1L) - sy(z)) / 2);
     }
 
+    /** A click of the brush, once it has read the map; prints how long that took. */
+    private void brushClick(int x, int z) {
+        ExactSelectionController ui = ui();
+        long start = System.currentTimeMillis();
+        clickBlock(x, z);
+        c.waitFor(mc -> ui.brushTool.current(), 400);
+        System.out.println("E2E: brush at " + x + "," + z + " took " + (System.currentTimeMillis() - start) + " ms");
+    }
+
+    /** Scrolls by so many notches about the middle of the screen, which keeps it there. */
+    private void zoom(int notches) {
+        at(ui().screen.width / 2.0, ui().screen.height / 2.0);
+        for (int i = 0; i < Math.abs(notches); i++) in.scroll(Integer.signum(notches));
+    }
+
     private double brushArea() {
         ExactSelectionController ui = ui();
         return ui.brushTool.current() ? ui.state.geometry().area() : -1;
@@ -1520,6 +1535,8 @@ public class MapUiGameTest implements FabricClientGameTest {
     /** The magic brush on a lake with an island, a steep hill under trees and level ground, built for it. */
     void brush(TestSingleplayerContext world) throws Exception {
         ExactSelectionController ui = ui();
+        // The sections after this one find the map as it was.
+        MapBridge.Frame before = frame();
         // The grass of the flat world is at y -61.
         world.getServer().runCommand("fill 20 -61 -64 64 -61 -28 minecraft:water");
         world.getServer().runCommand("fill 38 -61 -52 46 -61 -44 minecraft:grass_block");
@@ -1547,16 +1564,14 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.dialog == Dialog.BRUSH, "0 opens the brush");
         shot("96_brush_empty");
 
-        clickBlock(30, -50);
-        c.waitTicks(3);
+        brushClick(30, -50);
         check(Math.abs(brushArea() - 45 * 37) < 60, "a click on water takes the lake with its island: " + brushArea());
         shot("96_brush_lake");
         int reach = ui.uiState.brushReach;
         click(numbersTrack().x() + 5, numbersTrack().y() + 6);
         check(ui.uiState.brushReach == reach, "the slider rests after water");
 
-        clickBlock(-40, -10);
-        c.waitTicks(3);
+        brushClick(-40, -10);
         double slope = brushArea();
         check(Math.abs(slope - 49 * 49) < 49 * 49 * .15, "a click on a slope takes the whole hill: " + slope);
         shot("96_brush_hill");
@@ -1571,22 +1586,20 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "one undo takes back the whole drag: " + ui.state.geometry().area());
         drag(track.right() - 5, track.y() + 6, track.x() + track.width() / 2.0, track.y() + 6);
 
-        clickBlock(0, 40);
-        c.waitTicks(3);
+        brushClick(0, 40);
         check(brushArea() > 3000, "a click on level ground takes it: " + brushArea());
         shot("96_brush_level");
         AreaGeometry level = ui.state.geometry();
-        for (int i = 0; i < 6; i++) in.scroll(-1);
+        zoom(-6);
         c.waitTicks(60);
         clickBlock(230, 0);
         c.waitTicks(140);
         check(level.equals(ui.state.geometry()), "a click on unexplored map leaves the selection");
         shot("96_brush_nothing");
-        for (int i = 0; i < 6; i++) in.scroll(1);
+        zoom(6);
         c.waitTicks(60);
 
-        clickBlock(30, -50);
-        c.waitTicks(3);
+        brushClick(30, -50);
         AreaGeometry lake = ui.state.geometry();
         key(InputConstants.KEY_RETURN);
         check(ui.dialog == Dialog.AREA_NAME, "Enter saves what the brush took");
@@ -1601,8 +1614,7 @@ public class MapUiGameTest implements FabricClientGameTest {
 
         c.runOnClient(mc -> ui.reset());
         press("brushButton");
-        clickBlock(30, -50);
-        c.waitTicks(3);
+        brushClick(30, -50);
         press("brushEdit");
         check(ui.dialog == Dialog.NONE && ui.polygonTool.mode, "Edit points goes to the contour tool");
         check(lake.equals(ui.state.geometry()), "with the brush's contour");
@@ -1612,20 +1624,19 @@ public class MapUiGameTest implements FabricClientGameTest {
         // Close up the lake runs past the screen; far out its region may have to be read again.
         c.runOnClient(mc -> ui.reset());
         press("brushButton");
-        for (int i = 0; i < 12; i++) in.scroll(1);
+        zoom(12);
         c.waitTicks(60);
         click(ui.screen.width - 200, ui.screen.height / 2.0);
         c.waitTicks(5);
         shot("96_brush_close_up");
-        for (int i = 0; i < 24; i++) in.scroll(-1);
+        zoom(-24);
         c.waitTicks(100);
-        clickBlock(30, -50);
-        c.waitTicks(140);
+        brushClick(30, -50);
         check(brushArea() > 1500, "far out the lake is still found: " + brushArea());
         shot("96_brush_far");
-        for (int i = 0; i < 12; i++) in.scroll(1);
-        c.waitTicks(60);
         key(InputConstants.KEY_ESCAPE);
+        c.runOnClient(mc -> ui.bridge.exactselection$moveCamera(before.cameraX(), before.cameraZ(), before.scale()));
+        c.waitTicks(80);
     }
 
     /** The slider of the brush's window. */

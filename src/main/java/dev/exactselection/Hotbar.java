@@ -238,7 +238,8 @@ final class Hotbar extends UiPart {
             KeyMapping bound = slot == polygonModeButton
                     ? ToolKeys.POLYGON
                     : slot == rulerButton ? ToolKeys.RULER : slot == searchButton ? ToolKeys.SEARCH : null;
-            ui.tip(slot, keyed(slot.getMessage(), slot.digit, bound));
+            if (slot == pointsButton && ui.waypoints == null) ui.tip(slot, ui.tr("minimap_missing"));
+            else ui.tip(slot, keyed(slot.getMessage(), slot.digit, bound));
         }
         ui.tip(chunkMode, keyed(ui.tr(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS));
         ui.tip(snapButton, ui.tr(ui.uiState.snap ? "snap_on" : "snap_off"));
@@ -278,11 +279,16 @@ final class Hotbar extends UiPart {
     List<Skin.Hint> hints() {
         if (ui.actionWheel.quickMenu) return List.of(hint(cap("cap_right"), "hint_hold"), hint("1–8", "hint_at_once"));
         // One chosen area: the wheel and Del act on it. Otherwise how to choose several.
+        // With nothing listed there is nothing to choose.
+        if (ui.dialog == Dialog.AREAS && ui.areas().isEmpty()) return List.of(hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.AREAS)
             return ui.areasWindow.selectedAreaIds.size() == 1
                     ? List.of(hint(cap("cap_wheel"), "hint_fill"), hint("Del", "hint_delete"))
                     : List.of(hint("Shift", "hint_range"), hint("Ctrl", "hint_one_more"));
-        if (ui.dialog == Dialog.AREA_NAME) return List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"));
+        if (ui.dialog == Dialog.AREA_NAME)
+            return ui.newAreaWindow.full()
+                    ? List.of(hint("Esc", "hint_close"))
+                    : List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"));
         if (ui.dialog == Dialog.WAYPOINTS)
             return ui.waypointsWindow.renaming
                     ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))

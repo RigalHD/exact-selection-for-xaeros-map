@@ -1646,6 +1646,16 @@ public class MapUiGameTest implements FabricClientGameTest {
         row(0);
         shot("74_ru_areas");
         key(InputConstants.KEY_ESCAPE);
+        SavedAreaStore.State kept = ui.areaStore.state();
+        c.runOnClient(mc -> ui.areaEdits.changeAreas(ui.areaEdits.areaState(List.of(), ui.groups()), "area_delete"));
+        press("areasButton");
+        check(
+                w("saveSelectionButton").visible && !w("areaSearch").visible,
+                "an empty list offers to save the waiting selection");
+        shot("74b_ru_areas_empty");
+        key(InputConstants.KEY_ESCAPE);
+        cmd(InputConstants.KEY_Z);
+        check(ui.areaStore.state().areas().equals(kept.areas()), "the areas are back");
         searchData();
         selectRect(400, 320, 560, 400);
         key(InputConstants.KEY_J);

@@ -137,7 +137,10 @@ final class Windows extends UiPart {
         ui.modalApply.kind = naming ? Skin.Kind.PRIMARY : Skin.Kind.NORMAL;
         ui.modalApply.item = naming ? Item.EMERALD : null;
         ui.modalApply.active = switch (ui.dialog) {
-            case AREA_NAME -> !ui.field(DialogField.NEW_AREA).getValue().trim().isEmpty() && !ui.loadFailed;
+            case AREA_NAME ->
+                !ui.field(DialogField.NEW_AREA).getValue().trim().isEmpty()
+                        && !ui.loadFailed
+                        && !ui.newAreaWindow.full();
             default -> true;
         };
     }

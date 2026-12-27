@@ -4,6 +4,7 @@
 
 ### Added
 
+- The Areas window says what to do when there are no areas yet, offers to restore a file that cannot be read or to open its folder, and a full dimension says so before asking for a name, with the list and an export one click away.
 - Search: J or the ninth slot opens a box that finds areas, waypoints and actions by name, offers to go to typed coordinates, place a waypoint or a selection corner there and names the areas at that place, and with nothing typed shows the recent areas, the groups and a way to bring back everything hidden.
 
 ### Changed

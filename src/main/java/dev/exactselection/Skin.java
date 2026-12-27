@@ -336,4 +336,32 @@ final class Skin {
             x += font.width(hint.action());
         }
     }
+
+    /** Where the buttons of an empty or failed state go, under its icon, title and lines. */
+    static int stateButtonY(int top, int lines) {
+        return top + 58 + 11 * lines;
+    }
+
+    /** An empty or failed state: a large icon, a line and its explanation in the middle of a window. */
+    static void state(
+            GuiGraphicsExtractor g, Font font, Rect r, int top, Item icon, Component title, List<String> lines) {
+        int middle = r.x() + r.width() / 2;
+        icon.draw(g, middle - 16, top, 32, Item.BANNER_COLOR, 1);
+        g.text(font, title, middle - font.width(title) / 2, top + 39, TITLE, true);
+        for (int i = 0; i < lines.size(); i++)
+            g.text(font, lines.get(i), middle - font.width(lines.get(i)) / 2, top + 54 + 11 * i, MUTED, true);
+    }
+
+    /** The visible buttons side by side in the middle of the window. */
+    static void stateButtons(Font font, Rect r, int y, SkinButton... buttons) {
+        int width = -6;
+        for (SkinButton button : buttons) if (button.visible) width += button.fittingWidth(font) + 6;
+        int x = r.x() + (r.width() - width) / 2;
+        for (SkinButton button : buttons) {
+            if (!button.visible) continue;
+            int wide = button.fittingWidth(font);
+            ExactSelectionController.place(button, x, y, wide, 20);
+            x += wide + 6;
+        }
+    }
 }

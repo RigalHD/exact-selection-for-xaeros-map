@@ -161,7 +161,7 @@ final class TransferWindow extends UiPart {
     }
 
     /** Exports the checked areas, or every area of this world when none is checked. */
-    private void exportAreaFile() {
+    void exportAreaFile() {
         if (ui.loadFailed) return;
         List<Area> areas = ui.areasWindow.selectedAreas().isEmpty() ? ui.areas() : ui.areasWindow.selectedAreas();
         exportTransfer(

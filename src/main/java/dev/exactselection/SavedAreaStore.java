@@ -288,6 +288,11 @@ public final class SavedAreaStore {
         }
     }
 
+    /** The folder the area file lies in, where its backup is kept. */
+    Path folder() {
+        return file == null ? root : file.getParent();
+    }
+
     boolean canRestore() {
         return loadFailed && !newerFile && Files.exists(backup());
     }

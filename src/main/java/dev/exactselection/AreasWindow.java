@@ -46,7 +46,10 @@ final class AreasWindow extends UiPart {
     /** A screen lower than this shows the list and the card as two pages. */
     private static final int PAGED_HEIGHT = 330;
 
-    private SkinButton newGroupTab,
+    private SkinButton emptyOutline,
+            emptyImport,
+            brokenFolder,
+            newGroupTab,
             saveSelectionButton,
             editShapeButton,
             areaExportButton,
@@ -1133,6 +1136,14 @@ final class AreasWindow extends UiPart {
 
     void layoutAreas(int x, int y, int w, int h) {
         Rect r = new Rect(x, y, w, h);
+        if (stateShown()) {
+            Rect plus = tabRect(tabs().size() - 1);
+            if (plus != null) place(newGroupTab, plus.x(), plus.y(), plus.width(), plus.height());
+            int buttons = Skin.stateButtonY(stateTop(r), stateLines().size());
+            Skin.stateButtons(
+                    ui.mc.font, r, buttons, areaRestore, brokenFolder, saveSelectionButton, emptyOutline, emptyImport);
+            return;
+        }
         if (onCardPage()) place(cardBack, x + w - 28, y + 7, 20, 18);
         else {
             int sort = Math.max(46, Math.min(90, areaSortButton.fittingWidth(ui.mc.font)));
@@ -1144,7 +1155,6 @@ final class AreasWindow extends UiPart {
             Rect plus = tabRect(tabs().size() - 1);
             if (plus != null) place(newGroupTab, plus.x(), plus.y(), plus.width(), plus.height());
         }
-        place(areaRestore, x + 8, y + LIST_TOP + 30, w - 16, 20);
         int c = cardTop(r), half = 107;
         if (selectedAreaIds.isEmpty()) {
             place(saveSelectionButton, x + 8, paged() ? listBottom(r) + 2 : c + 50, w - 16, paged() ? 18 : 20);
@@ -1168,14 +1178,30 @@ final class AreasWindow extends UiPart {
         }
     }
 
+    /** Whether the window says there is nothing to list, or that the file cannot be read, instead of the list. */
+    private boolean stateShown() {
+        return ui.loadFailed || ui.areas().isEmpty();
+    }
+
     void showAreaWidgets() {
+        if (stateShown()) {
+            ui.show(tabRect(tabs().size() - 1) != null, newGroupTab);
+            if (ui.loadFailed) {
+                ui.show(ui.areaStore.canRestore(), areaRestore);
+                ui.show(true, brokenFolder);
+            } else {
+                // With a selection waiting, the first button saves it: outlining again would be a step back.
+                boolean waiting = ui.state.phase() == SelectionState.Phase.SELECTED;
+                ui.show(true, waiting ? saveSelectionButton : emptyOutline, emptyImport);
+            }
+            return;
+        }
         if (onCardPage()) ui.show(true, cardBack);
         else {
             ui.show(true, areaSortButton, areaSearch, ui.transferWindow.areaImport);
             ui.show(tabRect(tabs().size() - 1) != null, newGroupTab);
             ui.show(paged() && !selectedAreaIds.isEmpty(), openCard);
         }
-        areaRestore.visible = !onCardPage() && ui.areaStore.canRestore();
         if (!cardShown()) {
             // The low screen's list page has room for one button under the list only.
             if (selectedAreaIds.isEmpty()) {
@@ -1228,6 +1254,9 @@ final class AreasWindow extends UiPart {
         areaSortButton.setMessage(ui.tr(areaSort.key));
         openCard.setMessage(Component.literal(ui.tr("chosen", count).getString() + " ›"));
         ui.tip(saveSelectionButton, ui.tr(ui.loadFailed ? ui.loadFailedKey() : "area_save_tooltip"));
+        boolean state = stateShown();
+        saveSelectionButton.kind = state ? Skin.Kind.PRIMARY : Skin.Kind.NORMAL;
+        saveSelectionButton.item = state ? Item.EMERALD : null;
     }
 
     void createAreaWidgets() {
@@ -1252,7 +1281,13 @@ final class AreasWindow extends UiPart {
         ui.tip(areaVisibility, ui.tr("area_visibility_rules"));
         areaSelectAll = ui.button("area_select_all", "area_select_all_tooltip", this::selectAllAreas);
         areaClearSelection = skin(Skin.Kind.NORMAL, null, "button_unselect", this::clearAreaSelection);
-        areaRestore = ui.button("area_restore", "area_restore_tooltip", ui.areaEdits::restoreAreas);
+        areaRestore = skin(Skin.Kind.PRIMARY, Item.CLOCK, "button_revert", ui.areaEdits::restoreAreas);
+        ui.tip(areaRestore, ui.tr("area_restore_tooltip"));
+        emptyOutline = skin(Skin.Kind.PRIMARY, Item.FRAME, "empty_outline", ui.windows::cancelDialog);
+        emptyImport =
+                skin(Skin.Kind.NORMAL, Item.BOOK, "empty_import", () -> ui.transferWindow.openImport(Dialog.AREAS));
+        brokenFolder =
+                skin(Skin.Kind.NORMAL, Item.CHEST, "button_folder", () -> Platform.openPath(ui.areaStore.folder()));
         openCard = ui.add(new SkinButton(SkinButton.Look.BUTTON, null, Component.empty(), button -> cardPage = true));
         cardBack = ui.add(new SkinButton(SkinButton.Look.BUTTON, null, Component.empty(), button -> cardPage = false));
         cardBack.glyph = PixelIcons.LEFT;
@@ -1276,15 +1311,49 @@ final class AreasWindow extends UiPart {
 
     private void renderAreas(GuiGraphicsExtractor g, Rect r) {
         Font font = ui.mc.font;
+        if (stateShown()) {
+            renderTabs(g);
+            Skin.state(
+                    g,
+                    font,
+                    r,
+                    stateTop(r),
+                    ui.loadFailed ? Item.LAVA : Item.MAP,
+                    ui.tr(ui.loadFailed ? "broken_title" : "empty_title"),
+                    stateLines());
+            return;
+        }
         if (!onCardPage()) {
             renderTabs(g);
             renderList(g, r);
         }
         if (cardShown()) renderCard(g, r);
-        else if (!paged()) {
-            String key = ui.areas().isEmpty() ? "areas_empty" : "areas_selection_hint";
-            centered(g, ui.tr(key), r, cardTop(r) + 14, Skin.MUTED);
-        }
+        else if (!paged()) centered(g, ui.tr("areas_selection_hint"), r, cardTop(r) + 14, Skin.MUTED);
+    }
+
+    /** What the state says under its title: why, and what to do. */
+    private List<String> stateLines() {
+        if (!ui.loadFailed)
+            return List.of(
+                    ui.tr("empty_text_1").getString(), ui.tr("empty_text_2").getString());
+        if (ui.areaStore.canRestore())
+            return List.of(
+                    ui.tr("broken_text_1").getString(), ui.tr("broken_text_2").getString());
+        // With nothing to bring back, the reason: a newer version's file, or one without a backup.
+        return ui
+                .mc
+                .font
+                .getSplitter()
+                .splitLines(ui.tr(ui.loadFailedKey()), Windows.DOCKED_WIDTH - 20, Style.EMPTY)
+                .stream()
+                .map(FormattedText::getString)
+                .toList();
+    }
+
+    /** Where the state starts, so that it stands in the middle under the heading. */
+    private int stateTop(Rect r) {
+        int height = Skin.stateButtonY(0, stateLines().size()) + 20;
+        return r.y() + 28 + Math.max(0, (r.height() - 28 - height) / 2);
     }
 
     private void centered(GuiGraphicsExtractor g, Component text, Rect r, int y, int color) {
@@ -1319,14 +1388,7 @@ final class AreasWindow extends UiPart {
     private void renderList(GuiGraphicsExtractor g, Rect r) {
         Font font = ui.mc.font;
         List<Area> areas = displayedAreas();
-        if (ui.loadFailed) centered(g, ui.tr(ui.loadFailedKey()), r, r.y() + LIST_TOP + 4, Skin.RED);
-        else if (areas.isEmpty())
-            centered(
-                    g,
-                    ui.tr(ui.areas().isEmpty() ? "areas_empty" : "area_search_empty"),
-                    r,
-                    r.y() + LIST_TOP + 8,
-                    Skin.MUTED);
+        if (areas.isEmpty()) centered(g, ui.tr("area_search_empty"), r, r.y() + LIST_TOP + 8, Skin.MUTED);
         for (int i = areaScroll; i < areas.size() && i < areaScroll + rows(); i++) {
             Area area = areas.get(i);
             Rect row = rowRect(i);

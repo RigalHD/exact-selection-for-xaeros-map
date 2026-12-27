@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -588,11 +589,21 @@ final class SessionChecks {
             ((SelectionState) get(full, "state")).set(new SelectionBounds(40, 40, 50, 50));
             call(full, "updateVisibility");
             call(full, "quickSave");
-            press(full, "modalApply");
+            NewAreaWindow asking = (NewAreaWindow) get(full, "newAreaWindow");
             require(
-                    fullStore.state().areas().size() == SavedAreaStore.MAX_AREAS
-                            && get(full, "message").toString().contains("areas_limit"),
+                    window(full).equals("AREA_NAME")
+                            && asking.full()
+                            && ((AbstractWidget) get(full, "fullList")).visible,
                     "The limit was not named");
+            require(
+                    !((AbstractWidget) get(full, "modalApply")).visible
+                            && !((AbstractWidget) get(full, "modalApply")).active,
+                    "A full dimension offered to save");
+            key(full, InputConstants.KEY_RETURN, 0);
+            require(fullStore.state().areas().size() == SavedAreaStore.MAX_AREAS, "A full dimension took another area");
+            press(full, "fullList");
+            require(window(full).equals("AREAS"), "To the list did not open the areas window");
+            call(full, "cancelDialog");
 
             // A damaged area file can be put back from the window.
             ExactSelectionController damaged = toolOn(map, bridge, minecraft, directory, context, true, "restore");
@@ -604,6 +615,11 @@ final class SessionChecks {
             require((boolean) get(damaged, "loadFailed"), "The damaged file was read");
             call(damaged, "updateVisibility");
             press(damaged, "areasButton");
+            require(
+                    ((AbstractWidget) get(damaged, "areaRestore")).visible
+                            && ((AbstractWidget) get(damaged, "brokenFolder")).visible
+                            && !((AbstractWidget) get(damaged, "areaSearch")).visible,
+                    "The damaged file's window does not offer to restore it");
             press(damaged, "areaRestore");
             require(
                     !(boolean) get(damaged, "loadFailed")

@@ -21,6 +21,7 @@ final class NewAreaWindow extends UiPart {
     private static final int HEIGHT = 295, WHEEL = 90, SLIDER_ROW = 27;
 
     SkinButton newAreaGroup;
+    private SkinButton fullList, fullFile;
     private Dialog areaNameReturn = Dialog.AREAS;
     /** The ruler's route being named; null while the name window is for the selection. */
     PolylineGeometry routeToSave;
@@ -40,6 +41,7 @@ final class NewAreaWindow extends UiPart {
 
         @Override
         int height() {
+            if (full()) return 24 + Skin.stateButtonY(0, 2) + 28;
             int full = fullHeight();
             return ui.screen.height - 8 >= full ? full : full - WHEEL;
         }
@@ -56,12 +58,20 @@ final class NewAreaWindow extends UiPart {
 
         @Override
         void show() {
+            if (full()) {
+                ui.show(true, fullList, fullFile);
+                return;
+            }
             ui.show(true, ui.field(DialogField.NEW_AREA), newAreaGroup, ui.modalApply, ui.modalCancel);
         }
 
         @Override
         void layout(Rect r, int buttonY) {
             int x = r.x(), y = r.y();
+            if (full()) {
+                Skin.stateButtons(ui.mc.font, r, Skin.stateButtonY(y + 24, 2), fullList, fullFile);
+                return;
+            }
             place(ui.field(DialogField.NEW_AREA), x + 36, y + 30, 190, 18);
             place(newAreaGroup, x + 8, y + 54, 218, 18);
             boolean wheel = r.height() == fullHeight();
@@ -78,6 +88,12 @@ final class NewAreaWindow extends UiPart {
         @Override
         void render(GuiGraphicsExtractor g, Rect r) {
             int x = r.x(), y = r.y();
+            if (full()) {
+                List<String> text = List.of(
+                        ui.tr("full_text_1").getString(), ui.tr("full_text_2").getString());
+                Skin.state(g, ui.mc.font, r, y + 24, Item.CHEST, ui.tr("full_title"), text);
+                return;
+            }
             Item.ANVIL.draw(g, x + 6, y + 27, 24, Item.BANNER_COLOR, 1);
             ui.colorPick.renderDyes(g, x + 8, y + 79, previewColor());
             // The popup draws itself on top of everything.
@@ -115,6 +131,7 @@ final class NewAreaWindow extends UiPart {
 
         @Override
         void click(MouseButtonEvent event, Rect r) {
+            if (full()) return;
             // The name keeps the focus, so typing and Enter go on working after a click elsewhere in the window.
             ui.focus(ui.field(DialogField.NEW_AREA));
             double x = event.x(), y = event.y();
@@ -146,7 +163,7 @@ final class NewAreaWindow extends UiPart {
         @Override
         void scroll(int step, Rect r, double x, double y) {
             Rect track = sliderTrack(r);
-            if (routeToSave == null && y >= track.y() - 2 && y < track.bottom() + 2)
+            if (!full() && routeToSave == null && y >= track.y() - 2 && y < track.bottom() + 2)
                 newAreaOpacity = Math.max(0, Math.min(100, newAreaOpacity + step * 5));
         }
 
@@ -162,6 +179,11 @@ final class NewAreaWindow extends UiPart {
 
     NewAreaWindow(ExactSelectionController ui) {
         super(ui);
+    }
+
+    /** Whether this dimension holds as many areas as it can: the window then says so instead of asking for a name. */
+    boolean full() {
+        return ui.areas().size() >= SavedAreaStore.MAX_AREAS;
     }
 
     private int fullHeight() {
@@ -225,6 +247,10 @@ final class NewAreaWindow extends UiPart {
         ui.message = "";
         // The default name comes selected: typing replaces it, Enter keeps it.
         EditBox name = ui.field(DialogField.NEW_AREA);
+        if (full()) {
+            ui.focus(null);
+            return;
+        }
         ui.focus(name);
         name.moveCursorToEnd(false);
         name.setHighlightPos(0);
@@ -310,6 +336,10 @@ final class NewAreaWindow extends UiPart {
         });
         newAreaGroup = ui.add(
                 new SkinButton(SkinButton.Look.DROPDOWN, Item.PAPER, ui.tr("group_none"), button -> openGroups()));
+        fullList = ui.add(SkinButton.of(
+                Skin.Kind.PRIMARY, Item.MAP, ui.tr("full_to_list"), button -> ui.windows.openDialog(Dialog.AREAS)));
+        fullFile = ui.add(SkinButton.of(
+                Skin.Kind.NORMAL, Item.PAPER, ui.tr("button_to_file"), button -> ui.transferWindow.exportAreaFile()));
     }
 
     void updateNewAreaWidgets() {

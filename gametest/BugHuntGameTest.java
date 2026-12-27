@@ -177,9 +177,25 @@ public class BugHuntGameTest extends MapUiGameTest {
         check(
                 !added && ui.areas().isEmpty() && !ui.message.isEmpty(),
                 (count + 1) + " zones are refused with a message: " + ui.message);
+        press("areasButton");
+        check(w("emptyOutline").visible && w("emptyImport").visible, "an empty list says what to do");
+        shot("b00_areas_empty");
+        press("emptyOutline");
+        check(ui.dialog == Dialog.NONE, "Outline closes the window");
         boolean saved = c.computeOnClient(
                 mc -> ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_save"));
         check(saved && ui.areas().size() == count, count + " zones are accepted");
+        c.runOnClient(mc -> ui.reset());
+        selectRect(400, 120, 480, 200);
+        key(InputConstants.KEY_RETURN);
+        check(
+                ui.dialog == Dialog.AREA_NAME && w("fullList").visible && !w("modalApply").visible,
+                "a full dimension says so instead of asking for a name");
+        shot("b01b_full");
+        press("fullList");
+        check(ui.dialog == Dialog.AREAS, "To the list opens the areas");
+        key(InputConstants.KEY_ESCAPE);
+        c.runOnClient(mc -> ui.reset());
         double zones = msPerFrame(count + " zones, tool on");
         shot("b01_zone_limit");
         at(400, 200);

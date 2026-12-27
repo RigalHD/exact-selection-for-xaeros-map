@@ -109,6 +109,7 @@ public final class SavedAreaStoreCheck {
                 "Importing a route over a polygon with the same points skipped it");
         var again = AreaTransfer.merge(merged.state(), new SavedAreaStore.State(List.of(route), List.of()));
         require(again.added() == 0 && again.skipped() == 1, "Importing the same route twice added a copy");
+        checkReplacingImport();
         // A road through a selection overlaps it even with no point of its own inside.
         var box = new RectangleGeometry(new SelectionBounds(0, 0, 5, 5));
         require(
@@ -152,6 +153,47 @@ public final class SavedAreaStoreCheck {
         require(
                 SavedAreaStore.decode(written).groups().get(0).icon().equals("chest"),
                 "An unknown icon was not replaced by the chest");
+    }
+
+    /** A file with a namesake of an area here: both are kept, or the one here takes the file's shape and look. */
+    private static void checkReplacingImport() {
+        var port = SavedAreaStore.create("Port", new SelectionBounds(0, 0, 9, 9), 0x111111, 20, null);
+        var mill = SavedAreaStore.create("Mill", new SelectionBounds(20, 0, 29, 9), 0x222222, 20, null);
+        var here = new SavedAreaStore.State(List.of(port, mill), List.of());
+        var moved = SavedAreaStore.create("Port", new SelectionBounds(100, 0, 109, 9), 0x333333, 60, null);
+        var added = SavedAreaStore.create("Farm", new SelectionBounds(40, 0, 49, 9), 0x444444, 20, null);
+        var file = new SavedAreaStore.State(List.of(moved, mill, added), List.of());
+        var preview = AreaTransfer.preview(here, file);
+        require(
+                preview.added() == 1 && preview.sameName().equals(List.of("Port")) && preview.skipped() == 1,
+                "The preview of an import is wrong: " + preview);
+        var both = AreaTransfer.merge(here, file);
+        require(
+                both.added() == 2
+                        && both.state().areas().size() == 4
+                        && both.state().areas().get(0).equals(port),
+                "Keeping both changed the area here: " + both.state().areas());
+        var replaced = AreaTransfer.merge(here, file, true);
+        var first = replaced.state().areas().get(0);
+        require(
+                replaced.added() == 2
+                        && replaced.state().areas().size() == 3
+                        && first.id().equals(port.id())
+                        && first.name().equals("Port")
+                        && first.geometry().equals(moved.geometry())
+                        && first.color() == 0x333333
+                        && first.opacity() == 60,
+                "Replacing by name lost the area's id, place or new shape: "
+                        + replaced.state().areas());
+        // An area the file holds unchanged is not replaced by another of its name.
+        var twice = new SavedAreaStore.State(List.of(port, moved), List.of());
+        var kept = AreaTransfer.merge(here, twice, true);
+        require(
+                kept.added() == 1
+                        && kept.state().areas().size() == 3
+                        && kept.state().areas().get(0).equals(port),
+                "An unchanged area was overwritten by its namesake: "
+                        + kept.state().areas());
     }
 
     public static void main(String[] args) throws Exception {

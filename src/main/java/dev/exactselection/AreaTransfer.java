@@ -94,10 +94,60 @@ final class AreaTransfer {
     }
 
     /**
-     * Adds {@code incoming} to {@code current}. Groups are matched by name, missing ones are created; areas get new
-     * ids, and an area identical in name, shape, color, fill and group to an existing one is skipped.
+     * What a file would do: {@code added} areas are new, {@code sameName} names those that differ from an area of the
+     * same name and group here, {@code skipped} are here already.
      */
+    record Preview(int added, List<String> sameName, int skipped) {}
+
+    static Preview preview(State current, State incoming) {
+        Sorted sorted = sort(current, incoming);
+        return new Preview(
+                (int) sorted.areas().stream()
+                        .filter(entry -> entry.namesake() == null)
+                        .count(),
+                sorted.areas().stream()
+                        .filter(entry -> entry.namesake() != null)
+                        .map(entry -> entry.area().name())
+                        .toList(),
+                sorted.skipped());
+    }
+
     static Merge merge(State current, State incoming) {
+        return merge(current, incoming, false);
+    }
+
+    /**
+     * Adds {@code incoming} to {@code current}. Groups are matched by name, missing ones are created; areas get new
+     * ids, and an area identical in name, shape, color, fill and group to an existing one is skipped. With
+     * {@code replaceSameName} an area of the same name and group as one here gives it its shape, color and fill instead:
+     * the one here keeps its id and its place among the layers. The result counts both as added.
+     */
+    static Merge merge(State current, State incoming, boolean replaceSameName) {
+        Sorted sorted = sort(current, incoming);
+        List<Area> areas = new ArrayList<>(current.areas());
+        for (Incoming entry : sorted.areas()) {
+            Area area = entry.area();
+            if (replaceSameName && entry.namesake() != null)
+                areas.replaceAll(here -> here.id().equals(entry.namesake())
+                        ? here.withGeometry(area.geometry())
+                                .withColor(area.color())
+                                .withOpacity(area.opacity())
+                        : here);
+            else areas.add(area.withId(UUID.randomUUID().toString()));
+        }
+        return new Merge(
+                new State(areas, sorted.groups(), current.showOnMap(), current.showOnMinimap(), current.showNames()),
+                sorted.areas().size(),
+                sorted.skipped(),
+                sorted.groupsAdded());
+    }
+
+    /** An area from a file, with the id of the area here that has its name and group but differs from it. */
+    private record Incoming(Area area, String namesake) {}
+
+    private record Sorted(List<Group> groups, List<Incoming> areas, int skipped, int groupsAdded) {}
+
+    private static Sorted sort(State current, State incoming) {
         List<Group> groups = new ArrayList<>(current.groups());
         Map<String, String> groupIds = new HashMap<>();
         int groupsAdded = 0;
@@ -115,32 +165,47 @@ final class AreaTransfer {
             }
             groupIds.put(group.id(), existing.id());
         }
-        List<Area> areas = new ArrayList<>(current.areas());
-        int added = 0, skipped = 0;
+        // Areas here that are spoken for: the file holds them unchanged, or another of its areas replaces them.
+        Set<String> taken = new HashSet<>();
+        List<Area> fresh = new ArrayList<>();
+        int skipped = 0;
         for (Area incomingArea : incoming.areas()) {
-            Area area = incomingArea.withName(clean(incomingArea.name()));
-            String groupId = area.groupId() == null ? null : groupIds.get(area.groupId());
-            boolean duplicate = areas.stream()
-                    .anyMatch(a -> a.name().equals(area.name())
-                            && a.color() == area.color()
-                            && a.opacity() == area.opacity()
-                            && Objects.equals(a.groupId(), groupId)
-                            // The kind and the outline, not the geometry itself: a rectangle in memory may keep its
-                            // corners in the order they were drawn.
-                            && a.geometry().getClass() == area.geometry().getClass()
-                            && a.geometry().vertices().equals(area.geometry().vertices()));
-            if (duplicate) {
-                skipped++;
-                continue;
-            }
-            areas.add(area.withId(UUID.randomUUID().toString()).withGroup(groupId));
-            added++;
+            Area area = incomingArea
+                    .withName(clean(incomingArea.name()))
+                    .withGroup(incomingArea.groupId() == null ? null : groupIds.get(incomingArea.groupId()));
+            Area twin = current.areas().stream()
+                    .filter(here -> identical(here, area))
+                    .findFirst()
+                    .orElse(null);
+            if (twin != null) taken.add(twin.id());
+            if (twin != null || fresh.stream().anyMatch(other -> identical(other, area))) skipped++;
+            else fresh.add(area);
         }
-        return new Merge(
-                new State(areas, groups, current.showOnMap(), current.showOnMinimap(), current.showNames()),
-                added,
-                skipped,
-                groupsAdded);
+        List<Incoming> areas = new ArrayList<>();
+        for (Area area : fresh) {
+            String namesake = current.areas().stream()
+                    .filter(here -> !taken.contains(here.id())
+                            && here.name().equals(area.name())
+                            && Objects.equals(here.groupId(), area.groupId()))
+                    .map(Area::id)
+                    .findFirst()
+                    .orElse(null);
+            if (namesake != null) taken.add(namesake);
+            areas.add(new Incoming(area, namesake));
+        }
+        return new Sorted(groups, areas, skipped, groupsAdded);
+    }
+
+    /** The same name, look, group and outline. */
+    private static boolean identical(Area a, Area b) {
+        return a.name().equals(b.name())
+                && a.color() == b.color()
+                && a.opacity() == b.opacity()
+                && Objects.equals(a.groupId(), b.groupId())
+                // The kind and the outline, not the geometry itself: a rectangle in memory may keep its corners in the
+                // order they were drawn.
+                && a.geometry().getClass() == b.geometry().getClass()
+                && a.geometry().vertices().equals(b.geometry().vertices());
     }
 
     /** A name from someone else's file without control characters and the game's formatting sign. */

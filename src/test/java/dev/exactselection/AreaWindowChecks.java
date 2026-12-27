@@ -30,6 +30,12 @@ final class AreaWindowChecks {
             row(controller, 1, true);
             dragToTab(controller, 0, "+");
             require(
+                    store.state().groups().isEmpty() && undoSteps(history) == 0,
+                    "Dragging onto the new tab wrote a group before it was saved");
+            press(controller, "groupSave");
+            window.chooseTab(AreasWindow.ALL);
+            controller.updateVisibility();
+            require(
                     store.state().groups().size() == 1
                             && store.state().areas().stream().allMatch(area -> area.groupId() != null)
                             && undoSteps(history) == 1,
@@ -130,19 +136,22 @@ final class AreaWindowChecks {
                             && group.equals(store.state().areas().get(0).groupId()),
                     "The keys did not choose the group from the list");
 
-            // "New group" in the list makes it with the chosen area and opens its window.
+            // "New group" in the list is a draft; saving it takes the chosen area in.
             press(controller, "groupAssign");
             choose(controller, "exactselection.tab_new_group");
             require(
-                    window(controller).equals("GROUP")
-                            && store.state().groups().size() == 2
+                    window(controller).equals("GROUP") && store.state().groups().size() == 1,
+                    "The list's new group was written before it was saved");
+            press(controller, "groupSave");
+            require(
+                    store.state().groups().size() == 2
                             && store.state()
                                     .groups()
                                     .get(1)
                                     .id()
                                     .equals(store.state().areas().get(0).groupId()),
-                    "The list's new group was not made with the area and opened");
-            press(controller, "managementClose");
+                    "The list's new group was not saved with the area");
+            areas(controller).chooseTab(AreasWindow.ALL);
 
             // Del removes the chosen areas at once and one Undo brings them back.
             controller.updateVisibility();

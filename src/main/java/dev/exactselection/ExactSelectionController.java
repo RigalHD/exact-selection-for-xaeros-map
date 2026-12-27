@@ -911,6 +911,7 @@ public final class ExactSelectionController {
         if (dialog == Dialog.AREA_NAME) newAreaWindow.updateNewAreaWidgets();
         if (dialog == Dialog.AREAS) areasWindow.updateAreaWidgets();
         if (dialog == Dialog.GROUP) groupsWindow.updateGroupWidgets();
+        else groupsWindow.dropDraft();
         if (dialog == Dialog.EXACT) exactNumbers.updateWidgets();
         windows.layoutDialog();
         selectionTip.update(bridge.exactselection$frame());

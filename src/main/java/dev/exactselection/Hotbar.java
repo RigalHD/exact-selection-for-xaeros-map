@@ -284,7 +284,7 @@ final class Hotbar extends UiPart {
     Component toolName() {
         if (ui.dialog == Dialog.IMPORT) return ui.tr("tool_exchange");
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
-        if (ui.dialog == Dialog.GROUP) return ui.tr("group_title");
+        if (ui.dialog == Dialog.GROUP) return ui.tr(ui.groupsWindow.drafting() ? "tab_new_group" : "group_title");
         if (ui.dialog == Dialog.EXACT) return ui.tr("exact_title");
         if (ui.dialog == Dialog.WAYPOINTS) return ui.tr("tool_waypoints");
         if (ui.dialog == Dialog.SETTINGS) return ui.tr("tool_settings");

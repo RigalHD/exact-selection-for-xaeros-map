@@ -3,6 +3,7 @@ package dev.exactselection;
 import static dev.exactselection.UiHarness.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.exactselection.SavedAreaStore.State;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -678,33 +679,61 @@ final class AreaChecks {
                 ((Set<?>) get(controller, "selectedAreaIds")).isEmpty(),
                 "Areas window opened with an area already checked");
         checkLayout(controller);
-        // "+" makes a group at once, under a default name, and opens its window.
+        // "+" opens a draft under a default name; nothing is written until it is saved.
+        State untouched = store.state();
         press(controller, "newGroupTab");
         require(
                 window(controller).equals("GROUP")
-                        && store.state().groups().size() == 1
-                        && store.state().groups().get(0).name().equals("exactselection.group_default_name"),
-                "The new tab did not make a group and open it");
+                        && store.state().equals(untouched)
+                        && text(controller, 5).getValue().equals("exactselection.group_default_name")
+                        && ((Button) get(controller, "groupSave")).visible
+                        && !((Button) get(controller, "groupDelete")).visible,
+                "The new tab did not open a draft of a group");
         checkLayout(controller);
-        String firstGroup = store.state().groups().get(0).id();
+        press(controller, "groupCancel");
+        require(window(controller).equals("AREAS") && store.state().equals(untouched), "Cancel changed the saved file");
+        press(controller, "newGroupTab");
         enter(controller, map, 5, "   ");
         require(
-                store.state().groups().get(0).name().equals("exactselection.group_default_name"),
-                "An empty group name was saved");
+                store.state().equals(untouched) && !((Button) get(controller, "groupSave")).active,
+                "A draft with an empty name can be saved");
         enter(controller, map, 5, "Buildings");
         require(
-                store.state().groups().get(0).name().equals("Buildings")
+                window(controller).equals("AREAS")
+                        && store.state().groups().size() == 1
+                        && store.state().groups().get(0).name().equals("Buildings")
+                        && areas(controller)
+                                .tab
+                                .equals(store.state().groups().get(0).id()),
+                "Saving the draft did not make the group and open its tab");
+        require(get(controller, "message").toString().contains("group_created"), "A new group is not announced");
+        String firstGroup = store.state().groups().get(0).id();
+        // The group's tab has a button for its window, where a typed name is saved at once.
+        press(controller, "editGroupButton");
+        require(window(controller).equals("GROUP"), "The button of the group's tab did not open it");
+        enter(controller, map, 5, "Houses");
+        require(
+                store.state().groups().get(0).name().equals("Houses")
                         && store.state().groups().get(0).id().equals(firstGroup),
                 "Enter did not rename the group in place");
+        enter(controller, map, 5, "Buildings");
         press(controller, "managementClose");
         require(window(controller).equals("AREAS"), "Closing the group window left the Areas window");
+        areas(controller).chooseTab(AreasWindow.ALL);
+        controller.updateVisibility();
         press(controller, "newGroupTab");
-        String secondGroup = store.state().groups().get(1).id();
+        text(controller, 5).setValue("buildings");
+        controller.updateVisibility();
+        require(!((Button) get(controller, "groupSave")).active, "A draft took the name of another group");
         enter(controller, map, 5, "Shops");
         require(
                 store.state().groups().size() == 2
                         && store.state().groups().get(1).name().equals("Shops"),
                 "The second group was not made or named");
+        String secondGroup = store.state().groups().get(1).id();
+        areas(controller).chooseTab(secondGroup);
+        controller.updateVisibility();
+        press(controller, "editGroupButton");
         enter(controller, map, 5, "buildings");
         require(
                 store.state().groups().get(1).name().equals("Shops")
@@ -719,6 +748,8 @@ final class AreaChecks {
                 store.state().groups().get(1).name().equals("Stores")
                         && store.state().groups().get(1).id().equals(secondGroup),
                 "Leaving the window did not save the typed name");
+        areas(controller).chooseTab(AreasWindow.ALL);
+        controller.updateVisibility();
         checkLayout(controller);
         row(controller, 0, false);
         enter(controller, map, 4, "Renamed first");
@@ -735,6 +766,16 @@ final class AreaChecks {
         require(store.state().areas().get(0).groupId() == null, "No group did not remove the assignment");
         press(controller, "groupAssign");
         choose(controller, "Stores");
+        // The feather beside a group in the list opens its window.
+        press(controller, "groupAssign");
+        Rect feather = controller.dropdown.editRect(0);
+        click(controller, feather.x() + 4, feather.y() + 4, 0);
+        require(
+                window(controller).equals("GROUP")
+                        && firstGroup.equals(
+                                controller.groupsWindow.selectedGroup().id()),
+                "The feather in the list did not open the group");
+        press(controller, "managementClose");
         press(controller, "groupAssign");
         key(controller, InputConstants.KEY_ESCAPE, 0);
         require(
@@ -769,9 +810,16 @@ final class AreaChecks {
         require(
                 store.state().areas().stream().allMatch(SavedAreaStore.Area::visible),
                 "Bulk area show did not persist");
-        // Several areas go into a new group by dragging them onto "+".
+        // Several areas go into a new group by dragging them onto "+", once the draft is saved.
+        State before = store.state();
         dragToTab(controller, 0, "+");
-        require(window(controller).equals("AREAS"), "Dragging onto the new tab left the Areas window");
+        require(
+                window(controller).equals("GROUP") && store.state().equals(before),
+                "Dragging onto the new tab did not open a draft");
+        press(controller, "groupSave");
+        require(window(controller).equals("AREAS"), "Saving the draft did not return to the Areas window");
+        areas(controller).chooseTab(AreasWindow.ALL);
+        controller.updateVisibility();
         String thirdGroup = store.state().groups().get(2).id();
         require(
                 store.state().areas().stream().allMatch(area -> thirdGroup.equals(area.groupId())),
@@ -784,8 +832,9 @@ final class AreaChecks {
         set(polygon(controller), "mode", false);
         draft.clear();
         require(
-                store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId())),
-                "Undo did not restore group assignment");
+                store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId()))
+                        && store.state().groups().size() == 2,
+                "One undo did not take back the group and its areas");
         press(controller, "managementRedo");
         groupWindow(controller, thirdGroup);
         text(controller, 5).setValue("Harbour");

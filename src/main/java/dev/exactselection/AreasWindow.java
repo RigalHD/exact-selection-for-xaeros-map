@@ -50,6 +50,7 @@ final class AreasWindow extends UiPart {
             emptyImport,
             brokenFolder,
             newGroupTab,
+            editGroupButton,
             saveSelectionButton,
             editShapeButton,
             areaExportButton,
@@ -594,6 +595,11 @@ final class AreasWindow extends UiPart {
         return group == null ? ui.tr("tab_all") : Component.literal(Skin.fit(font, group.name(), 118));
     }
 
+    /** Whether the tab is a group's. */
+    private boolean groupTab() {
+        return ui.groupsWindow.findGroup(tab) != null;
+    }
+
     private boolean inTab(Area area) {
         if (tab.equals(ALL)) return true;
         Group group = ui.groupsWindow.findGroup(area.groupId());
@@ -759,7 +765,7 @@ final class AreasWindow extends UiPart {
             Set<String> ids = dragged;
             if (target >= 0) {
                 String to = tabs().get(target);
-                if (to.equals(NEW_GROUP)) ui.groupsWindow.create(ids);
+                if (to.equals(NEW_GROUP)) ui.groupsWindow.openNew(Set.copyOf(ids));
                 else moveTo(ids, to.equals(UNGROUPED) ? null : to);
             }
         } else {
@@ -827,13 +833,17 @@ final class AreasWindow extends UiPart {
         for (Group group : ui.groups()) {
             if (group.id().equals(shownGroup())) current = choices.size();
             choices.add(new Dropdown.Choice(
-                    GroupsWindow.icon(group), Component.literal(group.name()), () -> setGroup(group.id())));
+                    GroupsWindow.icon(group),
+                    Component.literal(group.name()),
+                    () -> setGroup(group.id()),
+                    Item.BANNER_COLOR,
+                    () -> ui.groupsWindow.openGroup(group.id())));
         }
         // With mixed groups nothing is chosen; otherwise "no group" is what an area in none shows.
         if (current < 0 && shownGroupName().equals(ui.tr("group_none").getString())) current = choices.size();
         choices.add(new Dropdown.Choice(Item.PAPER, ui.tr("group_none"), () -> setGroup(null)));
         choices.add(new Dropdown.Choice(
-                Item.EMERALD, ui.tr("tab_new_group"), () -> openNewGroup(Set.copyOf(selectedAreaIds))));
+                Item.EMERALD, ui.tr("tab_new_group"), () -> ui.groupsWindow.openNew(Set.copyOf(selectedAreaIds))));
         ui.dropdown.open(bounds(groupAssign), choices, current);
     }
 
@@ -987,17 +997,13 @@ final class AreasWindow extends UiPart {
         return false;
     }
 
-    /** A new group, holding the areas, with its window open to name it. */
-    private void openNewGroup(Set<String> ids) {
-        Group group = ui.groupsWindow.create(ids);
-        if (group != null) ui.groupsWindow.openNew(group);
-    }
-
     void createTabWidgets() {
         // The "+" tab makes a group.
-        newGroupTab =
-                ui.add(new SkinButton(SkinButton.Look.TAB, null, Component.empty(), button -> openNewGroup(Set.of())));
+        newGroupTab = ui.add(new SkinButton(
+                SkinButton.Look.TAB, null, Component.empty(), button -> ui.groupsWindow.openNew(Set.of())));
         newGroupTab.glyph = PixelIcons.PLUS;
+        editGroupButton = ui.add(SkinButton.of(
+                Skin.Kind.NORMAL, Item.FEATHER, ui.tr("group_edit"), button -> ui.groupsWindow.openGroup(tab)));
     }
 
     private void clickAreas(MouseButtonEvent event, Rect r) {
@@ -1154,8 +1160,11 @@ final class AreasWindow extends UiPart {
             int sort = Math.max(46, Math.min(90, areaSortButton.fittingWidth(ui.mc.font)));
             place(areaSortButton, x + w - 8 - sort, y + 7, sort, 18);
             place(ui.transferWindow.areaImport, x + w - 8 - sort - 23, y + 7, 20, 18);
+            // In a group's tab its button stands beside the search.
+            int edit = groupTab() ? Math.min(130, editGroupButton.fittingWidth(ui.mc.font)) : -4;
+            place(editGroupButton, x + w - 8 - edit, y + 30, Math.max(0, edit), 18);
             // The search field's frame reaches left of the field, around the magnifying glass.
-            place(areaSearch, x + 18, y + 30, w - 26, 18);
+            place(areaSearch, x + 18, y + 30, w - 30 - edit, 18);
             place(openCard, x + 8, listBottom(r) + 2, w - 16, 18);
             Rect plus = tabRect(tabs().size() - 1);
             if (plus != null) place(newGroupTab, plus.x(), plus.y(), plus.width(), plus.height());
@@ -1204,6 +1213,7 @@ final class AreasWindow extends UiPart {
         if (onCardPage()) ui.show(true, cardBack);
         else {
             ui.show(true, areaSortButton, areaSearch, ui.transferWindow.areaImport);
+            ui.show(groupTab(), editGroupButton);
             ui.show(tabRect(tabs().size() - 1) != null, newGroupTab);
             ui.show(paged() && !selectedAreaIds.isEmpty(), openCard);
         }
@@ -1553,7 +1563,10 @@ final class AreasWindow extends UiPart {
                                     ? ui.tr("tab_new_group")
                                     : Component.literal(
                                             ui.groupsWindow.findGroup(id).name());
-            tooltip(g, new Skin.Tip(name, Skin.TITLE, List.of()), (int) x + 12, (int) y - 12);
+            List<Skin.Tip.Line> hint = ui.groupsWindow.findGroup(id) == null
+                    ? List.of()
+                    : List.of(Skin.Tip.Line.note(ui.tr("group_tab_hint"), Skin.MUTED));
+            tooltip(g, new Skin.Tip(name, Skin.TITLE, hint), (int) x + 12, (int) y - 12);
             return;
         }
         // The eye of an area that a hidden group keeps off the map says so.

@@ -3,6 +3,7 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.SelectionTip.formatLength;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
@@ -13,14 +14,20 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** The window of one group: its name and icon, what is in it, where it is shown, and taking the group apart. */
+/**
+ * The window of one group: its name and icon, what is in it, where it is shown, and taking the group apart. A new group
+ * is a draft in the same window, and nothing is written until it is saved.
+ */
 final class GroupsWindow extends UiPart {
     /** The pictures a group can take, in the order the window offers them. */
     static final List<Item> ICONS = List.of(
@@ -37,8 +44,12 @@ final class GroupsWindow extends UiPart {
             Item.MAP,
             Item.BOOK);
 
-    private SkinButton groupVisibility, groupMinimapVisibility, groupDelete;
+    private SkinButton groupVisibility, groupMinimapVisibility, groupDelete, groupSave, groupCancel;
     private String groupId;
+    /** The group being made, null while the window shows a saved one; and the areas that will go into it. */
+    private Group draft;
+
+    private Set<String> draftAreas = Set.of();
     /** The name the field was last filled with: a different one was typed and waits to be saved. */
     private String shownName = "";
 
@@ -58,7 +69,7 @@ final class GroupsWindow extends UiPart {
 
         @Override
         String title() {
-            return "group_title";
+            return draft == null ? "group_title" : "tab_new_group";
         }
 
         @Override
@@ -73,13 +84,9 @@ final class GroupsWindow extends UiPart {
 
         @Override
         void show() {
-            ui.show(
-                    true,
-                    ui.field(DialogField.GROUP_NAME),
-                    groupVisibility,
-                    groupMinimapVisibility,
-                    ui.transferWindow.groupExport,
-                    groupDelete);
+            ui.show(true, ui.field(DialogField.GROUP_NAME), groupVisibility, groupMinimapVisibility);
+            if (draft == null) ui.show(true, ui.transferWindow.groupExport, groupDelete);
+            else ui.show(true, groupSave, groupCancel);
         }
 
         @Override
@@ -90,6 +97,18 @@ final class GroupsWindow extends UiPart {
             place(groupMinimapVisibility, x + 8, y + 123, r.width() - 16, 18);
             place(ui.transferWindow.groupExport, x + 8, y + 147, 101, 20);
             place(groupDelete, x + 113, y + 147, r.width() - 121, 20);
+            int save = r.width() - 16 - 4 - 70;
+            place(groupSave, x + 8, y + 147, save, 20);
+            place(groupCancel, x + 12 + save, y + 147, 70, 20);
+        }
+
+        @Override
+        boolean key(KeyEvent event) {
+            boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
+            // Enter saves the draft, unless it is on a button.
+            if (draft == null || !enter || ui.screen.getFocused() instanceof Button) return false;
+            saveDraft();
+            return true;
         }
 
         @Override
@@ -125,10 +144,13 @@ final class GroupsWindow extends UiPart {
         return new Rect(r.x() + 8 + index * Skin.SLOT, r.y() + 55, Skin.SLOT, Skin.SLOT);
     }
 
-    /** The window of a group just made, its name selected and ready to be typed over. */
-    void openNew(Group group) {
-        openGroup(group.id());
-        if (ui.dialog != Dialog.GROUP) return;
+    /** The window of a group that will hold {@code areas}, its name selected and ready to be typed over. */
+    void openNew(Set<String> areas) {
+        if (ui.loadFailed || !open(null)) return;
+        draft = new Group(UUID.randomUUID().toString(), freeName(), true);
+        draftAreas = areas;
+        groupId = draft.id();
+        fillName();
         EditBox field = ui.field(DialogField.GROUP_NAME);
         ui.focus(field);
         field.moveCursorToEnd(false);
@@ -137,14 +159,48 @@ final class GroupsWindow extends UiPart {
 
     /** Opens the window of one group. */
     void openGroup(String id) {
-        if (ui.waypointsWindow.pending != null || !ui.polygonTool.draft.isEmpty() || ui.holding()) return;
-        if (findGroup(id) == null) return;
+        if (findGroup(id) == null || !open(id)) return;
+        fillName();
+        ui.focus(null);
+    }
+
+    private boolean open(String id) {
+        if (ui.waypointsWindow.pending != null || !ui.polygonTool.draft.isEmpty() || ui.holding()) return false;
         ui.areaEdits.flushDraft();
         ui.dropdown.close();
+        dropDraft();
         groupId = id;
         ui.dialog = Dialog.GROUP;
         ui.message = "";
-        fillName();
+        return true;
+    }
+
+    /** Leaving the window any way forgets a group that was not saved. */
+    void dropDraft() {
+        draft = null;
+        draftAreas = Set.of();
+    }
+
+    boolean drafting() {
+        return draft != null;
+    }
+
+    /** Writes the new group and puts its areas into it, as one undo step, and shows its tab. */
+    private void saveDraft() {
+        String name = ui.field(DialogField.GROUP_NAME).getValue().trim();
+        if (draft == null || ui.loadFailed || name.isEmpty() || nameTaken()) return;
+        Group group = new Group(draft.id(), name, draft.visible(), draft.icon(), draft.minimap());
+        List<Group> groups = new ArrayList<>(ui.groups());
+        groups.add(group);
+        Set<String> ids = draftAreas;
+        List<Area> areas = ui.areas().stream()
+                .map(area -> ids.contains(area.id()) ? area.withGroup(group.id()) : area)
+                .toList();
+        if (!ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, groups), "group_create")) return;
+        dropDraft();
+        ui.dialog = Dialog.AREAS;
+        ui.areasWindow.chooseTab(group.id());
+        ui.say("group_created", group.name());
         ui.focus(null);
     }
 
@@ -152,20 +208,6 @@ final class GroupsWindow extends UiPart {
         Group group = selectedGroup();
         shownName = group == null ? "" : group.name();
         ui.setDialogValue(DialogField.GROUP_NAME, shownName);
-    }
-
-    /** A group under the first free default name, holding the areas, as one undo step; null when it was not made. */
-    Group create(java.util.Set<String> areaIds) {
-        if (ui.loadFailed) return null;
-        Group group = new Group(UUID.randomUUID().toString(), freeName(), true);
-        List<Group> groups = new ArrayList<>(ui.groups());
-        groups.add(group);
-        List<Area> areas = ui.areas().stream()
-                .map(area -> areaIds.contains(area.id()) ? area.withGroup(group.id()) : area)
-                .toList();
-        if (!ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, groups), "group_create")) return null;
-        ui.say("group_created", group.name());
-        return group;
     }
 
     private String freeName() {
@@ -180,7 +222,7 @@ final class GroupsWindow extends UiPart {
     }
 
     Group selectedGroup() {
-        return findGroup(groupId);
+        return draft != null ? draft : findGroup(groupId);
     }
 
     /** Asked for every area in every frame, so the groups of the current state are indexed once. */
@@ -205,7 +247,7 @@ final class GroupsWindow extends UiPart {
     void commitName() {
         Group group = selectedGroup();
         String name = ui.field(DialogField.GROUP_NAME).getValue().trim();
-        if (group == null || ui.loadFailed || name.isEmpty() || name.equals(group.name())) return;
+        if (draft != null || group == null || ui.loadFailed || name.isEmpty() || name.equals(group.name())) return;
         if (nameTaken()) {
             ui.say("group_name_taken", name);
             return;
@@ -218,6 +260,10 @@ final class GroupsWindow extends UiPart {
 
     private boolean change(Group next, String action) {
         if (ui.loadFailed) return false;
+        if (draft != null) {
+            draft = next;
+            return false;
+        }
         List<Group> groups = new ArrayList<>(ui.groups());
         groups.replaceAll(group -> group.id().equals(next.id()) ? next : group);
         State state = ui.areaEdits.areaState(ui.areas(), groups);
@@ -270,6 +316,7 @@ final class GroupsWindow extends UiPart {
     /** The map moved to another world. */
     void forgetGroups() {
         groupId = null;
+        dropDraft();
     }
 
     private void iconTip(GuiGraphicsExtractor g) {
@@ -291,20 +338,27 @@ final class GroupsWindow extends UiPart {
             ICONS.get(i).draw(g, slot.x() + 1, slot.y() + 1);
         }
         List<Area> members = groupAreas(group.id());
-        line(g, r, y + 80, ui.tr("areas_count"), Integer.toString(members.size()));
-        line(g, r, y + 91, ui.tr("tip_area"), SelectionTip.shown(formatLength(totalArea(members))));
-        boolean taken = nameTaken();
-        Component note = taken
-                ? ui.tr(
-                        "group_name_taken",
-                        ui.field(DialogField.GROUP_NAME).getValue().trim())
-                : ui.tr("group_delete_note");
+        if (draft == null) {
+            line(g, r, y + 80, ui.tr("areas_count"), Integer.toString(members.size()));
+            line(g, r, y + 91, ui.tr("tip_area"), SelectionTip.shown(formatLength(totalArea(members))));
+        } else {
+            long coming = ui.areas().stream()
+                    .filter(area -> draftAreas.contains(area.id()))
+                    .count();
+            if (coming > 0) g.text(font, ui.tr("group_areas_coming", coming), x + 8, y + 85, Skin.TEXT, true);
+        }
+        String name = ui.field(DialogField.GROUP_NAME).getValue().trim();
+        Component note = nameTaken()
+                ? ui.tr("group_name_taken", name)
+                : draft == null ? ui.tr("group_delete_note") : name.isEmpty() ? ui.tr("group_name_empty") : null;
+        if (note == null) return;
+        boolean wrong = draft != null || nameTaken();
         g.text(
                 font,
                 Skin.fit(font, note.getString(), r.width() - 16),
                 x + 8,
                 y + 175,
-                taken ? Skin.RED : Skin.MUTED,
+                wrong ? Skin.RED : Skin.MUTED,
                 true);
     }
 
@@ -339,6 +393,8 @@ final class GroupsWindow extends UiPart {
         groupVisibility.on = group.visible();
         groupMinimapVisibility.on = group.minimap();
         groupVisibility.active = groupMinimapVisibility.active = groupDelete.active = !ui.loadFailed;
+        groupSave.active =
+                !ui.loadFailed && !ui.field(DialogField.GROUP_NAME).getValue().isBlank() && !nameTaken();
         ui.transferWindow.groupExport.active =
                 !ui.loadFailed && ui.areas().stream().anyMatch(a -> Objects.equals(a.groupId(), group.id()));
     }
@@ -348,6 +404,9 @@ final class GroupsWindow extends UiPart {
         groupMinimapVisibility = lamp("shown_on_minimap", this::toggleMinimap);
         groupDelete =
                 ui.add(SkinButton.of(Skin.Kind.DANGER, Item.LAVA, ui.tr("button_delete_group"), button -> delete()));
+        groupSave = ui.add(SkinButton.of(Skin.Kind.PRIMARY, Item.EMERALD, ui.tr("group_save"), button -> saveDraft()));
+        groupCancel =
+                ui.add(SkinButton.of(Skin.Kind.NORMAL, null, ui.tr("cancel"), button -> ui.windows.cancelDialog()));
     }
 
     private SkinButton lamp(String key, Runnable action) {

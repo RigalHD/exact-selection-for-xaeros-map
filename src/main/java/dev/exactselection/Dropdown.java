@@ -12,10 +12,17 @@ import net.minecraft.network.chat.Component;
  * further.
  */
 final class Dropdown extends UiPart {
-    /** One line of the list: its icon (or none), its text and what choosing it does; {@code rgb} colors a dye. */
-    record Choice(Item icon, Component text, Runnable run, int rgb) {
+    /**
+     * One line of the list: its icon (or none), its text and what choosing it does; {@code rgb} colors a dye. With
+     * {@code edit} a feather at its right end does that instead.
+     */
+    record Choice(Item icon, Component text, Runnable run, int rgb, Runnable edit) {
+        Choice(Item icon, Component text, Runnable run, int rgb) {
+            this(icon, text, run, rgb, null);
+        }
+
         Choice(Item icon, Component text, Runnable run) {
-            this(icon, text, run, Item.BANNER_COLOR);
+            this(icon, text, run, Item.BANNER_COLOR, null);
         }
     }
 
@@ -63,15 +70,29 @@ final class Dropdown extends UiPart {
         Font font = ui.mc.font;
         int width = anchor.width();
         boolean icons = choices.stream().anyMatch(c -> c.icon() != null);
+        boolean editable = choices.stream().anyMatch(c -> c.edit() != null);
         for (Choice choice : choices)
             width = Math.max(
-                    width, font.width(choice.text()) + (icons ? 24 : 8) + 8 + (choices.size() > MOST ? 10 : 0));
+                    width,
+                    font.width(choice.text())
+                            + (icons ? 24 : 8)
+                            + 8
+                            + (editable ? ROW : 0)
+                            + (choices.size() > MOST ? 10 : 0));
         width = Math.min(width, ui.screen.width - 8);
         int height = shownRows() * ROW + 2;
         int x = Math.max(4, Math.min(anchor.x(), ui.screen.width - width - 4));
         int y = anchor.bottom();
         if (y + height > ui.screen.height - 4) y = anchor.y() - height;
         return new Rect(x, Math.max(4, y), width, height);
+    }
+
+    /** The feather of the choice at {@code index}; null when it has none or is scrolled out. */
+    Rect editRect(int index) {
+        Rect row = choiceRect(index);
+        if (row == null || choices.get(index).edit() == null) return null;
+        int right = row.right() - (choices.size() > MOST ? 10 : 0);
+        return new Rect(right - ROW, row.y(), ROW, ROW);
     }
 
     boolean over(double x, double y) {
@@ -92,7 +113,14 @@ final class Dropdown extends UiPart {
         if (!r.contains(x, y)) close();
         else if (left) {
             int index = scroll + (int) ((y - r.y() - 1) / ROW);
-            if (index >= 0 && index < choices.size()) run(index);
+            if (index >= 0 && index < choices.size()) {
+                Rect feather = editRect(index);
+                if (feather != null && feather.contains(x, y)) {
+                    Runnable edit = choices.get(index).edit();
+                    close();
+                    edit.run();
+                } else run(index);
+            }
         }
         return true;
     }
@@ -136,9 +164,15 @@ final class Dropdown extends UiPart {
                 choice.icon().draw(g, x, y + 1, Item.SIZE, choice.rgb(), 1);
                 x += 20;
             }
+            Rect feather = editRect(i);
+            if (feather != null) {
+                if (feather.contains(mouseX, mouseY))
+                    Skin.picked(g, feather.x(), feather.y(), feather.width(), feather.height());
+                Item.FEATHER.draw(g, feather.x() + 1, feather.y() + 1);
+            }
             g.text(
                     font,
-                    Skin.fit(font, choice.text().getString(), r.x() + width - x - 3),
+                    Skin.fit(font, choice.text().getString(), (feather != null ? feather.x() : r.x() + width) - x - 3),
                     x,
                     y + 6,
                     i == current ? Skin.CHOSEN_TEXT : Skin.TEXT,
@@ -152,5 +186,14 @@ final class Dropdown extends UiPart {
                     r.height() - 2,
                     MOST / (double) choices.size(),
                     scroll / (double) (choices.size() - MOST));
+        for (int i = scroll; i < scroll + shownRows(); i++) {
+            Rect feather = editRect(i);
+            if (feather == null || !feather.contains(mouseX, mouseY)) continue;
+            Skin.Tip tip = new Skin.Tip(ui.tr("group_edit"), Skin.TITLE, List.of());
+            int wide = tip.width(font);
+            int tipX = (int) mouseX + 12;
+            if (tipX + wide > ui.screen.width - 4) tipX = (int) mouseX - 12 - wide;
+            tip.draw(g, font, tipX, Math.max(4, (int) mouseY - 12), wide, -2);
+        }
     }
 }

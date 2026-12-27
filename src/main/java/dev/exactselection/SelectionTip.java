@@ -134,7 +134,7 @@ final class SelectionTip extends UiPart {
         if (areas == 0 && points == 0) return;
         rows.add(new Row(Skin.Tip.Line.GAP, null));
         if (areas > 0) value("tip_areas_inside", shown(Long.toString(areas)), ui.areasWindow::openAreasInSelection);
-        if (points > 0) value("tip_waypoints", shown(Long.toString(points)), ui.waypointsWindow::openWaypoints);
+        if (points > 0) value("tip_waypoints", shown(Long.toString(points)), ui.waypointsWindow::openWaypointsInside);
     }
 
     private Rect describeContour(MapBridge.Frame frame) {

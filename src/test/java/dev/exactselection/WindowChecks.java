@@ -174,7 +174,33 @@ final class WindowChecks {
             call(controller, "updateSelection");
             call(controller, "updateVisibility");
             press(controller, "pointsButton");
-            require(chosen.size() == 2, "Opening selection did not select its two waypoints");
+            require(chosen.isEmpty(), "The hotbar did not open the whole set");
+            press(controller, "scopeSelection");
+            require(chosen.size() == 2, "The inside tab did not select the two waypoints in the selection");
+            checkLayout(controller);
+            // What is only beyond the selection is pointed out, and a press shows it with the same search.
+            WaypointAccess.Point beyond = access.points.stream()
+                    .filter(p -> p.x() < -1 || p.x() > 15 || p.z() < -1 || p.z() > 15)
+                    .findFirst()
+                    .orElseThrow();
+            text(controller, 6).setValue(beyond.name());
+            controller.updateVisibility();
+            Button showOutside = (Button) get(controller, "showOutside");
+            require(
+                    ((List<?>) call(controller, "filteredPoints")).isEmpty() && showOutside.visible,
+                    "A waypoint beyond the selection is not offered");
+            checkLayout(controller);
+            press(controller, "showOutside");
+            require(
+                    text(controller, 6).getValue().equals(beyond.name())
+                            && ((List<?>) call(controller, "filteredPoints")).size() == 1
+                            && !showOutside.visible,
+                    "Showing what is beyond the selection lost the search");
+            press(controller, "scopeSelection");
+            press(controller, "searchEverywhere");
+            require(((List<?>) call(controller, "filteredPoints")).size() == 1, "Searching everywhere lost the search");
+            text(controller, 6).setValue("");
+            press(controller, "scopeSelection");
             press(controller, "scopeAll");
             require(chosen.size() == 2, "Entire-set switch unexpectedly selected more points");
             press(controller, "scopeSelection");

@@ -18,15 +18,18 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 
 /** The waypoint window: filters and a list of waypoints, and recoloring, renaming, hiding and deleting them. */
 final class WaypointsWindow extends UiPart {
     /** Where the list starts, its row, how many rows it shows, and what stands under it. */
     private static final int LIST_TOP = 52, ROW = 20, FEWEST_ROWS = 3, MOST_ROWS = 10, FOOT = 92;
+    /** The strip that says the list is only of the selection, and what it takes from the top with its gap. */
+    private static final int STRIP = 27, STRIP_ROOM = STRIP + 4;
     /** Xaero's sixteen colors in two rows. */
     private static final int DYE_COLUMNS = 8, DYE_WIDTH = 27;
 
-    private SkinButton scopeSelection, scopeAll, pointVisibility, pointColor;
+    private SkinButton scopeSelection, scopeAll, pointVisibility, pointColor, searchEverywhere, showOutside;
     SkinButton pointRename, pointHide, pointDelete;
     private boolean pointsInSelection;
     /** The name field stands in place of the buttons. */
@@ -37,8 +40,8 @@ final class WaypointsWindow extends UiPart {
     final Set<Object> chosenPoints = new HashSet<>();
     /** The last plainly clicked row, where a Shift range starts. */
     private Object anchorPoint;
-    /** How many waypoints the whole set has, counted when the list is made. */
-    private int allCount;
+    /** The waypoints of the whole set that can be changed, taken when the list is made. */
+    private List<WaypointAccess.Point> everywhere = List.of();
 
     /** Which waypoints the list shows by their own switch in Xaero's list. */
     enum VisibilityFilter {
@@ -75,7 +78,7 @@ final class WaypointsWindow extends UiPart {
 
         @Override
         int height() {
-            return LIST_TOP + rows() * ROW + FOOT;
+            return listTop() + rows() * ROW + FOOT;
         }
 
         @Override
@@ -88,6 +91,8 @@ final class WaypointsWindow extends UiPart {
             ui.show(true, ui.field(DialogField.POINT_SEARCH), pointVisibility, pointColor, scopeSelection, scopeAll);
             ui.show(renaming, ui.field(DialogField.RENAME));
             ui.show(!renaming, pointRename, pointHide, pointDelete);
+            ui.show(pointsInSelection, searchEverywhere);
+            ui.show(pointsInSelection && filteredPoints().isEmpty() && matching() > 0, showOutside);
         }
 
         @Override
@@ -105,7 +110,7 @@ final class WaypointsWindow extends UiPart {
         @Override
         void renderOver(GuiGraphicsExtractor g, Rect r) {
             // The magnifying glass lies inside the search field's frame, so it is drawn after the widgets.
-            Item.SPY.draw(g, r.x() + 10, r.y() + 35, 8, 0, 1);
+            Item.SPY.draw(g, r.x() + 10, r.y() + 35 + shift(), 8, 0, 1);
         }
 
         @Override
@@ -147,18 +152,31 @@ final class WaypointsWindow extends UiPart {
 
     List<WaypointAccess.Point> filteredPoints() {
         if (pending == null) return List.of();
-        String query = ui.field(DialogField.POINT_SEARCH).getValue().trim().toLowerCase(Locale.ROOT);
+        String query = query();
         String by = query + "\n" + visibilityFilter + "\n" + colorFilter;
         if (pending == filteredFrom && by.equals(filteredBy)) return filtered;
         filteredFrom = pending;
         filteredBy = by;
         return filtered = pending.points().stream()
                 .filter(WaypointAccess.Point::editable)
-                .filter(p ->
-                        query.isEmpty() || p.name().toLowerCase(Locale.ROOT).contains(query))
-                .filter(visibilityFilter::shows)
-                .filter(p -> colorFilter < 0 || p.color() == colorFilter)
+                .filter(p -> matches(p, query))
                 .toList();
+    }
+
+    private String query() {
+        return ui.field(DialogField.POINT_SEARCH).getValue().trim().toLowerCase(Locale.ROOT);
+    }
+
+    private boolean matches(WaypointAccess.Point p, String query) {
+        return (query.isEmpty() || p.name().toLowerCase(Locale.ROOT).contains(query))
+                && visibilityFilter.shows(p)
+                && (colorFilter < 0 || p.color() == colorFilter);
+    }
+
+    /** How many waypoints of the whole set the search and the filters take. */
+    private int matching() {
+        String query = query();
+        return (int) everywhere.stream().filter(p -> matches(p, query)).count();
     }
 
     List<WaypointAccess.Point> filteredChosenPoints() {
@@ -175,10 +193,23 @@ final class WaypointsWindow extends UiPart {
                         .count();
     }
 
-    /** How many rows the list shows: those of its scope, as far as the screen allows; a filter keeps the height. */
+    private int shift() {
+        return pointsInSelection ? STRIP_ROOM : 0;
+    }
+
+    private int listTop() {
+        return LIST_TOP + shift();
+    }
+
+    /**
+     * How many rows the list shows: those of the whole set, as far as the screen allows, so that neither a filter nor
+     * the other tab moves the buttons under the list.
+     */
     int rows() {
-        int fit = (ui.screen.height - 4 - 35 - LIST_TOP - FOOT) / ROW;
-        return Math.max(FEWEST_ROWS, Math.min(Math.min(MOST_ROWS, fit), editable(pending)));
+        int fit = (ui.screen.height - 4 - 35 - listTop() - FOOT) / ROW;
+        // The lowest screens have no room for three rows under the strip.
+        int fewest = listTop() + FEWEST_ROWS * ROW + FOOT <= ui.screen.height - 8 ? FEWEST_ROWS : FEWEST_ROWS - 1;
+        return Math.max(fewest, Math.min(Math.min(MOST_ROWS, fit), everywhere.size()));
     }
 
     /** The row of the waypoint at {@code index} of {@link #filteredPoints()}; null while it is scrolled out. */
@@ -187,11 +218,11 @@ final class WaypointsWindow extends UiPart {
         if (ui.dialog != Dialog.WAYPOINTS || shown < 0 || shown >= rows()) return null;
         Rect r = ui.windows.dialogRect();
         int width = filteredPoints().size() > rows() ? 205 : 218;
-        return new Rect(r.x() + 8, r.y() + LIST_TOP + shown * ROW, width, ROW - 1);
+        return new Rect(r.x() + 8, r.y() + listTop() + shown * ROW, width, ROW - 1);
     }
 
     private int listBottom(Rect r) {
-        return r.y() + LIST_TOP + rows() * ROW;
+        return r.y() + listTop() + rows() * ROW;
     }
 
     /** The slot of Xaero's color {@code index}. */
@@ -205,7 +236,7 @@ final class WaypointsWindow extends UiPart {
     }
 
     private Rect scrollTrack(Rect r) {
-        return new Rect(r.right() - 18, r.y() + LIST_TOP, 10, rows() * ROW - 1);
+        return new Rect(r.right() - 18, r.y() + listTop(), 10, rows() * ROW - 1);
     }
 
     private void layoutWaypoints(Rect r) {
@@ -219,10 +250,16 @@ final class WaypointsWindow extends UiPart {
         place(scopeSelection, right - all - framed, r.y() + 7, framed, 18);
         int color = Math.min(70, pointColor.fittingWidth(font));
         int shows = Math.min(80, pointVisibility.fittingWidth(font));
-        place(pointColor, right - color, r.y() + 30, color, 18);
-        place(pointVisibility, right - color - 4 - shows, r.y() + 30, shows, 18);
+        int search = r.y() + 30 + shift();
+        place(pointColor, right - color, search, color, 18);
+        place(pointVisibility, right - color - 4 - shows, search, shows, 18);
         // The search field's frame reaches left of the field, around the magnifying glass.
-        place(ui.field(DialogField.POINT_SEARCH), r.x() + 18, r.y() + 30, r.width() - 30 - color - shows - 4, 18);
+        place(ui.field(DialogField.POINT_SEARCH), r.x() + 18, search, r.width() - 30 - color - shows - 4, 18);
+        int everywhereWidth = Math.min(r.width() / 2, searchEverywhere.fittingWidth(font));
+        place(searchEverywhere, right - 4 - everywhereWidth, r.y() + 30 + (STRIP - 18) / 2, everywhereWidth, 18);
+        showOutside.setMessage(ui.tr("points_show_outside", matching()));
+        int wide = Math.min(r.width() - 16, showOutside.fittingWidth(font));
+        place(showOutside, r.x() + (r.width() - wide) / 2, r.y() + listTop() + emptyTop() + 24, wide, 20);
         int buttons = listBottom(r) + 64;
         place(pointRename, r.x() + 8, buttons, 70, 20);
         place(pointHide, r.x() + 82, buttons, 70, 20);
@@ -234,10 +271,8 @@ final class WaypointsWindow extends UiPart {
         if (pending == null) return;
         Font font = ui.mc.font;
         List<WaypointAccess.Point> points = filteredPoints();
-        if (points.isEmpty()) {
-            String none = ui.tr("points_none").getString();
-            g.text(font, none, r.x() + (r.width() - font.width(none)) / 2, r.y() + LIST_TOP + 8, Skin.MUTED, true);
-        }
+        if (pointsInSelection) renderStrip(g, r);
+        if (points.isEmpty()) renderNone(g, r);
         for (int i = modalScroll; i < points.size() && i < modalScroll + rows(); i++) {
             WaypointAccess.Point p = points.get(i);
             Rect row = rowRect(i);
@@ -292,6 +327,43 @@ final class WaypointsWindow extends UiPart {
                     ui.waypoints.colorRgb(i),
                     chosen.isEmpty() ? .45f : 1);
         }
+    }
+
+    private void renderStrip(GuiGraphicsExtractor g, Rect r) {
+        Font font = ui.mc.font;
+        int x = r.x() + 8, y = r.y() + 30, width = r.width() - 16;
+        g.fill(x, y, x + width, y + STRIP, 0xFF3A2E14);
+        g.outline(x, y, width, STRIP, 0xFF8A6A1F);
+        var lines = font.getSplitter()
+                .splitLines(ui.tr("points_inside_only"), width - searchEverywhere.getWidth() - 14, Style.EMPTY);
+        int top = y + (STRIP - Math.min(2, lines.size()) * 10) / 2 + 1;
+        for (int i = 0; i < Math.min(2, lines.size()); i++)
+            g.text(font, lines.get(i).getString(), x + 5, top + i * 10, Skin.CHOSEN_TEXT, true);
+    }
+
+    /** Where the words of an empty list start, under the list's top: with their button they stand in its middle. */
+    private int emptyTop() {
+        return Math.max(2, (rows() * ROW - 46) / 2);
+    }
+
+    /** Says what was not found and where, and how many there are beyond the selection. */
+    private void renderNone(GuiGraphicsExtractor g, Rect r) {
+        Font font = ui.mc.font;
+        String typed =
+                Skin.fit(font, ui.field(DialogField.POINT_SEARCH).getValue().trim(), 80);
+        int outside = pointsInSelection ? matching() : 0;
+        Component title = outside > 0
+                ? typed.isEmpty() ? ui.tr("points_none_inside") : ui.tr("points_not_inside", typed)
+                : typed.isEmpty() ? ui.tr("points_none") : ui.tr("points_not_found", typed);
+        int y = r.y() + listTop() + (outside > 0 ? emptyTop() : 8);
+        centered(g, r, title, y, Skin.TITLE);
+        if (outside > 0) centered(g, r, ui.tr("points_outside", outside), y + 11, Skin.MUTED);
+    }
+
+    private void centered(GuiGraphicsExtractor g, Rect r, Component text, int y, int color) {
+        Font font = ui.mc.font;
+        String shown = Skin.fit(font, text.getString(), r.width() - 16);
+        g.text(font, shown, r.x() + (r.width() - font.width(shown)) / 2, y, color, true);
     }
 
     private void clickWaypoints(MouseButtonEvent event, Rect r) {
@@ -396,19 +468,29 @@ final class WaypointsWindow extends UiPart {
                         : ui.waypoints.all(ui.context);
     }
 
+    /** The whole current set. */
     void openWaypoints() {
+        open(false);
+    }
+
+    /** Only what lies inside the finished selection, all of it chosen. */
+    void openWaypointsInside() {
+        open(true);
+    }
+
+    private void open(boolean inSelection) {
         if (ui.waypoints == null) {
             ui.say("minimap_missing");
             return;
         }
         if (ui.holding() || !ui.polygonTool.draft.isEmpty() || ui.checkedFrame() == null || !ui.enabled()) return;
-        pointsInSelection = ui.state.phase() == SelectionState.Phase.SELECTED;
+        pointsInSelection = inSelection && ui.state.phase() == SelectionState.Phase.SELECTED;
         pending = ui.waypoints.captureSet(scopeSnapshot());
         if (pending == null) {
             ui.say("waypoints_unavailable");
             return;
         }
-        allCount = editable(ui.waypoints.all(ui.context));
+        readEverywhere();
         modalScroll = 0;
         renaming = false;
         anchorPoint = null;
@@ -436,13 +518,20 @@ final class WaypointsWindow extends UiPart {
 
     private void refreshPending(boolean selectAll) {
         pending = ui.waypoints.captureSet(scopeSnapshot());
-        allCount = editable(ui.waypoints.all(ui.context));
+        readEverywhere();
         Set<Object> existing = new HashSet<>();
         if (pending != null)
             for (WaypointAccess.Point p : pending.points()) if (p.editable()) existing.add(p.identity());
         chosenPoints.retainAll(existing);
         if (selectAll) chosenPoints.addAll(existing);
         modalScroll = 0;
+    }
+
+    private void readEverywhere() {
+        WaypointAccess.Snapshot all = ui.waypoints.all(ui.context);
+        everywhere = all == null
+                ? List.of()
+                : all.points().stream().filter(WaypointAccess.Point::editable).toList();
     }
 
     boolean validatePointSnapshot() {
@@ -563,7 +652,7 @@ final class WaypointsWindow extends UiPart {
         scopeSelection.setMessage(ui.tr("points_framed", selected ? editable(ui.selected) : 0));
         scopeSelection.on = pointsInSelection;
         scopeSelection.active = selected;
-        scopeAll.setMessage(ui.tr("points_all", allCount));
+        scopeAll.setMessage(ui.tr("points_all", everywhere.size()));
         scopeAll.on = !pointsInSelection;
         pointVisibility.setMessage(ui.tr(visibilityFilter.label));
         pointColor.setMessage(ui.tr("filter_by_color"));
@@ -614,9 +703,11 @@ final class WaypointsWindow extends UiPart {
 
     void createWaypointWidgets() {
         scopeSelection = skin(Skin.Kind.NORMAL, null, "points_framed", () -> showScope(true));
-        ui.tip(scopeSelection, ui.tr("point_scope_tooltip"));
+        ui.tip(scopeSelection, ui.tr("points_framed_tooltip"));
         scopeAll = skin(Skin.Kind.NORMAL, null, "points_all", () -> showScope(false));
-        ui.tip(scopeAll, ui.tr("point_scope_tooltip"));
+        ui.tip(scopeAll, ui.tr("points_all_tooltip"));
+        searchEverywhere = skin(Skin.Kind.NORMAL, null, "points_everywhere", () -> showScope(false));
+        showOutside = skin(Skin.Kind.PRIMARY, Item.SPY, "points_show_outside", () -> showScope(false));
         pointVisibility =
                 ui.add(new SkinButton(SkinButton.Look.DROPDOWN, null, ui.tr("filter_any"), button -> openShows()));
         pointColor = ui.add(

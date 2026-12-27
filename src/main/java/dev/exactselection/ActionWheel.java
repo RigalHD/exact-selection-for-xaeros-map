@@ -387,7 +387,8 @@ final class ActionWheel extends UiPart {
         moveButton = slot(Item.PISTON, "wheel_shift", closing(() -> ui.exactNumbers.open(null)));
         quickMenuClear = slot(Item.LAVA, "wheel_clear", closing(ui::reset));
         centerButton = slot(Item.COMPASS, "wheel_center", closing(() -> ui.exactNumbers.open(null)));
-        quickMenuWaypoints = slot(Item.BANNER, "tool_waypoints", closing(() -> ui.waypointsWindow.openWaypoints()));
+        quickMenuWaypoints =
+                slot(Item.BANNER, "tool_waypoints", closing(() -> ui.waypointsWindow.openWaypointsInside()));
         quickMenuSearch = slot(Item.SPY, "tool_search", closing(() -> ui.searchWindow.openSearch()));
 
         quickMenuEdit = slot(Item.FEATHER, "button_borders", onArea(area -> ui.areasWindow.loadArea(area)));

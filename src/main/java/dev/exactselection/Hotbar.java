@@ -7,6 +7,7 @@ import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -61,7 +62,7 @@ final class Hotbar extends UiPart {
         slots.clear();
         undo = glyph(PixelIcons.UNDO, ui::undo);
         redo = glyph(PixelIcons.REDO, ui::redo);
-        frameButton = slot(Item.FRAME, "tool_frame", () -> {
+        frameButton = slot(Item.FRAME, "tool_frame", "tool_frame_hint", () -> {
             closeWindow();
             if (ui.polygonTool.mode) ui.polygonTool.togglePolygonMode();
             if (ui.rulerTool.mode) {
@@ -69,35 +70,35 @@ final class Hotbar extends UiPart {
                 ui.message = "";
             }
         });
-        polygonModeButton = slot(Item.ROPE, "tool_contour", () -> {
+        polygonModeButton = slot(Item.ROPE, "tool_contour", "tool_contour_hint", () -> {
             // Over a window the slot goes to its tool; pressed again on the map it leaves the tool.
             if (!closeWindow() || !ui.polygonTool.mode) ui.polygonTool.togglePolygonMode();
         });
-        rulerButton = slot(Item.RULER, "tool_ruler", () -> {
+        rulerButton = slot(Item.RULER, "tool_ruler", "tool_ruler_hint", () -> {
             if (!closeWindow() || !ui.rulerTool.mode) ui.rulerTool.toggleRulerMode();
         });
-        areasButton = slot(Item.MAP, "tool_areas", this::openAreas);
-        pointsButton = slot(Item.BANNER, "tool_waypoints", () -> {
+        areasButton = slot(Item.MAP, "tool_areas", "tool_areas_hint", this::openAreas);
+        pointsButton = slot(Item.BANNER, "tool_waypoints", "tool_waypoints_hint", () -> {
             boolean open = ui.dialog == Dialog.WAYPOINTS;
             closeWindow();
             if (!open) ui.waypointsWindow.openWaypoints();
         });
-        selectionExportButton = slot(Item.PAINT, "tool_picture", () -> {
+        selectionExportButton = slot(Item.PAINT, "tool_picture", "tool_picture_hint", () -> {
             boolean open = ui.dialog == Dialog.EXPORT;
             closeWindow();
             if (!open) ui.mapExport.exportFromHotbar();
         });
-        exchangeButton = slot(Item.BOOK, "tool_exchange", () -> {
+        exchangeButton = slot(Item.BOOK, "tool_exchange", "tool_exchange_hint", () -> {
             boolean open = ui.dialog == Dialog.IMPORT;
             closeWindow();
             if (!open) ui.transferWindow.openImport(Dialog.NONE);
         });
-        settingsButton = slot(Item.LEVER, "tool_settings", () -> {
+        settingsButton = slot(Item.LEVER, "tool_settings", "tool_settings_hint", () -> {
             boolean open = ui.dialog == Dialog.SETTINGS;
             closeWindow();
             if (!open) ui.windows.openDialog(Dialog.SETTINGS);
         });
-        searchButton = slot(Item.SPY, "tool_search", () -> {
+        searchButton = slot(Item.SPY, "tool_search", "tool_search_hint", () -> {
             boolean open = ui.dialog == Dialog.SEARCH;
             closeWindow();
             if (!open) ui.searchWindow.openSearch();
@@ -121,10 +122,11 @@ final class Hotbar extends UiPart {
         return add(button);
     }
 
-    private SkinButton slot(Item item, String name, Runnable action) {
+    private SkinButton slot(Item item, String name, String about, Runnable action) {
         SkinButton button = new SkinButton(SkinButton.Look.HOTBAR, item, ui.tr(name), b -> action.run());
         slots.add(button);
         button.digit = Integer.toString(slots.size());
+        button.about = about;
         return add(button);
     }
 
@@ -244,10 +246,17 @@ final class Hotbar extends UiPart {
                     ? ToolKeys.POLYGON
                     : slot == rulerButton ? ToolKeys.RULER : slot == searchButton ? ToolKeys.SEARCH : null;
             if (slot == pointsButton && ui.waypoints == null) ui.tip(slot, ui.tr("minimap_missing"));
-            else ui.tip(slot, keyed(slot.getMessage(), slot.digit, bound));
+            else ui.tip(slot, explained(keyed(slot.getMessage(), slot.digit, bound), slot.about));
         }
-        ui.tip(chunkMode, keyed(ui.tr(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS));
-        ui.tip(snapButton, ui.tr(ui.uiState.snap ? "snap_on" : "snap_off"));
+        Component units = keyed(ui.tr(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS);
+        ui.tip(chunkMode, explained(units, ui.chunks ? "units_chunks_about" : "units_blocks_about"));
+        Component magnet = ui.tr(ui.uiState.snap ? "snap_on" : "snap_off");
+        ui.tip(snapButton, explained(magnet, ui.uiState.snap ? "snap_on_about" : "snap_off_about"));
+    }
+
+    /** A tooltip: the name and under it, in grey, what it does. */
+    private Component explained(Component name, String about) {
+        return name.copy().append("\n").append(ui.tr(about).copy().withStyle(ChatFormatting.GRAY));
     }
 
     /** A name with its keys in brackets. */

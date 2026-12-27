@@ -280,6 +280,26 @@ public final class ExactSelectionController {
         return Component.translatable("exactselection." + key, args);
     }
 
+    /**
+     * "1 chunk", "5 chunks", "2 чанка": {@code shown}, the written {@code count}, in the key that the language's
+     * grammar picks for it.
+     */
+    Component counted(long count, String shown, String one, String few, String many) {
+        boolean slavic = tr("plural_rule").getString().equals("slavic");
+        return tr(plural(count, slavic, one, few, many), shown);
+    }
+
+    /** By the Slavic rule 21 takes the form of 1 and 22 that of 2; by the other only 1 does. */
+    static String plural(long count, boolean slavic, String one, String few, String many) {
+        long n = Math.abs(count), last = n % 10, two = n % 100;
+        if (slavic ? last == 1 && two != 11 : n == 1) return one;
+        return slavic && last >= 2 && last <= 4 && (two < 10 || two >= 20) ? few : many;
+    }
+
+    Component chunkCount(long chunks) {
+        return counted(chunks, Long.toString(chunks), "chunks_one", "chunks_few", "chunks_many");
+    }
+
     /** The message the window or toast shows next. */
     void say(String key, Object... args) {
         message = tr(key, args).getString();

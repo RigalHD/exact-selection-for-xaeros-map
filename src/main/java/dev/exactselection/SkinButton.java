@@ -39,6 +39,8 @@ class SkinButton extends Button {
     int glyphColor = Skin.TITLE;
     /** The number of the button's key, drawn in the slot's corner; empty when there is none. */
     String digit = "";
+    /** The key of the line that says what a slot of the hotbar does. */
+    String about;
 
     Skin.Kind kind = Skin.Kind.NORMAL;
     /** Whether the slot is chosen, the tool is current or the lamp is lit. */

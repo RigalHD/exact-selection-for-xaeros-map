@@ -219,6 +219,12 @@ final class SearchWindow extends UiPart {
         searchChosen = Math.max(0, Math.min(searchChosen, searchChoices.size() - 1));
     }
 
+    private String blocks(long count) {
+        String written = SelectionTip.shown(Long.toString(count));
+        return ui.counted(count, written, "blocks_one", "blocks_few", "blocks_many")
+                .getString();
+    }
+
     private String text(String key, Object... args) {
         return ui.tr(key, args).getString();
     }
@@ -297,10 +303,7 @@ final class SearchWindow extends UiPart {
             double dx = x - frame.cameraX(), dz = z - frame.cameraZ();
             // North is towards smaller z.
             int side = Math.floorMod(Math.round((float) (Math.toDegrees(Math.atan2(dx, -dz)) / 45)), 8);
-            away = text(
-                    "search_away",
-                    SelectionTip.shown(Long.toString(Math.round(Math.hypot(dx, dz)))),
-                    text("side_" + SIDES[side]));
+            away = text("search_away", blocks(Math.round(Math.hypot(dx, dz))), text("side_" + SIDES[side]));
         }
         row(result(Item.COMPASS, text("search_go"), away, () -> {
             ui.windows.cancelDialog();

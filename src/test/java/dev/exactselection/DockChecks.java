@@ -149,6 +149,19 @@ final class DockChecks {
         System.out.println("PASS: the plate leaves the shape, comes back and stays where it is dragged");
     }
 
+    /** Counts take the form their language asks for. */
+    static void checkPlurals() {
+        long[] counts = {1, 2, 5, 11, 12, 21, 22, 25, 111, 101};
+        String slavic = "", simple = "";
+        for (long count : counts) {
+            slavic += ExactSelectionController.plural(count, true, "1", "2", "5");
+            simple += ExactSelectionController.plural(count, false, "1", "2", "5");
+        }
+        require(slavic.equals("1255512551"), "Russian counts take the wrong form: " + slavic);
+        require(simple.equals("1555555555"), "English counts take the wrong form: " + simple);
+        System.out.println("PASS: counts in both grammars");
+    }
+
     static void checkDockedImport(ExactSelectionController controller, GuiMap map) throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();

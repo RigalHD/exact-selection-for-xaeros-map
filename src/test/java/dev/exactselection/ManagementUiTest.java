@@ -344,6 +344,7 @@ class ManagementUiTest {
         checkDockedImport(controller, map);
         checkMovedWindow(controller, map);
         checkPlate(controller, map);
+        checkPlurals();
     }
 
     @Test

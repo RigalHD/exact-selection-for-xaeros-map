@@ -333,20 +333,25 @@ final class MapOverlays extends UiPart {
         // The wheel's middle already shows the size, and its names need the room.
         if (ui.actionWheel.quickMenu) return;
         Rect[] labels = sizeLabels(b, x1, y1, x2, y2);
-        long[] sizes = {b.width(), b.length()};
+        String[] sizes = sizeTexts(b);
         for (int i = 0; i < labels.length; i++)
-            Skin.edgeLabel(
-                    g,
-                    ui.mc.font,
-                    SelectionTip.formatNumber(sizes[i]),
-                    labels[i].x() + labels[i].width() / 2,
-                    labels[i].y() + 7);
+            Skin.edgeLabel(g, ui.mc.font, sizes[i], labels[i].x() + labels[i].width() / 2, labels[i].y() + 7);
+    }
+
+    /** The width and the length; with whole chunks, of a frame that lies on their borders, in chunks too. */
+    private String[] sizeTexts(SelectionBounds b) {
+        String[] texts = {SelectionTip.formatNumber(b.width()), SelectionTip.formatNumber(b.length())};
+        if (!ui.chunks || !b.equals(b.expandedToChunks())) return texts;
+        texts[0] += " · " + ui.chunkCount(b.width() / 16).getString();
+        texts[1] += " · " + ui.chunkCount(b.length() / 16).getString();
+        return texts;
     }
 
     /** Where the width and the length stand. */
     private Rect[] sizeLabels(SelectionBounds b, int x1, int y1, int x2, int y2) {
-        int width = Skin.edgeLabelWidth(ui.mc.font, SelectionTip.formatNumber(b.width()));
-        int side = Skin.edgeLabelWidth(ui.mc.font, SelectionTip.formatNumber(b.length()));
+        String[] texts = sizeTexts(b);
+        int width = Skin.edgeLabelWidth(ui.mc.font, texts[0]);
+        int side = Skin.edgeLabelWidth(ui.mc.font, texts[1]);
         int x = x2 + 8 + side <= ui.screen.width ? x2 + 8 + side / 2 : x2 - 8 - (side + 1) / 2;
         return new Rect[] {
             new Rect((x1 + x2) / 2 - width / 2, (y1 >= 21 ? y1 - 14 : y1 + 14) - 7, width, 14),

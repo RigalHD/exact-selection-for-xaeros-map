@@ -402,7 +402,8 @@ final class TransferWindow extends UiPart {
         if (days <= 0) return ui.tr("date_today").getString();
         return days == 1
                 ? ui.tr("date_yesterday").getString()
-                : ui.tr("date_days", days).getString();
+                : ui.counted(days, Long.toString(days), "days_one", "days_few", "days_many")
+                        .getString();
     }
 
     /** The second line of a file's row. */
@@ -410,12 +411,9 @@ final class TransferWindow extends UiPart {
         FileInfo info = info(file);
         if (info == null) return "…";
         if (info.state() == null) return ui.tr(info.error()).getString();
-        return ui.tr(
-                        "file_summary",
-                        info.state().areas().size(),
-                        info.state().groups().size(),
-                        when(info.when()))
-                .getString();
+        int count = info.state().areas().size();
+        Component areas = ui.counted(count, Integer.toString(count), "areas_one", "areas_few", "areas_many");
+        return ui.tr("file_summary", areas, when(info.when())).getString();
     }
 
     private void renderExchange(GuiGraphicsExtractor g, Rect r) {

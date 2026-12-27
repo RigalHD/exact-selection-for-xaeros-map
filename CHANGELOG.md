@@ -9,6 +9,10 @@
 - A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.
 - The panel beside the map gave way to a hotbar at the bottom (tools on the number keys 1–9, undo and redo, blocks or chunks, snapping), a strip above it that says what the keys do now, and a tooltip beside the selection, the contour or the ruler with their numbers; click a line to copy it. Saving, exporting, importing and deleting are reported by messages at the top right, where an exported file can be opened and a deletion undone.
 - The import window opens at the left edge instead of the middle, and the map beside it can still be moved with the right button and zoomed with the wheel.
+- The Areas window is a chest at the left edge of the map: tabs for all areas, each group and the areas in no group; a list with each area's shape, size and an eye; a card for the chosen area with its group, the dyes, a fill slider, Borders, To PNG and Delete. Several areas show their totals (and, for two, the overlap) and are hidden, saved to a file or deleted together.
+- Areas are chosen on the map beside the window too, and dragged onto a tab to change their group; dragging onto "+" puts them into a new group.
+- Deleting areas no longer asks first: the message that follows offers Undo.
+- A color of your own is picked by right-clicking a dye; the last four are remembered.
 - Buttons and text fields in every window have the new dark look.
 
 ### Removed

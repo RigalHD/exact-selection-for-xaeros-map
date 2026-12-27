@@ -27,6 +27,8 @@ final class MapOverlays extends UiPart {
         Map<String, Group> groups = new HashMap<>();
         for (Group group : ui.groups()) groups.put(group.id(), group);
         boolean names = ui.areaStore.state().showNames();
+        // The corners of the areas chosen in the Areas window, drawn over every shape.
+        List<ScreenPoint> handles = new ArrayList<>();
         // One draw for all of them, in layer order.
         GeometryScreenRenderer.Batch shapes =
                 new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
@@ -51,10 +53,13 @@ final class MapOverlays extends UiPart {
                     && ui.areasWindow.selectedAreaIds.contains(area.id());
             if (!area.vertices().isEmpty()) {
                 shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
+                if (chosen)
+                    for (GridPoint vertex : area.vertices())
+                        handles.add(new ScreenPoint(frame.screenX(vertex.x()), frame.screenY(vertex.z())));
                 ScreenPoint anchor = geometry.closed()
                         ? polygonLabelAnchor(frame, geometry, geometryBounds)
                         : routeLabelAnchor(frame, geometry);
-                if (anchor != null && names)
+                if (anchor != null && (names || chosen))
                     mapLabels.add(new MapLabel(
                             area.name(),
                             clamp(anchor.x(), 0, ui.screen.width - 1),
@@ -69,10 +74,20 @@ final class MapOverlays extends UiPart {
             int x1 = clamp(left, 0, ui.screen.width), y1 = clamp(top, 0, ui.screen.height);
             int x2 = clamp(right, 0, ui.screen.width), y2 = clamp(bottom, 0, ui.screen.height);
             shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
-            if (names && (x2 - x1) > 50 && (y2 - y1) > 14)
+            if (chosen)
+                for (double[] corner : new double[][] {{left, top}, {right, top}, {left, bottom}, {right, bottom}})
+                    handles.add(new ScreenPoint(corner[0], corner[1]));
+            if ((names || chosen) && (x2 - x1) > 50 && (y2 - y1) > 14)
                 mapLabels.add(new MapLabel(area.name(), (x1 + x2) / 2, y1 + 9, labelColor, chosen));
         }
         shapes.submit(g);
+        for (ScreenPoint handle : handles) {
+            if (handle.x() < 0 || handle.x() > ui.screen.width || handle.y() < 0 || handle.y() > ui.screen.height)
+                continue;
+            int x = (int) Math.round(handle.x()), y = (int) Math.round(handle.y());
+            g.fill(x - 3, y - 3, x + 4, y + 4, Skin.GOLD);
+            g.fill(x - 2, y - 2, x + 3, y + 3, 0xFF2A2A31);
+        }
     }
 
     boolean onScreen(MapBridge.Frame frame, GeometryBounds bounds) {

@@ -7,9 +7,20 @@ import net.minecraft.network.chat.Component;
 
 /** Minecraft's text field in the dark inventory's frame: gold while it has the focus. */
 class SkinField extends EditBox {
+    /** How far left of the field its frame begins, to hold a small picture. */
+    int lead;
+
     SkinField(Font font, Component message) {
         super(font, 0, 0, 0, Skin.FIELD_HEIGHT, message);
         setTextColor(Skin.TITLE);
+    }
+
+    /** A value set before the field had its width would stay scrolled out of sight. */
+    @Override
+    public void setWidth(int width) {
+        boolean changed = width != getWidth();
+        super.setWidth(width);
+        if (changed) setCursorPosition(getCursorPosition());
     }
 
     /** Keeps Minecraft from drawing its own frame; the text stays where a framed field has it. */
@@ -27,12 +38,12 @@ class SkinField extends EditBox {
     // spotless:off
     //? if >=26.1 {
     public void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        if (isVisible()) Skin.field(g, getX(), getY(), getWidth(), getHeight(), isFocused());
+        if (isVisible()) Skin.field(g, getX() - lead, getY(), getWidth() + lead, getHeight(), isFocused());
         super.extractWidgetRenderState(g, mouseX, mouseY, delta);
     }
     //?} else {
     /*public void renderWidget(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        if (isVisible()) Skin.field(g, getX(), getY(), getWidth(), getHeight(), isFocused());
+        if (isVisible()) Skin.field(g, getX() - lead, getY(), getWidth() + lead, getHeight(), isFocused());
         super.renderWidget(g, mouseX, mouseY, delta);
     }
     *///?}

@@ -8,7 +8,6 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import xaero.map.gui.GuiMap;
 
@@ -159,23 +158,15 @@ final class PanelChecks {
             press(controller, "areasButton");
             pick(controller, store, area.id());
             call(controller, "layoutDialog");
-            Button[] copies = areaCopies(controller);
-            // Four corners by direction (north is -Z, west is -X): NW and NE on one line, SW and SE below.
-            require(
-                    copies[1].visible
-                            && copies[7].visible
-                            && copies[8].visible
-                            && copies[6].visible
-                            && copies[1].getY() == copies[7].getY()
-                            && copies[8].getY() == copies[6].getY()
-                            && copies[1].getY() < copies[8].getY()
-                            && copies[1].getX() < copies[7].getX(),
-                    "Saved rectangle lacks its four corner buttons");
+            // Four corners by direction (north is -Z, west is -X), chosen from the card's picture.
+            List<String> offered = copyChoices(controller);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            require(offered.size() == 9, "Saved rectangle lacks a name, its corners or a value: " + offered);
             checkLayout(controller);
             String[] expected = {"-120 -78", "56 -78", "-120 340", "56 340"};
-            int[] order = {1, 7, 8, 6};
+            String[] corners = {"nw", "ne", "sw", "se"};
             for (int i = 0; i < 4; i++) {
-                copies[order[i]].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                copyShape(controller, "copy_corner_" + corners[i] + "_tooltip");
                 require(expected[i].equals(keyboard.copied), "Saved corner " + i + " copied " + keyboard.copied);
             }
             var polygon = SavedAreaStore.create(
@@ -188,9 +179,10 @@ final class PanelChecks {
             pick(controller, store, polygon.id());
             call(controller, "layoutDialog");
             require(
-                    copies[1].visible && !copies[6].visible && !copies[7].visible && !copies[8].visible,
+                    copyChoices(controller).stream().noneMatch(choice -> choice.contains("copy_corner_")),
                     "Polygon vertex copy exposed rectangle corners");
-            copies[1].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            copyShape(controller, "copy_coordinates_tooltip");
             require("0 0; 3 0; 0 4".equals(keyboard.copied), "Polygon vertex coordinate pairs must use spaces");
             // Its area is 6 blocks² exactly, its perimeter 12; a sloped one has fractions, copied rounded down, up or
             // exactly.
@@ -212,11 +204,11 @@ final class PanelChecks {
                 require(
                         slopedArea != Math.floor(slopedArea) && perimeter != Math.floor(perimeter),
                         "The sloped polygon has whole metrics");
-                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                clickMetric(controller, 0);
                 require(
                         Long.toString((long) Math.floor(slopedArea)).equals(keyboard.copied),
                         "Area was not rounded down: " + keyboard.copied);
-                copies[3].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                clickMetric(controller, 1);
                 require(
                         Long.toString((long) Math.floor(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded down: " + keyboard.copied);
@@ -229,17 +221,21 @@ final class PanelChecks {
                         settings.rounding() == ModSettings.Rounding.UP
                                 && ModSettings.load(store.root()).rounding() == ModSettings.Rounding.UP,
                         "Rounding up was not switched on and saved");
-                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                // The settings stand in place of the card until they are closed.
+                set(controller, "autosaveOpen", false);
+                clickMetric(controller, 0);
                 require(
                         Long.toString((long) Math.ceil(slopedArea)).equals(keyboard.copied),
                         "Area was not rounded up: " + keyboard.copied);
-                copies[3].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                clickMetric(controller, 1);
                 require(
                         Long.toString((long) Math.ceil(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded up: " + keyboard.copied);
+                set(controller, "autosaveOpen", true);
                 press(controller, "roundingButton");
                 require(settings.rounding() == ModSettings.Rounding.EXACT, "Rounding did not cycle to none");
-                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                set(controller, "autosaveOpen", false);
+                clickMetric(controller, 0);
                 require(keyboard.copied.contains("."), "Exact copying still rounded the area: " + keyboard.copied);
             } finally {
                 settings.setRounding(rounding);

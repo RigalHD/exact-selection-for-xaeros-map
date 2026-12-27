@@ -2,7 +2,9 @@ package dev.exactselection;
 
 import dev.exactselection.ExactSelectionController.Dialog;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 /**
  * One window of the tool, as {@link Windows} sees it: its size and title, where Cancel leads, and what it shows,
@@ -31,6 +33,30 @@ abstract class Window {
     /** The translation key of the title. */
     abstract String title();
 
+    /** What is written as the title; null for the text of {@link #title()}. */
+    Component heading() {
+        return null;
+    }
+
+    /** How far under a docked window's top its title is written. */
+    int titleY() {
+        return 9;
+    }
+
+    /** Where a docked window starts when there is room, and the highest it may go. */
+    int top() {
+        return 75;
+    }
+
+    int minTop() {
+        return 4;
+    }
+
+    /** Whether the window takes the pointer there: its tabs stand outside its frame. */
+    boolean covers(Rect r, double x, double y) {
+        return r.contains(x, y);
+    }
+
     /** A list window has its title on the left, beside its buttons; the others centre it. */
     boolean titleOnLeft() {
         return false;
@@ -49,9 +75,24 @@ abstract class Window {
     /** Draws the body under the title. */
     void render(GuiGraphicsExtractor g, Rect r) {}
 
+    /** What a docked window draws over its widgets and beside itself: tooltips, a dragged row. */
+    void renderOver(GuiGraphicsExtractor g, Rect r) {}
+
     /** A left click that no widget took. */
     void click(MouseButtonEvent event, Rect r) {}
 
-    /** One wheel step; {@code height} is the window's height. */
-    void scroll(int step, int height) {}
+    void rightClick(MouseButtonEvent event, Rect r) {}
+
+    /** The pointer while the left button is held after a press on the window, then where it was let go. */
+    void drag(double x, double y) {}
+
+    void release(double x, double y) {}
+
+    /** A key before the map's own keys; true when the window used it. */
+    boolean key(KeyEvent event) {
+        return false;
+    }
+
+    /** One wheel step with the pointer at {@code x, y}. */
+    void scroll(int step, Rect r, double x, double y) {}
 }

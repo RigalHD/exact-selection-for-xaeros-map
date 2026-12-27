@@ -2,7 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.SelectionTip.formatLength;
-import static dev.exactselection.Theme.ACCENT;
+import static dev.exactselection.SelectionTip.shown;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
@@ -22,20 +22,38 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.Util;
 
-/** The Areas window: its list with search and checked rows, the details of the checked area and its buttons. */
+/**
+ * The Areas window: a tab for each group, the list with each area's shape, and the card of what is chosen. On a low
+ * screen the list and the card are two pages of it.
+ */
 final class AreasWindow extends UiPart {
-    private Button saveSelectionButton, editShapeButton;
-    Button areaShow;
-    private Button areaRestore, deleteButton, areaSelectAll, areaClearSelection, areaSaveChanges;
-    Button autosaveButton;
+    /** The tab of every area, of the areas in no group, and the tab that makes a group. */
+    static final String ALL = "", UNGROUPED = "-", NEW_GROUP = "+";
+
+    private static final int WIDTH = 234, ROW = 20, FEWEST_ROWS = 3, MOST_ROWS = 6;
+    private static final int LIST_TOP = 52, CARD_HEIGHT = 171, PAGE_CARD_TOP = 30, TAB_STEP = 29, TAB_WIDTH = 30;
+    /** The most tabs the window's width holds. */
+    private static final int TABS = 8;
+    /** A screen lower than this shows the list and the card as two pages. */
+    private static final int PAGED_HEIGHT = 330;
+
+    private SkinButton saveSelectionButton, editShapeButton, areaExportButton, deleteButton, areaSaveChanges;
+    private SkinButton areaRevert, areaVisibility, areaSelectAll, areaClearSelection, openCard, cardBack;
+    private SkinButton areaRestore, areaSortButton, groupAssign, areaMapVisibility, areaMinimapVisibility, areaNames;
+    SkinButton autosaveButton;
     private Button autosaveToggle, autosaveClose, roundingButton;
     /** A rectangle corner by compass direction; north is -Z and west is -X, as in Minecraft. */
     enum Corner {
@@ -61,21 +79,21 @@ final class AreasWindow extends UiPart {
         }
     }
 
-    /** The copy buttons after the values of the one checked area. */
+    /** What a value of the one checked area can put on the clipboard. */
     enum AreaCopy {
         NAME("copy_name_tooltip", null, null),
         /** A rectangle's north-west corner, or every vertex of a polygon or a route. */
         NORTH_WEST("copy_corner_nw_tooltip", Metric.CORNER_A, Corner.NORTH_WEST),
-        AREA("copy_area_tooltip", Metric.AREA, null),
-        PERIMETER("copy_perimeter_tooltip", Metric.PERIMETER, null),
-        LENGTH("copy_length_tooltip", Metric.LENGTH, null),
-        WIDTH("copy_width_tooltip", Metric.WIDTH, null),
-        SOUTH_EAST("copy_corner_se_tooltip", null, Corner.SOUTH_EAST),
         NORTH_EAST("copy_corner_ne_tooltip", null, Corner.NORTH_EAST),
-        SOUTH_WEST("copy_corner_sw_tooltip", null, Corner.SOUTH_WEST);
+        SOUTH_WEST("copy_corner_sw_tooltip", null, Corner.SOUTH_WEST),
+        SOUTH_EAST("copy_corner_se_tooltip", null, Corner.SOUTH_EAST),
+        WIDTH("copy_width_tooltip", Metric.WIDTH, null),
+        LENGTH("copy_length_tooltip", Metric.LENGTH, null),
+        AREA("copy_area_tooltip", Metric.AREA, null),
+        PERIMETER("copy_perimeter_tooltip", Metric.PERIMETER, null);
 
         final String tooltip;
-        /** What the button copies of a shape that is not a rectangle, or of any shape when it has no corner. */
+        /** What is copied of a shape that is not a rectangle, or of any shape when it has no corner. */
         final Metric metric;
 
         final Corner corner;
@@ -87,51 +105,74 @@ final class AreasWindow extends UiPart {
         }
     }
 
-    final Map<AreaCopy, Button> areaCopies = new EnumMap<>(AreaCopy.class);
-    /** The copy button of the overlap of two checked areas. */
-    private Button overlapCopy;
     /** List order of the Areas window; LAYER is the drawing order, the bottom area first. */
     enum AreaSort {
-        LAYER,
-        NAME,
-        GROUP,
-        VISIBILITY
+        LAYER("order_layers"),
+        NAME("order_name"),
+        VISIBILITY("order_visible");
+
+        final String key;
+
+        AreaSort(String key) {
+            this.key = key;
+        }
     }
 
-    private AreaSort areaSort = AreaSort.LAYER;
-    private Button areaSortButton;
+    AreaSort areaSort = AreaSort.LAYER;
     /** Filters the Areas window list by name; cleared whenever the window opens. */
-    EditBox areaSearch;
+    SkinField areaSearch;
 
     private final Map<ModSettings.Field, Button> autosaveFields = new EnumMap<>(ModSettings.Field.class);
-    /** The Areas window shows the autosave settings instead of the area properties. */
+    /** The Areas window shows the autosave settings instead of the list. */
     boolean autosaveOpen;
+    /** The tab whose areas the list shows: {@link #ALL}, {@link #UNGROUPED} or a group's id. */
+    String tab = ALL;
+
+    private int tabScroll;
+    /** On a low screen: whether the card's page is open instead of the list's. */
+    boolean cardPage;
     /** The last row clicked without Shift; Shift+click checks the range from it. */
     String areaAnchorId;
     /** The row last clicked plainly and when, to catch the second click of a double click. */
     private String lastRowId;
 
     private long lastRowAt;
-    private Button groupAssign, areaVisibility, areaColor, areaOpacity, areaExportButton, areaMapVisibility;
-    private Button areaMinimapVisibility, areaNames;
-    boolean areaDeleteConfirmation;
-    /** The confirmation was opened from the right-click menu, so it returns to the map. */
-    private boolean areaDeleteFromMenu;
+
+    /** What the left button holds since its press on the window. */
+    private enum Held {
+        NONE,
+        ROW,
+        SLIDER
+    }
+
+    private Held held = Held.NONE;
+    private double pressX, pressY;
+    /** The areas a held row drags, once the pointer has moved. */
+    private Set<String> dragged = Set.of();
+
+    boolean dragging;
+    /** A press on one of several chosen rows chooses it alone only when the button is let go without a drag. */
+    private String pendingOnly;
 
     final Window window = new Window() {
         @Override
-        Mode mode() {
-            return Mode.MODAL;
-        }
-
-        @Override
         int width() {
-            return 760;
+            return WIDTH;
         }
 
         @Override
         int height() {
-            return 460;
+            return windowHeight();
+        }
+
+        @Override
+        int top() {
+            return onCardPage() || autosaveOpen ? minTop() : 49;
+        }
+
+        @Override
+        int minTop() {
+            return onCardPage() || autosaveOpen ? 4 : 35;
         }
 
         @Override
@@ -140,8 +181,23 @@ final class AreasWindow extends UiPart {
         }
 
         @Override
-        boolean titleOnLeft() {
-            return true;
+        Component heading() {
+            return headingText();
+        }
+
+        @Override
+        int titleY() {
+            return 12;
+        }
+
+        @Override
+        boolean covers(Rect r, double x, double y) {
+            if (r.contains(x, y)) return true;
+            for (int i = 0; i < tabs().size(); i++) {
+                Rect t = tabRect(i);
+                if (t != null && t.contains(x, y)) return true;
+            }
+            return false;
         }
 
         @Override
@@ -151,26 +207,51 @@ final class AreasWindow extends UiPart {
 
         @Override
         void layout(Rect r, int buttonY) {
-            if (!areaDeleteConfirmation)
-                areaScroll =
-                        Math.min(areaScroll, Math.max(0, displayedAreas().size() - visibleAreaDialogRows(r.height())));
-            layoutAreas(r.x(), r.y(), r.width(), r.height(), buttonY);
+            areaScroll = Math.max(0, Math.min(areaScroll, displayedAreas().size() - rows()));
+            layoutAreas(r.x(), r.y(), r.width(), r.height());
         }
 
         @Override
         void render(GuiGraphicsExtractor g, Rect r) {
-            renderAreasDialog(g, r.x(), r.y(), r.width(), r.height());
+            renderAreas(g, r);
+        }
+
+        @Override
+        void renderOver(GuiGraphicsExtractor g, Rect r) {
+            renderHover(g, r);
         }
 
         @Override
         void click(MouseButtonEvent event, Rect r) {
-            clickAreaRow(event, r.x(), r.y(), r.width(), r.height());
+            clickAreas(event, r);
         }
 
         @Override
-        void scroll(int step, int height) {
-            if (areaDeleteConfirmation) return;
-            areaScroll = InputRouter.scrolled(areaScroll, step, displayedAreas().size(), visibleAreaDialogRows(height));
+        void rightClick(MouseButtonEvent event, Rect r) {
+            if (!cardShown()) return;
+            int dye = ColorPick.dyeAt(r.x() + 8, dyesTop(r), event.x(), event.y());
+            if (dye >= 0 && !ui.loadFailed)
+                ui.colorPick.open(r.x() + 2, dyesTop(r) - ColorPick.POPUP_HEIGHT - 2, dye, AreasWindow.this::color);
+        }
+
+        @Override
+        void drag(double x, double y) {
+            dragTo(x, y);
+        }
+
+        @Override
+        void release(double x, double y) {
+            releaseAt(x, y);
+        }
+
+        @Override
+        boolean key(KeyEvent event) {
+            return areaKey(event);
+        }
+
+        @Override
+        void scroll(int step, Rect r, double x, double y) {
+            wheel(step, r, x, y);
         }
     };
 
@@ -183,7 +264,7 @@ final class AreasWindow extends UiPart {
 
     private State sortedState;
     private AreaSort sortedBy;
-    private String sortedQuery = "";
+    private String sortedQuery = "", sortedTab = ALL;
     private List<Area> sortedAreas = List.of();
 
     int areaScroll;
@@ -192,40 +273,28 @@ final class AreasWindow extends UiPart {
         super(ui);
     }
 
-    /** Esc or Cancel on the deletion question; asked from the map's menu, it returns to the map. */
-    void cancelAreaDelete() {
-        areaDeleteConfirmation = false;
-        if (areaDeleteFromMenu) {
-            areaDeleteFromMenu = false;
-            ui.dialog = Dialog.NONE;
-        }
-    }
-
     /** Checks only this area, as a click on its row does. */
     void checkOnly(Area area) {
         selectedAreaIds.clear();
         selectedAreaIds.add(area.id());
         areaId = area.id();
+        areaAnchorId = area.id();
     }
 
     /** Scrolls so the area's row is visible; a row the search hides leaves the list where it was. */
     void scrollTo(Area area) {
+        if (!inTab(area)) tab = ALL;
         List<Area> shown = displayedAreas();
         int index = shown.indexOf(area);
-        if (index >= 0)
-            areaScroll = Math.max(
-                    0,
-                    Math.min(
-                            index,
-                            shown.size()
-                                    - visibleAreaDialogRows(
-                                            ui.windows.dialogRect().height())));
+        if (index >= 0) areaScroll = Math.max(0, Math.min(index, shown.size() - rows()));
     }
 
     /** The map moved to another world: nothing checked, the list at its top. */
     void forgetAreas() {
         areaId = null;
         areaScroll = 0;
+        tab = ALL;
+        tabScroll = 0;
         selectedAreaIds.clear();
     }
 
@@ -235,29 +304,12 @@ final class AreasWindow extends UiPart {
         selectedAreaIds.clear();
         areaId = null;
         areaAnchorId = null;
+        cardPage = false;
+        stopDrag();
         ui.areaEdits.areaDraft.clear();
         autosaveOpen = false;
-        areaDeleteConfirmation = areaDeleteFromMenu = false;
-        ui.groupsWindow.cancelGroupDelete();
         ui.setDialogValue(DialogField.AREA_NAME, "");
         ui.message = "";
-    }
-
-    /** Asks to delete one area from the map's right-click menu; either answer returns to the map. */
-    void askDeleteFromMenu(Area area) {
-        selectedAreaIds.clear();
-        selectedAreaIds.add(area.id());
-        areaId = area.id();
-        ui.areaEdits.areaDraft.clear();
-        ui.dialog = Dialog.AREAS;
-        areaDeleteConfirmation = areaDeleteFromMenu = true;
-        ui.message = "";
-        ui.focus(ui.confirm);
-    }
-
-    int visibleAreaDialogRows(int height) {
-        // The list ends above the export/import, select, save and overlay rows at the bottom of the window.
-        return Math.max(1, (height - 148) / 20);
     }
 
     void syncAreaSelection() {
@@ -374,76 +426,6 @@ final class AreasWindow extends UiPart {
         if (ui.areaEdits.changeArea(area, a -> a.withGeometry(geometry))) ui.say("area_applied", area.name());
     }
 
-    private void deleteArea() {
-        if (ui.checkedFrame() == null || !ui.enabled() || selectedAreas().isEmpty() || ui.loadFailed) return;
-        areaDeleteConfirmation = true;
-        ui.message = "";
-        ui.focus(ui.confirm);
-    }
-
-    void confirmAreaDelete() {
-        if (ui.checkedFrame() == null
-                || !ui.enabled()
-                || ui.dialog != Dialog.AREAS
-                || !areaDeleteConfirmation
-                || ui.loadFailed) return;
-        List<Area> targets = selectedAreas();
-        if (targets.isEmpty()) {
-            areaDeleteConfirmation = false;
-            return;
-        }
-        Set<String> ids = new HashSet<>(selectedAreaIds);
-        List<Area> areas = new ArrayList<>(ui.areas());
-        areas.removeIf(area -> ids.contains(area.id()));
-        int count = targets.size();
-        boolean editing = ids.contains(ui.state.source());
-        if (!ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_delete")) return;
-        areaId = null;
-        selectedAreaIds.clear();
-        ui.areaEdits.areaDraft.clear();
-        ui.setDialogValue(DialogField.AREA_NAME, "");
-        ui.message = "";
-        ui.toasts.deleted(count);
-        areaDeleteConfirmation = false;
-        if (areaDeleteFromMenu) {
-            areaDeleteFromMenu = false;
-            ui.dialog = Dialog.NONE;
-            // The selection goes only when it was this area opened for editing.
-            if (editing) ui.reset();
-        }
-        // Deleted from the window, the area's shape stays on the map as a new selection.
-        ui.detachMissingSource();
-        ui.focus(null);
-    }
-
-    private void selectAllAreas() {
-        ui.areaEdits.flushDraft();
-        selectedAreaIds.clear();
-        // With a search, All checks the areas it shows.
-        List<Area> areas = displayedAreas();
-        for (Area area : areas) selectedAreaIds.add(area.id());
-        areaId = areas.isEmpty() ? null : areas.get(areas.size() - 1).id();
-        syncNameField();
-    }
-
-    private void clearAreaSelection() {
-        ui.areaEdits.flushDraft();
-        selectedAreaIds.clear();
-        areaId = null;
-        ui.setDialogValue(DialogField.AREA_NAME, "");
-    }
-
-    private void toggleArea() {
-        List<Area> targets = selectedAreas();
-        if (targets.isEmpty()) return;
-        boolean visible = targets.stream().noneMatch(Area::visible);
-        List<Area> areas = ui.areas().stream()
-                .map(a -> selectedAreaIds.contains(a.id()) ? a.withVisible(visible) : a)
-                .toList();
-        if (ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_update"))
-            ui.say(visible ? "areas_shown" : "areas_hidden", targets.size());
-    }
-
     /** Ids of saved areas sharing a positive area with the finished selection; cached per selection and store state. */
     Set<String> areasInSelection() {
         AreaGeometry geometry = ui.state.phase() == SelectionState.Phase.SELECTED ? ui.state.geometry() : null;
@@ -463,60 +445,145 @@ final class AreasWindow extends UiPart {
         if (ids.isEmpty()) return;
         ui.windows.openDialog(Dialog.AREAS);
         if (ui.dialog != Dialog.AREAS) return;
+        tab = ALL;
         selectedAreaIds.addAll(ids);
         areaId = lastOf(ids);
         syncNameField();
         ui.say("areas_in_selection_opened", ids.size());
     }
 
-    private void cycleAreaOpacity() {
-        Area a = selectedArea();
-        if (a == null && !selectedAreas().isEmpty()) a = selectedAreas().get(0);
-        if (a == null || ui.loadFailed) return;
-        ui.areaEdits.areaDraft.opacity =
-                nextOpacity(ui.areaEdits.areaDraft.opacity != null ? ui.areaEdits.areaDraft.opacity : a.opacity());
-        ui.areaEdits.stage(ModSettings.Field.OPACITY);
+    private boolean paged() {
+        return ui.screen.height < PAGED_HEIGHT;
     }
 
-    /** The fill step after the one closest to {@code opacity}: 0 → 25 → 50 → 75 → 100 → 0. */
-    static int nextOpacity(int opacity) {
-        int[] values = {0, 25, 50, 75, 100};
-        int index = 0;
-        for (int i = 1; i < values.length; i++) {
-            if (Math.abs(values[i] - opacity) < Math.abs(values[index] - opacity)) index = i;
-        }
-        return values[(index + 1) % values.length];
+    /** Whether the low screen shows the card's page now. */
+    private boolean onCardPage() {
+        return paged() && cardPage && !selectedAreaIds.isEmpty() && !autosaveOpen;
     }
 
-    /** Where the search field goes along the row above the list. */
-    private record Span(int x, int width) {
-        /** A narrower field could not show what is typed, so it is hidden. */
-        boolean fits() {
-            return width >= 40;
-        }
+    private boolean cardShown() {
+        return !autosaveOpen && !selectedAreaIds.isEmpty() && (!paged() || cardPage);
+    }
+
+    /** How many rows of the list fit. */
+    int rows() {
+        int available = ui.screen.height - 4 - 35;
+        if (paged()) return Math.max(FEWEST_ROWS, (available - 99) / ROW);
+        return Math.max(FEWEST_ROWS, Math.min(MOST_ROWS, (available - (LIST_TOP + 25 + CARD_HEIGHT)) / ROW));
+    }
+
+    private int windowHeight() {
+        if (autosaveOpen) return 236;
+        if (onCardPage()) return PAGE_CARD_TOP + CARD_HEIGHT;
+        if (paged()) return rows() * ROW + 99;
+        return LIST_TOP + 25 + rows() * ROW + CARD_HEIGHT;
+    }
+
+    private int lampsTop(Rect r) {
+        return r.y() + LIST_TOP + rows() * ROW + 1;
+    }
+
+    private int cardTop(Rect r) {
+        return onCardPage() ? r.y() + PAGE_CARD_TOP : lampsTop(r) + 24;
+    }
+
+    private boolean several() {
+        return selectedAreaIds.size() > 1;
+    }
+
+    int dyesTop(Rect r) {
+        return cardTop(r) + (several() ? 60 : 76);
+    }
+
+    Rect sliderTrack(Rect r) {
+        return new Rect(r.x() + 56, cardTop(r) + (several() ? 101 : 116), 146, 14);
+    }
+
+    /** The card's picture of the one chosen area. */
+    Rect shapeRect() {
+        Rect r = ui.windows.dialogRect();
+        return new Rect(r.x() + 10, cardTop(r) + 2, 75, 66);
+    }
+
+    /** The card's lines that a click copies: the area, the perimeter and the overlap of two. */
+    Rect metricRect(int index) {
+        Rect r = ui.windows.dialogRect();
+        int left = r.x() + (several() ? 86 : 95);
+        return new Rect(left, cardTop(r) + (several() ? 14 : 44) + 12 * index, r.x() + 226 - left, 11);
+    }
+
+    /** The tabs from the left: every area, each group, no group, and a new group. */
+    List<String> tabs() {
+        List<String> tabs = new ArrayList<>();
+        tabs.add(ALL);
+        for (Group group : ui.groups()) tabs.add(group.id());
+        tabs.add(UNGROUPED);
+        tabs.add(NEW_GROUP);
+        return tabs;
+    }
+
+    /** Where the tab at {@code index} stands; null while it is scrolled out or the window shows no tabs. */
+    Rect tabRect(int index) {
+        int shown = index - tabScroll;
+        if (ui.dialog != Dialog.AREAS || autosaveOpen || onCardPage() || shown < 0 || shown >= TABS) return null;
+        Rect r = ui.windows.dialogRect();
+        boolean current = tabs().get(index).equals(tab);
+        return new Rect(r.x() + shown * TAB_STEP, r.y() - (current ? 30 : 24), TAB_WIDTH, current ? 31 : 25);
+    }
+
+    /** The row of the area at {@code index} of {@link #displayedAreas()}; null while it is scrolled out. */
+    Rect rowRect(int index) {
+        int shown = index - areaScroll;
+        if (ui.dialog != Dialog.AREAS || autosaveOpen || onCardPage() || shown < 0 || shown >= rows()) return null;
+        Rect r = ui.windows.dialogRect();
+        int width = displayedAreas().size() > rows() ? 205 : 218;
+        return new Rect(r.x() + 8, r.y() + LIST_TOP + shown * ROW, width, ROW - 1);
+    }
+
+    /** The eye at the right end of a row, which shows or hides its area. */
+    Rect eyeRect(int index) {
+        Rect row = rowRect(index);
+        return row == null ? null : new Rect(row.right() - 18, row.y() + 1, 16, 16);
+    }
+
+    private Component headingText() {
+        if (autosaveOpen) return ui.tr("autosave_title");
+        Font font = ui.mc.font;
+        if (onCardPage())
+            return several() || selectedArea() == null
+                    ? ui.tr("chosen", selectedAreaIds.size())
+                    : Component.literal(Skin.fit(font, selectedArea().name(), 190));
+        if (tab.equals(ALL)) return ui.tr("tab_all");
+        if (tab.equals(UNGROUPED)) return ui.tr("group_none");
+        Group group = ui.groupsWindow.findGroup(tab);
+        return group == null ? ui.tr("tab_all") : Component.literal(Skin.fit(font, group.name(), 118));
+    }
+
+    private boolean inTab(Area area) {
+        if (tab.equals(ALL)) return true;
+        Group group = ui.groupsWindow.findGroup(area.groupId());
+        return tab.equals(UNGROUPED)
+                ? group == null
+                : group != null && group.id().equals(tab);
     }
 
     /**
-     * The search field's place: between the checked count and the order button, over the count when the list column
-     * is narrow.
-     */
-    private static Span areaSearchSpan(int x, int col) {
-        int end = x + 14 + col - 134;
-        int start = end - (x + 92) >= 60 ? x + 92 : x + 12;
-        return new Span(start, end - start);
-    }
-
-    /**
-     * Areas in the Areas window's display order, matching the search; rows, Shift ranges, Select all and scrolling all
-     * use it. Cached per store state, sort and search.
+     * The areas of the current tab in the chosen order, matching the search; rows, Shift ranges, Select all and
+     * scrolling all use it. Cached per store state, tab, order and search.
      */
     List<Area> displayedAreas() {
+        if (!tab.equals(ALL) && !tab.equals(UNGROUPED) && ui.groupsWindow.findGroup(tab) == null) tab = ALL;
         String query = areaSearch == null ? "" : areaSearch.getValue().trim().toLowerCase(Locale.ROOT);
-        if (ui.areaStore.state() != sortedState || areaSort != sortedBy || !query.equals(sortedQuery)) {
+        if (ui.areaStore.state() != sortedState
+                || areaSort != sortedBy
+                || !query.equals(sortedQuery)
+                || !tab.equals(sortedTab)) {
             sortedState = ui.areaStore.state();
             sortedBy = areaSort;
             sortedQuery = query;
+            sortedTab = tab;
             sortedAreas = sortAreas(sortedState.areas()).stream()
+                    .filter(this::inTab)
                     .filter(area -> area.name().toLowerCase(Locale.ROOT).contains(query))
                     .toList();
         }
@@ -530,21 +597,6 @@ final class AreasWindow extends UiPart {
         return switch (areaSort) {
             case LAYER -> stored;
             case NAME -> stored.stream().sorted(byName).toList();
-            // Grouped areas by group name, then ungrouped ones.
-            case GROUP ->
-                stored.stream()
-                        .sorted(Comparator.<Area, Boolean>comparing(a -> ui.groupsWindow.findGroup(a.groupId()) == null)
-                                .thenComparing((a, b) -> ui.groupsWindow.findGroup(a.groupId()) == null
-                                        ? 0
-                                        : collator.compare(
-                                                ui.groupsWindow
-                                                        .findGroup(a.groupId())
-                                                        .name(),
-                                                ui.groupsWindow
-                                                        .findGroup(b.groupId())
-                                                        .name()))
-                                .thenComparing(byName))
-                        .toList();
             // Shown first; an area hidden by itself or by its group counts as hidden.
             case VISIBILITY ->
                 stored.stream()
@@ -559,462 +611,622 @@ final class AreasWindow extends UiPart {
         return area.visible() && (group == null || group.visible());
     }
 
-    private String selectedGroupName() {
-        List<Area> areas = selectedAreas();
-        if (areas.isEmpty()) return ui.tr("group_none").getString();
-        String id = areas.get(0).groupId();
-        if (areas.stream().anyMatch(area -> !Objects.equals(id, area.groupId())))
-            return ui.tr("group_mixed").getString();
-        Group group = ui.groupsWindow.findGroup(id);
-        return group == null ? ui.tr("group_none").getString() : group.name();
+    void chooseTab(String next) {
+        ui.areaEdits.flushDraft();
+        tab = next;
+        areaScroll = 0;
+        int index = tabs().indexOf(next);
+        tabScroll = Math.max(index - TABS + 1, Math.min(tabScroll, Math.max(0, index)));
     }
 
-    void renderAreasDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        if (areaDeleteConfirmation) {
-            g.centeredText(
-                    ui.mc.font, ui.tr("area_delete_confirm", selectedAreas().size()), x + w / 2, y + h / 2 - 12, -1);
-            g.centeredText(ui.mc.font, ui.tr("area_delete_undoable"), x + w / 2, y + h / 2 + 6, Theme.TEXT_MUTED);
+    /** A left press on the map beside the window: the area under it is chosen; Ctrl or Shift adds it. */
+    void pickOnMap(double x, double y, int modifiers) {
+        MapBridge.Frame frame = ui.checkedFrame();
+        if (frame == null || autosaveOpen) return;
+        ui.areaEdits.flushDraft();
+        Area area = areaAt(frame, x, y);
+        boolean add =
+                (modifiers & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER | InputConstants.MOD_SHIFT)) != 0;
+        if (!add) selectedAreaIds.clear();
+        if (area == null) areaId = lastOf(selectedAreaIds);
+        else if (add && selectedAreaIds.remove(area.id())) areaId = lastOf(selectedAreaIds);
+        else {
+            selectedAreaIds.add(area.id());
+            areaId = areaAnchorId = area.id();
+            scrollTo(area);
+        }
+        syncNameField();
+        ui.focus(null);
+    }
+
+    private void pressRow(Area area, MouseButtonEvent event) {
+        ui.areaEdits.flushDraft();
+        boolean toggle = (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0;
+        boolean range = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
+        boolean plain = !toggle && !range;
+        // A second plain click on a row shows the area; 500 ms as for sides and vertices on the map.
+        boolean again = plain && area.id().equals(lastRowId) && Util.getMillis() - lastRowAt < 500;
+        lastRowId = plain && !again ? area.id() : null;
+        lastRowAt = Util.getMillis();
+        if (again) {
+            showArea(area);
             return;
         }
-        int col = (w - 36) / 2, right = x + w - col - 12;
         List<Area> areas = displayedAreas();
-        int rows = visibleAreaDialogRows(h);
-        Span search = areaSearchSpan(x, col);
-        if (search.x() > x + 12 || !search.fits())
-            g.text(
-                    ui.mc.font,
-                    ui.mc.font.plainSubstrByWidth(
-                            ui.tr("area_list_count", selectedAreaIds.size()).getString(), 76),
-                    x + 12,
-                    y + 34,
-                    Theme.TEXT_MUTED);
-        g.fill(x + 10, y + 46, x + 14 + col, y + h - 98, Theme.LIST_BACKGROUND);
-        if (areas.isEmpty())
-            g.text(
-                    ui.mc.font,
-                    ui.tr(ui.areas().isEmpty() ? "areas_empty" : "area_search_empty"),
-                    x + 16,
-                    y + 54,
-                    Theme.TEXT_MUTED);
-        for (int i = 0; i < rows && i + areaScroll < areas.size(); i++) {
-            Area area = areas.get(i + areaScroll);
-            int rowY = y + 48 + i * 20;
-            boolean checked = selectedAreaIds.contains(area.id());
-            if (checked) g.fill(x + 10, rowY, x + 14 + col, rowY + 20, Theme.ROW_CHECKED);
-            g.outline(x + 14, rowY + 4, 9, 9, checked ? ACCENT : Theme.INACTIVE);
-            if (checked) g.text(ui.mc.font, "x", x + 16, rowY + 4, ACCENT);
-            g.fill(x + 28, rowY + 4, x + 34, rowY + 10, 0xFF000000 | area.color());
-            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(area.name(), col - 30), x + 39, rowY + 1, -1);
-            g.text(
-                    ui.mc.font,
-                    ui.mc.font.plainSubstrByWidth(areaVisibilityDescription(area), col - 30),
-                    x + 39,
-                    rowY + 11,
-                    Theme.TEXT_MUTED);
+        int index = areas.indexOf(area), anchor = -1;
+        for (int i = 0; i < areas.size(); i++) if (areas.get(i).id().equals(areaAnchorId)) anchor = i;
+        pendingOnly = null;
+        // Like file managers: Ctrl/Cmd toggles one row, Shift checks the range from the last plainly clicked row,
+        // and both together add that range. A press on one of several chosen rows may be the start of dragging them
+        // all, so it chooses that row alone only when let go.
+        if (range && anchor >= 0) {
+            if (!toggle) selectedAreaIds.clear();
+            for (int i = Math.min(anchor, index); i <= Math.max(anchor, index); i++)
+                selectedAreaIds.add(areas.get(i).id());
+        } else if (plain && several() && selectedAreaIds.contains(area.id())) {
+            pendingOnly = area.id();
+            areaAnchorId = area.id();
+        } else {
+            if (!toggle) selectedAreaIds.clear();
+            if (!selectedAreaIds.remove(area.id()) || !toggle) selectedAreaIds.add(area.id());
+            areaAnchorId = area.id();
         }
-        if (ui.autosave.enabled()) {
-            String indicator = "● " + ui.tr("autosave_indicator").getString();
-            g.text(ui.mc.font, indicator, x + w - 36 - ui.mc.font.width(indicator), y + h - 20, ACCENT);
+        areaId = selectedAreaIds.contains(area.id()) ? area.id() : lastOf(selectedAreaIds);
+        syncNameField();
+        ui.focus(null);
+        if (!plain) return;
+        held = Held.ROW;
+        pressX = dragX = event.x();
+        pressY = dragY = event.y();
+        dragged = new LinkedHashSet<>(selectedAreaIds);
+    }
+
+    private double dragX, dragY;
+
+    private void stopDrag() {
+        held = Held.NONE;
+        dragging = false;
+        dragged = Set.of();
+        pendingOnly = null;
+    }
+
+    private void dragTo(double x, double y) {
+        if (held == Held.SLIDER) slide(x);
+        if (held != Held.ROW) return;
+        dragX = x;
+        dragY = y;
+        if (!dragging && Math.hypot(x - pressX, y - pressY) > 4) dragging = true;
+    }
+
+    /** The tab a held row would be dropped on, or -1. */
+    private int dropTab() {
+        if (!dragging) return -1;
+        List<String> tabs = tabs();
+        for (int i = 0; i < tabs.size(); i++) {
+            Rect t = tabRect(i);
+            if (!tabs.get(i).equals(ALL) && t != null && t.contains(dragX, dragY)) return i;
         }
-        if (autosaveOpen) {
-            g.text(ui.mc.font, ui.tr("autosave_title"), right, y + 34, ACCENT);
-            g.text(
-                    ui.mc.font,
-                    ui.mc.font.plainSubstrByWidth(ui.tr("autosave_hint").getString(), col),
-                    right,
-                    y + 68 + 20 * autosaveFields.size() + 4,
-                    Theme.TEXT_MUTED);
-            renderManagementStatus(g, x, y, w, h, "areas_selection_hint");
+        return -1;
+    }
+
+    private void releaseAt(double x, double y) {
+        if (held == Held.SLIDER) {
+            held = Held.NONE;
+            ui.areaEdits.stage(ModSettings.Field.OPACITY);
             return;
         }
-        g.text(ui.mc.font, ui.tr("area_name_label"), right, y + 34, Theme.TEXT_MUTED);
-        int selectedTop = selectedSectionTop(y, h);
-        dialogSection(g, ui.tr("selected_header"), right, selectedTop, col);
-        placeAreaInfo(y, h, right, g, col);
-        renderManagementStatus(g, x, y, w, h, "areas_selection_hint");
-    }
-
-    /** Save stays under Edit and Export unless autosave covers every waiting change. */
-    private boolean areaSaveShown() {
-        return !ui.autosave.enabled() || ui.areaEdits.areaDraft.needsSave(ui.autosave);
-    }
-
-    /** The area's details follow its buttons and close the gap a hidden Save leaves. */
-    private int areaInfoTop(int y) {
-        return y + (areaSaveShown() ? 152 : 132);
-    }
-
-    /** The Selected section sits at the bottom of the column, clear of the territory's own controls. */
-    private int selectedSectionTop(int y, int h) {
-        return Math.max(y + h - 84, areaInfoTop(y) + 4);
-    }
-
-    /** Values joined by " · ", each followed by the copy button at the same index (if any). */
-    record MetricLine(List<String> parts, List<Button> copies) {}
-
-    private static final String METRIC_SEPARATOR = " · ";
-    private static final int COPY_SIZE = 10;
-
-    private int metricWidth(MetricLine line) {
-        int width = 0;
-        for (int i = 0; i < line.parts().size(); i++) {
-            if (i > 0) width += ui.mc.font.width(METRIC_SEPARATOR);
-            width += ui.mc.font.width(line.parts().get(i)) + (i < line.copies().size() ? 3 + COPY_SIZE : 0);
-        }
-        return width;
-    }
-
-    private MetricLine fitMetricLine(MetricLine line, int width) {
-        if (metricWidth(line) <= width) return line;
-        int textWidth = line.parts().stream().mapToInt(ui.mc.font::width).sum();
-        int available = Math.max(
-                0,
-                width
-                        - (line.parts().size() - 1) * ui.mc.font.width(METRIC_SEPARATOR)
-                        - Math.min(line.parts().size(), line.copies().size()) * (3 + COPY_SIZE));
-        List<String> fitted = new ArrayList<>();
-        int remaining = available;
-        for (int i = 0; i < line.parts().size(); i++) {
-            String part = line.parts().get(i);
-            int budget = i == line.parts().size() - 1
-                    ? remaining
-                    : textWidth == 0 ? 0 : (int) ((long) available * ui.mc.font.width(part) / textWidth);
-            String text = ui.mc.font.width(part) <= budget
-                    ? part
-                    : budget < ui.mc.font.width("…")
-                            ? ""
-                            : ui.mc.font
-                                            .plainSubstrByWidth(part, budget - ui.mc.font.width("…"))
-                                            .stripTrailing() + "…";
-            fitted.add(text);
-            remaining -= ui.mc.font.width(text);
-        }
-        return new MetricLine(fitted, line.copies());
-    }
-
-    /** Puts each copy button right after its value; buttons without a value on this line are hidden. */
-    void placeMetricLine(MetricLine line, int x, int y, int width) {
-        line = fitMetricLine(line, width);
-        for (int i = 0; i < line.copies().size(); i++)
-            if (i >= line.parts().size()) line.copies().get(i).visible = false;
-        for (int i = 0; i < line.parts().size(); i++) {
-            if (i > 0) x += ui.mc.font.width(METRIC_SEPARATOR);
-            x += ui.mc.font.width(line.parts().get(i));
-            if (i < line.copies().size()) {
-                place(line.copies().get(i), x + 3, y - 1, COPY_SIZE, COPY_SIZE);
-                x += 3 + COPY_SIZE;
+        if (held != Held.ROW) return;
+        dragTo(x, y);
+        if (dragging) {
+            int target = dropTab();
+            Set<String> ids = dragged;
+            if (target >= 0) {
+                String to = tabs().get(target);
+                if (to.equals(NEW_GROUP)) newGroup(ids);
+                else moveTo(ids, to.equals(UNGROUPED) ? null : to);
             }
-        }
-    }
-
-    void drawMetricLine(GuiGraphicsExtractor g, MetricLine line, int x, int y, int width, int color) {
-        line = fitMetricLine(line, width);
-        for (int i = 0; i < line.parts().size(); i++) {
-            if (i > 0) {
-                g.text(ui.mc.font, METRIC_SEPARATOR, x, y, color);
-                x += ui.mc.font.width(METRIC_SEPARATOR);
+        } else {
+            Area only = area(pendingOnly);
+            if (only != null) {
+                checkOnly(only);
+                syncNameField();
             }
-            g.text(ui.mc.font, line.parts().get(i), x, y, color);
-            x += ui.mc.font.width(line.parts().get(i));
-            if (i < line.copies().size()) x += 3 + COPY_SIZE;
+            // On the low screen a plain click opens the card's page.
+            if (paged() && !selectedAreaIds.isEmpty()) cardPage = true;
+        }
+        stopDrag();
+    }
+
+    /** Puts the areas into a group, or with null out of their groups, as one undo step. */
+    private void moveTo(Set<String> ids, String groupId) {
+        if (ui.loadFailed) return;
+        Group group = ui.groupsWindow.findGroup(groupId);
+        List<Area> areas = ui.areas().stream()
+                .map(a -> ids.contains(a.id()) ? a.withGroup(groupId) : a)
+                .toList();
+        if (ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_update"))
+            ui.say(
+                    "group_assigned",
+                    ids.size(),
+                    group == null ? ui.tr("group_none").getString() : group.name());
+    }
+
+    private String freeGroupName() {
+        String first = ui.tr("group_default_name", 1).getString();
+        for (int i = 1; ; i++) {
+            String name = ui.tr("group_default_name", i).getString();
+            // A translation without the number would give the same name for ever.
+            if (i > 1 && name.equals(first)) name += " " + i;
+            String next = name;
+            if (ui.groups().stream().noneMatch(g -> g.name().equalsIgnoreCase(next))) return next;
         }
     }
 
-    private List<String> dimensionParts(SelectionBounds bounds) {
-        return List.of(
-                ui.tr("width", bounds.width()).getString(),
-                ui.tr("length", bounds.length()).getString());
+    /** A group under the first free default name, holding the areas, as one undo step. */
+    private void newGroup(Set<String> ids) {
+        if (ui.loadFailed) return;
+        String name = freeGroupName();
+        Group group = new Group(UUID.randomUUID().toString(), name, true);
+        List<Group> groups = new ArrayList<>(ui.groups());
+        groups.add(group);
+        List<Area> areas = ui.areas().stream()
+                .map(a -> ids.contains(a.id()) ? a.withGroup(group.id()) : a)
+                .toList();
+        if (ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, groups), "group_create"))
+            ui.say("group_created", group.name());
     }
 
-    /** The area two checked shapes share; nothing when a route is among them, which has no inside. */
-    private List<MetricLine> overlapInfo() {
+    /** The group chosen in the card: an unsaved change until autosave or Save writes it. */
+    private void setGroup(String groupId) {
+        if (selectedAreaIds.isEmpty() || ui.loadFailed) return;
+        Group group = ui.groupsWindow.findGroup(groupId);
+        ui.areaEdits.areaDraft.groupSet = true;
+        ui.areaEdits.areaDraft.groupId = groupId;
+        ui.say(
+                ui.autosave.covers(ModSettings.Field.GROUP) ? "group_assigned" : "group_staged",
+                selectedAreaIds.size(),
+                group == null ? ui.tr("group_none").getString() : group.name());
+        ui.areaEdits.stage(ModSettings.Field.GROUP);
+    }
+
+    /** The group the chosen areas share or are about to get; null for none or for several. */
+    private String shownGroup() {
+        AreaDraft draft = ui.areaEdits.areaDraft;
+        if (draft.groupSet) return draft.groupId;
+        List<Area> areas = selectedAreas();
+        if (areas.isEmpty()
+                || areas.stream()
+                        .anyMatch(a -> !Objects.equals(a.groupId(), areas.get(0).groupId()))) return null;
+        return areas.get(0).groupId();
+    }
+
+    private String shownGroupName() {
+        Group group = ui.groupsWindow.findGroup(shownGroup());
+        if (group != null) return group.name();
+        List<Area> areas = selectedAreas();
+        boolean mixed = !ui.areaEdits.areaDraft.groupSet
+                && areas.stream().map(Area::groupId).distinct().count() > 1;
+        return ui.tr(mixed ? "group_mixed" : "group_none").getString();
+    }
+
+    private void openGroups() {
+        List<Dropdown.Choice> choices = new ArrayList<>();
+        int current = -1;
+        for (Group group : ui.groups()) {
+            if (group.id().equals(shownGroup())) current = choices.size();
+            choices.add(new Dropdown.Choice(Item.CHEST, Component.literal(group.name()), () -> setGroup(group.id())));
+        }
+        // With mixed groups nothing is chosen; otherwise "no group" is what an area in none shows.
+        if (current < 0 && shownGroupName().equals(ui.tr("group_none").getString())) current = choices.size();
+        choices.add(new Dropdown.Choice(Item.PAPER, ui.tr("group_none"), () -> setGroup(null)));
+        choices.add(
+                new Dropdown.Choice(Item.EMERALD, ui.tr("tab_new_group"), () -> newGroup(Set.copyOf(selectedAreaIds))));
+        ui.dropdown.open(bounds(groupAssign), choices, current);
+    }
+
+    private void openOrder() {
+        List<Dropdown.Choice> choices = new ArrayList<>();
+        for (AreaSort sort : AreaSort.values())
+            choices.add(new Dropdown.Choice(null, ui.tr(sort.key), () -> {
+                areaSort = sort;
+                areaScroll = 0;
+            }));
+        ui.dropdown.open(bounds(areaSortButton), choices, areaSort.ordinal());
+    }
+
+    /** What the card's picture can put on the clipboard. */
+    private void openCopies() {
+        Area area = selectedArea();
+        if (area == null) return;
+        boolean rectangle = area.geometry() instanceof RectangleGeometry,
+                closed = area.geometry().closed();
+        List<Dropdown.Choice> choices = new ArrayList<>();
+        for (AreaCopy copy : AreaCopy.values()) {
+            boolean offered = switch (copy) {
+                case NAME, NORTH_WEST, PERIMETER -> true;
+                case NORTH_EAST, SOUTH_WEST, SOUTH_EAST, WIDTH, LENGTH -> rectangle;
+                case AREA -> closed;
+            };
+            if (!offered) continue;
+            String key = copy == AreaCopy.NORTH_WEST && !rectangle ? "copy_coordinates_tooltip" : copy.tooltip;
+            choices.add(new Dropdown.Choice(null, ui.tr(key), () -> copy(copy)));
+        }
+        ui.dropdown.open(shapeRect(), choices, -1);
+    }
+
+    private static Rect bounds(AbstractWidget widget) {
+        return new Rect(widget.getX(), widget.getY(), widget.getWidth(), widget.getHeight());
+    }
+
+    void copy(AreaCopy copy) {
+        Area area = selectedAreas().size() == 1 ? selectedArea() : null;
+        if (area == null) return;
+        if (copy == AreaCopy.NAME) ui.selectionTip.copyToClipboard(area.name());
+        else if (copy.corner != null && area.geometry() instanceof RectangleGeometry)
+            ui.selectionTip.copyToClipboard(copy.corner.coordinates(area.bounds()));
+        else if (copy.metric != null) ui.selectionTip.copyMetric(copy.metric, area.geometry(), area.bounds());
+    }
+
+    private void copyValue(double value) {
+        ui.selectionTip.copyToClipboard(
+                ui.autosave.rounding() == ModSettings.Rounding.EXACT
+                        ? formatLength(value)
+                        : ui.selectionTip.rounded(value));
+    }
+
+    private double totalArea() {
+        return GroupsWindow.totalArea(selectedAreas());
+    }
+
+    private double totalPerimeter() {
+        return selectedAreas().stream()
+                .mapToDouble(a -> a.geometry().perimeter())
+                .sum();
+    }
+
+    /** The area two chosen shapes share; -1 unless exactly two closed ones are chosen. */
+    double overlap() {
         List<Area> two = selectedAreas();
         if (two.size() != 2
                 || !two.get(0).geometry().closed()
-                || !two.get(1).geometry().closed()) return List.of();
-        double shared = sharedArea(two);
-        return List.of(
-                shared > 0
-                        ? new MetricLine(
-                                List.of(ui.tr("area_overlap", formatLength(shared))
-                                        .getString()),
-                                List.of(overlapCopy))
-                        : new MetricLine(List.of(ui.tr("area_overlap_none").getString()), List.of()));
-    }
-
-    private static double sharedArea(List<Area> two) {
+                || !two.get(1).geometry().closed()) return -1;
         return two.get(0).geometry().sharedArea(two.get(1).geometry());
     }
 
-    List<Button> copyIcons() {
-        List<Button> icons = new ArrayList<>(areaCopies.values());
-        icons.add(overlapCopy);
-        return icons;
+    /** The color the card shows: the one not yet saved, or else the first chosen area's. */
+    private Area primary() {
+        List<Area> checked = selectedAreas();
+        return checked.size() == 1 ? selectedArea() : checked.isEmpty() ? null : checked.get(0);
     }
 
-    /** Details of the single checked area with copy buttons after the values; lines that do not fit are left out. */
-    private List<MetricLine> areaInfo(Area area) {
-        List<MetricLine> info = new ArrayList<>();
-        info.add(new MetricLine(List.of(areaVisibilityDescription(area)), List.of()));
-        SelectionBounds b = area.bounds();
-        if (!(area.geometry() instanceof RectangleGeometry))
-            info.add(new MetricLine(
-                    List.of(ui.tr("vertices_count", area.vertices().size()).getString()),
-                    List.of(copy(AreaCopy.NORTH_WEST))));
-        else {
-            info.add(new MetricLine(
-                    List.of(cornerText(b, Corner.NORTH_WEST), cornerText(b, Corner.NORTH_EAST)),
-                    List.of(copy(AreaCopy.NORTH_WEST), copy(AreaCopy.NORTH_EAST))));
-            info.add(new MetricLine(
-                    List.of(cornerText(b, Corner.SOUTH_WEST), cornerText(b, Corner.SOUTH_EAST)),
-                    List.of(copy(AreaCopy.SOUTH_WEST), copy(AreaCopy.SOUTH_EAST))));
-        }
-        if (area.geometry() instanceof RectangleGeometry)
-            info.add(new MetricLine(dimensionParts(b), List.of(copy(AreaCopy.WIDTH), copy(AreaCopy.LENGTH))));
-        if (!area.geometry().closed()) {
-            info.add(new MetricLine(
-                    List.of(ui.tr("route_length", formatLength(area.geometry().perimeter()))
-                            .getString()),
-                    List.of(copy(AreaCopy.PERIMETER))));
-            return info;
-        }
-        info.add(new MetricLine(
-                List.of(ui.tr(
-                                "area",
-                                SelectionDialogs.formatNumber(area.geometry().area()))
-                        .getString()),
-                List.of(copy(AreaCopy.AREA))));
-        info.add(new MetricLine(
-                List.of(ui.tr("perimeter", formatLength(area.geometry().perimeter()))
-                        .getString()),
-                List.of(copy(AreaCopy.PERIMETER))));
-        return info;
+    private void color(int color) {
+        Area area = primary();
+        if (area == null || ui.loadFailed) return;
+        // Choosing the color one area already has is no change to save.
+        ui.areaEdits.areaDraft.color = !several() && area.color() == color ? null : color;
+        ui.areaEdits.stage(ModSettings.Field.COLOR);
     }
 
-    private Button copy(AreaCopy copy) {
-        return areaCopies.get(copy);
+    private int opacity() {
+        Area area = primary();
+        Integer draft = ui.areaEdits.areaDraft.opacity;
+        return draft != null ? draft : area == null ? 0 : area.opacity();
     }
 
-    private String cornerText(SelectionBounds b, Corner corner) {
-        return ui.tr(corner.key, corner.coordinates(b)).getString();
+    private void setOpacity(int value) {
+        Area area = primary();
+        if (area == null || ui.loadFailed) return;
+        ui.areaEdits.areaDraft.opacity =
+                !several() && area.opacity() == value ? null : Math.max(0, Math.min(100, value));
     }
 
-    /** Lays out (g == null) or draws the area details. */
-    private void placeAreaInfo(int y, int h, int right, GuiGraphicsExtractor g, int col) {
-        Area area = selectedAreaIds.size() == 1 ? selectedArea() : null;
-        if (area != null && g == null)
-            areaCopies.forEach((copy, button) -> {
-                if (copy != AreaCopy.NAME) button.visible = false;
-            });
-        int lineY = areaInfoTop(y), limit = selectedSectionTop(y, h) - 6;
-        for (MetricLine line : area != null ? areaInfo(area) : overlapInfo()) {
-            if (lineY + 9 > limit) break;
-            if (g == null) {
-                for (Button copy : line.copies()) copy.visible = true;
-                placeMetricLine(line, right, lineY, col);
-            } else drawMetricLine(g, line, right, lineY, col, Theme.TEXT_MUTED);
-            lineY += 12;
-        }
+    private void slide(double x) {
+        Rect track = sliderTrack(ui.windows.dialogRect());
+        setOpacity((int) Math.round((x - track.x() - 4) / (track.width() - 8) * 100));
     }
 
-    /** A titled divider inside a window column. */
-    private void dialogSection(GuiGraphicsExtractor g, Component text, int x, int y, int width) {
-        g.text(ui.mc.font, text, x, y, Theme.TEXT_MUTED);
-        int start = x + 4 + ui.mc.font.width(text);
-        g.fill(start, y + 4, x + width, y + 5, Theme.BORDER);
+    /** Whether any chosen area has an inside to fill; routes have none. */
+    private boolean fills() {
+        return selectedAreas().stream().anyMatch(a -> a.geometry().closed());
     }
 
-    private String areaVisibilityDescription(Area area) {
-        Group group = ui.groupsWindow.findGroup(area.groupId());
-        if (!area.visible()) return ui.tr("area_state_hidden").getString();
-        if (group != null && !group.visible())
-            return ui.tr("area_hidden_by_group", group.name()).getString();
-        return ui.tr("area_state_shown").getString() + " · "
-                + (group == null ? ui.tr("group_none").getString() : group.name());
+    private void toggleShown(Area area) {
+        if (ui.loadFailed) return;
+        ui.areaEdits.flushDraft();
+        if (ui.areaEdits.changeArea(area, a -> a.withVisible(!area.visible())))
+            ui.say(area.visible() ? "areas_hidden" : "areas_shown", 1);
     }
 
-    void renderManagementStatus(GuiGraphicsExtractor g, int x, int y, int w, int h, String hint) {
-        String text = ui.message.isEmpty()
-                ? ui.tr(ui.loadFailed ? ui.loadFailedKey() : hint).getString()
-                : ui.message;
-        // In Areas the right half of the bottom row holds the autosave button.
-        int textWidth = ui.dialog == Dialog.AREAS ? (w - 36) / 2 : w - 24;
-        g.text(
-                ui.mc.font,
-                ui.mc.font.plainSubstrByWidth(text, textWidth),
-                x + 12,
-                y + h - 12,
-                ui.message.isEmpty() && !ui.loadFailed ? Theme.TEXT_MUTED : Theme.WARNING);
-    }
-
-    void clickAreaRow(MouseButtonEvent event, int x, int y, int w, int h) {
-        if (areaDeleteConfirmation) return;
-        int col = (w - 36) / 2;
-        int rows = visibleAreaDialogRows(h);
-        if (event.x() >= x + 10 && event.x() < x + 14 + col && event.y() >= y + 48 && event.y() < y + 48 + rows * 20) {
-            int index = areaScroll + (int) ((event.y() - y - 48) / 20);
-            List<Area> areas = displayedAreas();
-            if (index < areas.size()) {
-                Area area = areas.get(index);
-                ui.areaEdits.flushDraft();
-                // A second plain click on a row shows the area; 500 ms as for sides and vertices on the map.
-                boolean plain = event.x() >= x + 27
-                        && (event.modifiers()
-                                        & (InputConstants.MOD_CONTROL
-                                                | InputConstants.MOD_SUPER
-                                                | InputConstants.MOD_SHIFT))
-                                == 0;
-                boolean again = plain && area.id().equals(lastRowId) && Util.getMillis() - lastRowAt < 500;
-                lastRowId = plain && !again ? area.id() : null;
-                lastRowAt = Util.getMillis();
-                if (again) {
-                    showArea(area);
-                    return;
-                }
-                // Like file managers: Ctrl/Cmd (or the checkbox) toggles one row, Shift checks the range
-                // from the last plainly clicked row, and both together add that range.
-                boolean toggle = event.x() < x + 27
-                        || (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0;
-                boolean range = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
-                int anchor = -1;
-                for (int i = 0; i < areas.size(); i++) if (areas.get(i).id().equals(areaAnchorId)) anchor = i;
-                if (range && anchor >= 0) {
-                    if (!toggle) selectedAreaIds.clear();
-                    for (int i = Math.min(anchor, index); i <= Math.max(anchor, index); i++)
-                        selectedAreaIds.add(areas.get(i).id());
-                } else {
-                    if (!toggle) selectedAreaIds.clear();
-                    if (!selectedAreaIds.remove(area.id()) || !toggle) selectedAreaIds.add(area.id());
-                    areaAnchorId = area.id();
-                }
-                areaId = selectedAreaIds.contains(area.id()) ? area.id() : lastOf(selectedAreaIds);
-                syncNameField();
-                ui.focus(null);
+    private void wheel(int step, Rect r, double x, double y) {
+        if (autosaveOpen) return;
+        for (int i = 0; i < tabs().size(); i++) {
+            Rect t = tabRect(i);
+            if (t != null && t.contains(x, y)) {
+                tabScroll = Math.max(0, Math.min(tabScroll - step, tabs().size() - TABS));
+                return;
             }
         }
-    }
-
-    void layoutAreas(int x, int y, int w, int h, int buttonY) {
-        if (areaDeleteConfirmation) {
-            place(ui.confirm, x + w / 2 - 116, buttonY, 110, 18);
-            place(ui.cancel, x + w / 2 + 6, buttonY, 110, 18);
+        Rect track = sliderTrack(r);
+        if (cardShown()
+                && fills()
+                && x >= track.x() - 4
+                && x < track.right() + 26
+                && y >= track.y() - 2
+                && y < track.bottom() + 2) {
+            setOpacity(opacity() + step * 5);
+            ui.areaEdits.stage(ModSettings.Field.OPACITY);
             return;
         }
-        int col = (w - 36) / 2, right = x + w - col - 12, half = (col - 3) / 2;
-        place(ui.managementUndo, x + w - 232, y + 7, 22, 18);
-        place(ui.managementRedo, x + w - 207, y + 7, 22, 18);
-        place(ui.groupsWindow.manageGroups, x + w - 180, y + 7, 92, 18);
-        place(ui.managementClose, x + w - 82, y + 7, 70, 18);
-        place(autosaveButton, x + w - 30, y + h - 24, 18, 16);
-        if (autosaveOpen) {
-            place(autosaveToggle, right, y + 46, col, 18);
-            int row = 0;
-            for (Button button : autosaveFields.values()) place(button, right, y + 68 + 20 * row++, col, 18);
-            // The autosave hint follows the switches (renderAreasDialog), then copy rounding and Close.
-            place(roundingButton, right, y + 84 + 20 * row, col, 18);
-            place(autosaveClose, right, y + 104 + 20 * row, col, 18);
-        } else {
-            place(ui.field(DialogField.AREA_NAME), right, y + 46, col - 42, 18);
-            place(copy(AreaCopy.NAME), right + col - 39, y + 46, 18, 18);
-            place(areaShow, right + col - 18, y + 46, 18, 18);
-            place(groupAssign, right, y + 66, col, 18);
-            place(areaColor, right, y + 86, half, 18);
-            place(areaOpacity, right + half + 3, y + 86, col - half - 3, 18);
-            place(editShapeButton, right, y + 106, half, 18);
-            place(areaExportButton, right + half + 3, y + 106, col - half - 3, 18);
-            place(areaSaveChanges, right, y + 126, col, 18);
-            placeAreaInfo(y, h, right, null, col);
-            // "Selected" section: visibility and deletion of every checked area, apart from the territory above.
-            int selectedTop = selectedSectionTop(y, h);
-            place(areaVisibility, right, selectedTop + 12, half, 18);
-            place(deleteButton, right + half + 3, selectedTop + 12, col - half - 3, 18);
+        if (!onCardPage())
+            areaScroll = InputRouter.scrolled(areaScroll, step, displayedAreas().size(), rows());
+    }
+
+    private void clickAreas(MouseButtonEvent event, Rect r) {
+        if (autosaveOpen) return;
+        double x = event.x(), y = event.y();
+        if (!onCardPage()) {
+            List<String> tabs = tabs();
+            for (int i = 0; i < tabs.size(); i++) {
+                Rect t = tabRect(i);
+                if (t == null || !t.contains(x, y) || tabs.get(i).equals(NEW_GROUP)) continue;
+                boolean again = tabs.get(i).equals(tab);
+                chooseTab(tabs.get(i));
+                // A second click on a group's tab opens its window.
+                if (again && !tab.equals(ALL) && !tab.equals(UNGROUPED)) ui.groupsWindow.openGroup(tab);
+                return;
+            }
+            List<Area> areas = displayedAreas();
+            for (int i = 0; i < areas.size(); i++) {
+                Rect row = rowRect(i);
+                if (row == null || !row.contains(x, y)) continue;
+                if (eyeRect(i).contains(x, y)) toggleShown(areas.get(i));
+                else pressRow(areas.get(i), event);
+                return;
+            }
         }
-        place(areaRestore, right, y + h - 44, col, 16);
-        place(areaSortButton, x + 14 + col - 130, y + 27, 130, 16);
-        Span search = areaSearchSpan(x, col);
-        place(areaSearch, search.x(), y + 27, Math.max(1, search.width()), 16);
-        // A text field does not clip its hint, which would run under the order button.
-        areaSearch.setHint(Component.literal(
-                ui.mc.font.plainSubstrByWidth(ui.tr("area_search").getString(), Math.max(0, search.width() - 8))));
-        place(ui.transferWindow.areaExportFile, x + 12, y + h - 92, half, 18);
-        place(ui.transferWindow.areaImport, x + 15 + half, y + h - 92, col - half - 24, 18);
-        place(ui.transferWindow.transferFolderButton, x + 12 + col - 18, y + h - 92, 18, 18);
-        place(areaSelectAll, x + 12, y + h - 72, half, 18);
-        place(areaClearSelection, x + 15 + half, y + h - 72, col - half - 3, 18);
-        place(saveSelectionButton, x + 12, y + h - 52, col, 18);
-        int third = (col - 6) / 3;
-        place(areaMapVisibility, x + 12, y + h - 32, third, 18);
-        place(areaMinimapVisibility, x + 15 + third, y + h - 32, third, 18);
-        place(areaNames, x + 18 + 2 * third, y + h - 32, col - 6 - 2 * third, 18);
+        if (cardShown()) clickCard(x, y, r);
+    }
+
+    private void clickCard(double x, double y, Rect r) {
+        if (!several() && shapeRect().contains(x, y)) {
+            openCopies();
+            return;
+        }
+        if (several()) {
+            if (metricRect(0).contains(x, y)) copyValue(totalArea());
+            else if (metricRect(1).contains(x, y)) copyValue(totalPerimeter());
+            else if (metricRect(2).contains(x, y) && overlap() > 0) copyValue(overlap());
+        } else if (metricRect(0).contains(x, y))
+            copy(selectedArea() != null && !selectedArea().geometry().closed() ? AreaCopy.PERIMETER : AreaCopy.AREA);
+        else if (metricRect(1).contains(x, y)) copy(AreaCopy.PERIMETER);
+        if (ui.loadFailed) return;
+        int dye = ColorPick.dyeAt(r.x() + 8, dyesTop(r), x, y);
+        if (dye >= 0) color(dye);
+        Rect track = sliderTrack(r);
+        if (fills() && new Rect(track.x() - 4, track.y() - 2, track.width() + 8, track.height() + 4).contains(x, y)) {
+            held = Held.SLIDER;
+            slide(x);
+        }
+    }
+
+    private boolean areaKey(KeyEvent event) {
+        if (dragging && event.key() == InputConstants.KEY_ESCAPE) {
+            stopDrag();
+            return true;
+        }
+        boolean editing = ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field);
+        if (editing || autosaveOpen) return false;
+        if (event.key() == InputConstants.KEY_DELETE) {
+            confirmAreaDelete();
+            return true;
+        }
+        if (event.key() == InputConstants.KEY_A
+                && (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) {
+            selectAllAreas();
+            return true;
+        }
+        return false;
+    }
+
+    /** Deletes the chosen areas at once; the message that follows can undo it. */
+    void confirmAreaDelete() {
+        if (ui.checkedFrame() == null || !ui.enabled() || ui.dialog != Dialog.AREAS || ui.loadFailed) return;
+        if (delete(Set.copyOf(selectedAreaIds))) ui.focus(null);
+    }
+
+    /** Delete from the map's menu; the selection goes only when it was this area opened for editing. */
+    void deleteFromMenu(Area area) {
+        if (ui.checkedFrame() == null || ui.loadFailed) return;
+        // Before the deletion, so the message's Undo undoes the deletion and not the clearing.
+        if (area.id().equals(ui.state.source())) ui.reset();
+        delete(Set.of(area.id()));
+    }
+
+    private boolean delete(Set<String> ids) {
+        List<Area> areas = new ArrayList<>(ui.areas());
+        if (!areas.removeIf(area -> ids.contains(area.id()))) return false;
+        int count = ui.areas().size() - areas.size();
+        if (!ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_delete")) return false;
+        areaId = null;
+        selectedAreaIds.clear();
+        cardPage = false;
+        ui.areaEdits.areaDraft.clear();
+        ui.setDialogValue(DialogField.AREA_NAME, "");
+        ui.message = "";
+        ui.toasts.deleted(count);
+        // Deleted from the window, the area's shape stays on the map as a new selection.
+        ui.detachMissingSource();
+        return true;
+    }
+
+    private void selectAllAreas() {
+        ui.areaEdits.flushDraft();
+        selectedAreaIds.clear();
+        // With a search or in a group's tab, All checks the areas it shows.
+        List<Area> areas = displayedAreas();
+        for (Area area : areas) selectedAreaIds.add(area.id());
+        areaId = areas.isEmpty() ? null : areas.get(areas.size() - 1).id();
+        syncNameField();
+    }
+
+    private void clearAreaSelection() {
+        ui.areaEdits.flushDraft();
+        selectedAreaIds.clear();
+        areaId = null;
+        cardPage = false;
+        ui.setDialogValue(DialogField.AREA_NAME, "");
+    }
+
+    private void toggleArea() {
+        List<Area> targets = selectedAreas();
+        if (targets.isEmpty()) return;
+        boolean visible = targets.stream().noneMatch(Area::visible);
+        List<Area> areas = ui.areas().stream()
+                .map(a -> selectedAreaIds.contains(a.id()) ? a.withVisible(visible) : a)
+                .toList();
+        if (ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_update"))
+            ui.say(visible ? "areas_shown" : "areas_hidden", targets.size());
+    }
+
+    private void revert() {
+        ui.areaEdits.areaDraft.clear();
+        syncNameField();
+    }
+
+    /** Whether unsaved values wait for Save, which takes the place of the card's lower buttons. */
+    private boolean savePending() {
+        AreaDraft draft = ui.areaEdits.areaDraft;
+        return !draft.isEmpty() && (!ui.autosave.enabled() || draft.needsSave(ui.autosave));
+    }
+
+    void layoutAreas(int x, int y, int w, int h) {
+        Rect r = new Rect(x, y, w, h);
+        if (autosaveOpen) {
+            place(autosaveToggle, x + 8, y + 30, w - 16, 18);
+            int row = 0;
+            for (Button button : autosaveFields.values()) place(button, x + 8, y + 50 + 20 * row++, w - 16, 18);
+            place(roundingButton, x + 8, y + 180, w - 16, 18);
+            place(autosaveClose, x + 8, y + h - 28, w - 16, 20);
+            return;
+        }
+        if (onCardPage()) place(cardBack, x + w - 28, y + 7, 20, 18);
+        else {
+            int sort = Math.max(46, Math.min(90, areaSortButton.fittingWidth(ui.mc.font)));
+            place(areaSortButton, x + w - 8 - sort, y + 7, sort, 18);
+            place(ui.transferWindow.areaImport, x + w - 8 - sort - 23, y + 7, 20, 18);
+            place(autosaveButton, x + w - 8 - sort - 45, y + 7, 20, 18);
+            // The search field's frame reaches left of the field, around the magnifying glass.
+            place(areaSearch, x + 18, y + 30, w - 26, 18);
+            int lamps = lampsTop(r);
+            place(areaMapVisibility, x + 8, lamps, 56, 18);
+            place(areaMinimapVisibility, x + 66, lamps, 82, 18);
+            place(areaNames, x + 150, lamps, w - 158, 18);
+            place(openCard, x + 8, lamps + 20, w - 16, 18);
+            Rect plus = tabRect(tabs().size() - 1);
+            if (plus != null) place(ui.groupsWindow.manageGroups, plus.x(), plus.y(), plus.width(), plus.height());
+        }
+        place(areaRestore, x + 8, y + LIST_TOP + 30, w - 16, 20);
+        int c = cardTop(r), half = 107;
+        if (selectedAreaIds.isEmpty()) {
+            place(saveSelectionButton, x + 8, paged() ? lampsTop(r) + 20 : c + 50, w - 16, paged() ? 18 : 20);
+            place(areaSelectAll, x + 8, c + 73, half, 20);
+            place(ui.transferWindow.areaExportFile, x + 119, c + 73, half, 20);
+        } else if (!several()) {
+            place(ui.field(DialogField.AREA_NAME), x + 95, c, 131, 18);
+            place(groupAssign, x + 95, c + 22, 131, 18);
+            place(editShapeButton, x + 8, c + 142, 70, 20);
+            place(areaExportButton, x + 81, c + 142, 70, 20);
+            place(deleteButton, x + 154, c + 142, 72, 20);
+            place(areaSaveChanges, x + 8, c + 142, half, 20);
+            place(areaRevert, x + 119, c + 142, half, 20);
+        } else {
+            place(areaVisibility, x + 8, c + 124, half, 20);
+            place(ui.transferWindow.areaExportFile, x + 119, c + 124, half, 20);
+            place(areaClearSelection, x + 8, c + 148, half, 20);
+            place(deleteButton, x + 119, c + 148, half, 20);
+            place(areaSaveChanges, x + 8, c + 148, half, 20);
+            place(areaRevert, x + 119, c + 148, half, 20);
+        }
     }
 
     void showAreaWidgets() {
-        if (areaDeleteConfirmation) ui.show(true, ui.confirm, ui.cancel);
+        if (autosaveOpen) {
+            ui.show(true, autosaveToggle, autosaveClose, roundingButton);
+            roundingButton.setMessage(SettingsScreen.roundingLabel(ui.autosave.rounding()));
+            ui.show(true, autosaveFields.values().toArray(AbstractWidget[]::new));
+            return;
+        }
+        if (onCardPage()) ui.show(true, cardBack);
         else {
             ui.show(
                     true,
-                    ui.managementClose,
-                    ui.groupsWindow.manageGroups,
-                    ui.managementUndo,
-                    ui.managementRedo,
-                    saveSelectionButton,
-                    ui.transferWindow.areaExportFile,
-                    ui.transferWindow.areaImport,
-                    ui.transferWindow.transferFolderButton,
                     areaSortButton,
                     areaSearch,
-                    areaSelectAll,
-                    areaClearSelection,
+                    ui.transferWindow.areaImport,
+                    autosaveButton,
                     areaMapVisibility,
                     areaMinimapVisibility,
-                    areaNames,
-                    autosaveButton);
-            Rect r = ui.windows.dialogRect();
-            areaSearch.visible = areaSearchSpan(r.x(), (r.width() - 36) / 2).fits();
-            if (autosaveOpen) {
-                ui.show(true, autosaveToggle, autosaveClose, roundingButton);
-                roundingButton.setMessage(SettingsScreen.roundingLabel(ui.autosave.rounding()));
-                ui.show(true, autosaveFields.values().toArray(AbstractWidget[]::new));
-            } else {
-                ui.show(
-                        true,
-                        ui.field(DialogField.AREA_NAME),
-                        groupAssign,
-                        editShapeButton,
-                        areaExportButton,
-                        deleteButton,
-                        areaVisibility,
-                        areaColor,
-                        areaOpacity);
-                // Save disappears under autosave unless a change outside its fields still waits.
-                ui.show(areaSaveShown(), areaSaveChanges);
-                ui.show(
-                        selectedAreaIds.size() == 1 && selectedArea() != null,
-                        areaCopies.values().toArray(AbstractWidget[]::new));
-                overlapCopy.visible = false;
-                areaShow.visible = copy(AreaCopy.NAME).visible;
-            }
+                    areaNames);
+            ui.show(tabRect(tabs().size() - 1) != null, ui.groupsWindow.manageGroups);
+            ui.show(paged() && !selectedAreaIds.isEmpty(), openCard);
         }
-        areaRestore.visible = !areaDeleteConfirmation && ui.areaStore.canRestore();
+        areaRestore.visible = !onCardPage() && ui.areaStore.canRestore();
+        if (!cardShown()) {
+            // The low screen's list page has room for one button under the lamps only.
+            if (selectedAreaIds.isEmpty()) {
+                ui.show(true, saveSelectionButton);
+                ui.show(!paged(), areaSelectAll, ui.transferWindow.areaExportFile);
+            }
+            return;
+        }
+        boolean pending = savePending();
+        if (!several()) {
+            ui.show(true, ui.field(DialogField.AREA_NAME), groupAssign);
+            ui.show(!pending, editShapeButton, areaExportButton, deleteButton);
+        } else {
+            ui.show(true, areaVisibility, ui.transferWindow.areaExportFile);
+            ui.show(!pending, areaClearSelection, deleteButton);
+        }
+        ui.show(pending, areaSaveChanges, areaRevert);
+        ui.colorPick.layout();
     }
 
     void updateAreaWidgets() {
         List<Area> checked = selectedAreas();
-        int selectedCount = checked.size();
-        boolean singleArea = selectedCount == 1;
-        Area area = selectedArea();
+        int count = checked.size();
+        Area area = count == 1 ? selectedArea() : null;
         boolean editingThis = area != null && Objects.equals(area.id(), ui.state.source());
         boolean route = area != null && !area.geometry().closed();
-        editShapeButton.active = singleArea && !editingThis && !route;
-        editShapeButton.setMessage(ui.tr(editingThis ? "area_editing_now" : "area_edit"));
-        areaSaveChanges.active = !ui.areaEdits.areaDraft.isEmpty() && selectedCount > 0 && !ui.loadFailed;
-        for (Button copy : areaCopies.values()) copy.active = singleArea;
-        ui.tip(
-                copy(AreaCopy.NORTH_WEST),
-                ui.tr(
-                        area != null && !(area.geometry() instanceof RectangleGeometry)
-                                ? "copy_coordinates_tooltip"
-                                : "copy_corner_nw_tooltip"));
+        editShapeButton.active = area != null && !editingThis && !route;
+        editShapeButton.setMessage(ui.tr(editingThis ? "area_editing_now" : "button_borders"));
+        areaExportButton.active = area != null && !route && !ui.loadFailed && !ui.mapExport.exportRunning;
+        deleteButton.active = count > 0 && !ui.loadFailed;
+        deleteButton.setMessage(count > 1 ? ui.tr("button_delete_count", count) : ui.tr("button_delete"));
+        areaSaveChanges.active = !ui.areaEdits.areaDraft.isEmpty() && count > 0 && !ui.loadFailed;
+        areaRevert.active = areaSaveChanges.active;
+        boolean hide = checked.stream().anyMatch(Area::visible);
+        areaVisibility.active = count > 0 && !ui.loadFailed;
+        areaVisibility.setMessage(ui.tr(hide ? "button_hide" : "button_show"));
+        areaVisibility.item = hide ? Item.EYE : Item.EYEOFF;
+        groupAssign.active = count > 0 && !ui.loadFailed;
+        groupAssign.item = ui.groupsWindow.findGroup(shownGroup()) == null ? Item.PAPER : Item.CHEST;
+        groupAssign.setMessage(Component.literal(shownGroupName() + (ui.areaEdits.areaDraft.groupSet ? " *" : "")));
+        areaClearSelection.active = count > 0;
+        areaSelectAll.active =
+                !ui.loadFailed && displayedAreas().stream().anyMatch(a -> !selectedAreaIds.contains(a.id()));
+        saveSelectionButton.active = ui.state.phase() == SelectionState.Phase.SELECTED && !ui.dirty && !ui.loadFailed;
+        ui.field(DialogField.AREA_NAME).active = count == 1 && !ui.loadFailed;
+        ui.transferWindow.areaExportFile.active = !ui.loadFailed && !ui.areas().isEmpty();
+        ui.transferWindow.areaExportFile.setMessage(ui.tr(count > 0 ? "button_to_file" : "areas_export"));
+        ui.transferWindow.areaImport.active = !ui.loadFailed;
+        areaSortButton.setMessage(ui.tr(areaSort.key));
+        openCard.setMessage(Component.literal(ui.tr("chosen", count).getString() + " ›"));
+        State state = ui.areaStore.state();
+        areaMapVisibility.on = state.showOnMap();
+        areaMinimapVisibility.on = state.showOnMinimap();
+        areaNames.on = state.showNames();
+        areaMapVisibility.active = areaMinimapVisibility.active = areaNames.active = !ui.loadFailed;
+        autosaveButton.on = false;
         autosaveToggle.setMessage(ui.tr(ui.autosave.enabled() ? "autosave_on" : "autosave_off"));
         autosaveFields.forEach((field, button) -> {
             button.setMessage(ui.tr(
@@ -1023,50 +1235,6 @@ final class AreasWindow extends UiPart {
                     ui.tr(ui.autosave.includes(field) ? "state_on" : "state_off")));
             button.active = ui.autosave.enabled();
         });
-        areaExportButton.active = singleArea && !route && !ui.loadFailed && !ui.mapExport.exportRunning;
-        deleteButton.active = selectedCount > 0 && !ui.loadFailed;
-        areaColor.active = selectedCount > 0 && !ui.loadFailed;
-        areaOpacity.active = areaColor.active && !route;
-        areaVisibility.active = selectedCount > 0 && !ui.loadFailed;
-        groupAssign.active = selectedCount > 0 && !ui.loadFailed;
-        saveSelectionButton.active = ui.state.phase() == SelectionState.Phase.SELECTED && !ui.dirty && !ui.loadFailed;
-        ui.field(DialogField.AREA_NAME).active = singleArea && !ui.loadFailed;
-        ui.transferWindow.areaExportFile.active = !ui.loadFailed && !ui.areas().isEmpty();
-        ui.transferWindow.areaExportFile.setMessage(
-                selectedCount > 0 ? ui.tr("areas_export_count", selectedCount) : ui.tr("areas_export"));
-        ui.transferWindow.areaImport.active = !ui.loadFailed;
-        areaSortButton.setMessage(ui.tr("area_sort_" + areaSort.name().toLowerCase(Locale.ROOT)));
-        boolean hideAreas = checked.stream().anyMatch(Area::visible);
-        areaVisibility.setMessage(ui.tr(hideAreas ? "area_hide_selected" : "area_show_selected", selectedCount));
-        // Unsaved values show with a trailing asterisk until Save or autosave writes them.
-        Area primary = area != null ? area : checked.isEmpty() ? null : checked.get(0);
-        areaOpacity.setMessage(
-                primary == null
-                        ? ui.tr("area_fill")
-                        : Component.literal((ui.areaEdits.areaDraft.opacity != null
-                                        ? ui.areaEdits.areaDraft.opacity
-                                        : primary.opacity())
-                                + "%" + (ui.areaEdits.areaDraft.opacity != null ? " *" : "")));
-        String draftGroup = !ui.areaEdits.areaDraft.groupSet
-                ? selectedGroupName()
-                : ui.groupsWindow.findGroup(ui.areaEdits.areaDraft.groupId) == null
-                        ? ui.tr("group_none").getString()
-                        : ui.groupsWindow
-                                .findGroup(ui.areaEdits.areaDraft.groupId)
-                                .name();
-        groupAssign.setMessage(Component.literal(
-                ui.tr("area_group_button", draftGroup).getString() + (ui.areaEdits.areaDraft.groupSet ? " *" : "")));
-        areaColor.setMessage(Component.literal(
-                ui.tr("area_color").getString() + (ui.areaEdits.areaDraft.color != null ? " *" : "")));
-        areaMapVisibility.setMessage(ui.tr(ui.areaStore.state().showOnMap() ? "area_map_on" : "area_map_off"));
-        areaMinimapVisibility.setMessage(
-                ui.tr(ui.areaStore.state().showOnMinimap() ? "area_minimap_on" : "area_minimap_off"));
-        areaNames.setMessage(ui.tr(ui.areaStore.state().showNames() ? "area_names_on" : "area_names_off"));
-        areaMapVisibility.active = areaMinimapVisibility.active = areaNames.active = !ui.loadFailed;
-        deleteButton.setMessage(ui.tr("area_delete_count", selectedCount));
-        areaSelectAll.active =
-                !ui.loadFailed && displayedAreas().stream().anyMatch(a -> !selectedAreaIds.contains(a.id()));
-        areaClearSelection.active = selectedCount > 0;
         ui.tip(saveSelectionButton, ui.tr(ui.loadFailed ? ui.loadFailedKey() : "area_save_tooltip"));
     }
 
@@ -1080,16 +1248,34 @@ final class AreasWindow extends UiPart {
         saveSelectionButton = ui.button("area_save_selection", () -> {
             ui.newAreaWindow.openAreaNameDialog(Dialog.AREAS);
         });
-        editShapeButton = ui.button("area_edit", "area_edit_tooltip", () -> loadArea(selectedArea()));
-        areaShow = ui.iconButton("area_show_tooltip", () -> showArea(selectedArea()));
+        editShapeButton = skin(Skin.Kind.NORMAL, Item.FEATHER, "button_borders", () -> loadArea(selectedArea()));
+        ui.tip(editShapeButton, ui.tr("area_edit_tooltip"));
+        areaExportButton = skin(Skin.Kind.NORMAL, Item.PAINT, "button_png", () -> ui.mapExport.exportSelectedArea());
+        ui.tip(areaExportButton, ui.tr("area_export_tooltip"));
+        deleteButton = skin(Skin.Kind.DANGER, Item.LAVA, "button_delete", this::confirmAreaDelete);
+        areaSaveChanges =
+                skin(Skin.Kind.PRIMARY, Item.EMERALD, "button_save", () -> ui.areaEdits.commitDraft(field -> true));
+        areaRevert = skin(Skin.Kind.NORMAL, null, "button_revert", this::revert);
+        areaVisibility = skin(Skin.Kind.NORMAL, Item.EYE, "button_hide", this::toggleArea);
+        ui.tip(areaVisibility, ui.tr("area_visibility_rules"));
+        areaSelectAll = ui.button("area_select_all", "area_select_all_tooltip", this::selectAllAreas);
+        areaClearSelection = skin(Skin.Kind.NORMAL, null, "button_unselect", this::clearAreaSelection);
         areaRestore = ui.button("area_restore", "area_restore_tooltip", ui.areaEdits::restoreAreas);
-        deleteButton = ui.button("area_delete", "area_delete_tooltip", this::deleteArea);
-        areaSaveChanges = ui.button(
-                "area_save_changes", "area_save_changes_tooltip", () -> ui.areaEdits.commitDraft(field -> true));
-        autosaveButton = ui.iconButton("autosave_tooltip", () -> {
-            autosaveOpen = !autosaveOpen;
+        openCard = ui.add(new SkinButton(SkinButton.Look.BUTTON, null, Component.empty(), button -> cardPage = true));
+        cardBack = ui.add(new SkinButton(SkinButton.Look.BUTTON, null, Component.empty(), button -> cardPage = false));
+        cardBack.glyph = PixelIcons.LEFT;
+        areaSortButton =
+                ui.add(new SkinButton(SkinButton.Look.DROPDOWN, null, ui.tr(areaSort.key), button -> openOrder()));
+        groupAssign = ui.add(
+                new SkinButton(SkinButton.Look.DROPDOWN, Item.PAPER, ui.tr("group_none"), button -> openGroups()));
+        areaMapVisibility = lamp("lamp_map", "area_map_tooltip", ui.areaEdits::toggleAreaMapVisibility);
+        areaMinimapVisibility = lamp("lamp_minimap", "area_minimap_tooltip", ui.areaEdits::toggleAreaMinimapVisibility);
+        areaNames = lamp("lamp_names", "area_names_tooltip", ui.areaEdits::toggleAreaNames);
+        autosaveButton = ui.add(new SkinButton(SkinButton.Look.SLOT, Item.LEVER, Component.empty(), button -> {
+            autosaveOpen = true;
             ui.focus(null);
-        });
+        }));
+        ui.tip(autosaveButton, ui.tr("autosave_tooltip"));
         autosaveToggle = ui.button("autosave_off", () -> {
             ui.autosave.setEnabled(!ui.autosave.enabled());
             if (ui.autosave.enabled()) ui.areaEdits.commitDraft(ui.autosave::covers);
@@ -1099,51 +1285,304 @@ final class AreasWindow extends UiPart {
                 ui.autosave.toggle(field);
                 if (ui.autosave.covers(field)) ui.areaEdits.commitDraft(f -> f == field);
             }));
-        areaSortButton = ui.button("area_sort_layer", "area_sort_tooltip", () -> {
-            areaSort = AreaSort.values()[(areaSort.ordinal() + 1) % AreaSort.values().length];
-            areaScroll = 0;
-        });
-        String typedSearch = areaSearch == null ? "" : areaSearch.getValue();
-        areaSearch = new EditBox(ui.mc.font, 0, 0, 100, 16, ui.tr("area_search"));
-        areaSearch.setMaxLength(64);
-        areaSearch.setValue(typedSearch);
-        areaSearch.setResponder(value -> areaScroll = 0);
-        ui.widgets.add(areaSearch);
         autosaveClose = ui.button("autosave_close", () -> {
             autosaveOpen = false;
             ui.focus(null);
         });
         roundingButton = ui.button("rounding", "rounding_tooltip", () -> ui.autosave.cycleRounding());
-        for (AreaCopy copy : AreaCopy.values()) {
-            areaCopies.put(copy, ui.iconButton(copy.tooltip, () -> {
-                Area area = selectedAreas().size() == 1 ? selectedArea() : null;
-                if (area == null) return;
-                if (copy == AreaCopy.NAME) ui.selectionTip.copyToClipboard(area.name());
-                else if (copy.corner != null && area.geometry() instanceof RectangleGeometry)
-                    ui.selectionTip.copyToClipboard(copy.corner.coordinates(area.bounds()));
-                else if (copy.metric != null) ui.selectionTip.copyMetric(copy.metric, area.geometry(), area.bounds());
-            }));
+        String typedSearch = areaSearch == null ? "" : areaSearch.getValue();
+        areaSearch = new SkinField(ui.mc.font, ui.tr("find_area"));
+        areaSearch.lead = 10;
+        areaSearch.setMaxLength(64);
+        areaSearch.setValue(typedSearch);
+        areaSearch.setHint(ui.tr("find_area").copy().withColor(Skin.PLACEHOLDER & 0xFFFFFF));
+        areaSearch.setResponder(value -> areaScroll = 0);
+        ui.add(areaSearch);
+    }
+
+    private SkinButton skin(Skin.Kind kind, Item item, String key, Runnable action) {
+        return ui.add(SkinButton.of(kind, item, ui.tr(key), button -> action.run()));
+    }
+
+    private SkinButton lamp(String key, String tooltip, Runnable action) {
+        SkinButton lamp = ui.add(new SkinButton(SkinButton.Look.LAMP, null, ui.tr(key), button -> action.run()));
+        ui.tip(lamp, ui.tr(tooltip));
+        return lamp;
+    }
+
+    private void renderAreas(GuiGraphicsExtractor g, Rect r) {
+        Font font = ui.mc.font;
+        if (autosaveOpen) {
+            List<FormattedText> lines =
+                    font.getSplitter().splitLines(ui.tr("autosave_hint"), r.width() - 16, Style.EMPTY);
+            for (int i = 0; i < Math.min(2, lines.size()); i++)
+                g.text(font, lines.get(i).getString(), r.x() + 8, r.y() + 154 + 10 * i, Skin.MUTED, true);
+            return;
         }
-        overlapCopy = ui.iconButton("copy_overlap_tooltip", () -> {
-            List<Area> two = selectedAreas();
-            if (two.size() != 2) return;
-            double shared = sharedArea(two);
-            ui.selectionTip.copyToClipboard(
-                    ui.autosave.rounding() == ModSettings.Rounding.EXACT
-                            ? formatLength(shared)
-                            : ui.selectionTip.rounded(shared));
-        });
-        areaSelectAll = ui.button("area_select_all", "area_select_all_tooltip", this::selectAllAreas);
-        areaClearSelection =
-                ui.button("area_clear_selection", "area_clear_selection_tooltip", this::clearAreaSelection);
-        groupAssign = ui.button("group_choose", "group_picker_tooltip", ui.groupsWindow::openGroupChooser);
-        areaVisibility = ui.button("area_toggle", "area_visibility_rules", this::toggleArea);
-        areaColor = ui.button("area_color", "area_color_tooltip", () -> ui.colorWindows.openColorDialog(Dialog.AREAS));
-        areaOpacity = ui.button("area_fill", "area_opacity_tooltip", this::cycleAreaOpacity);
-        areaMapVisibility = ui.button("area_map_on", "area_map_tooltip", ui.areaEdits::toggleAreaMapVisibility);
-        areaNames = ui.button("area_names_on", "area_names_tooltip", ui.areaEdits::toggleAreaNames);
-        areaMinimapVisibility =
-                ui.button("area_minimap_on", "area_minimap_tooltip", ui.areaEdits::toggleAreaMinimapVisibility);
-        areaExportButton = ui.button("area_export", "area_export_tooltip", ui.mapExport::exportSelectedArea);
+        if (!onCardPage()) {
+            renderTabs(g);
+            renderList(g, r);
+        }
+        if (cardShown()) renderCard(g, r);
+        else if (!paged()) {
+            String key = ui.areas().isEmpty() ? "areas_empty" : "areas_selection_hint";
+            centered(g, ui.tr(key), r, cardTop(r) + 14, Skin.MUTED);
+        }
+    }
+
+    private void centered(GuiGraphicsExtractor g, Component text, Rect r, int y, int color) {
+        Font font = ui.mc.font;
+        List<FormattedText> lines = font.getSplitter().splitLines(text, r.width() - 16, Style.EMPTY);
+        for (int i = 0; i < Math.min(3, lines.size()); i++) {
+            String line = lines.get(i).getString();
+            g.text(font, line, r.x() + (r.width() - font.width(line)) / 2, y + 10 * i, color, true);
+        }
+    }
+
+    private void renderTabs(GuiGraphicsExtractor g) {
+        List<String> tabs = tabs();
+        int drop = dropTab();
+        ui.groupsWindow.manageGroups.on = drop == tabs.size() - 1;
+        // The last one makes a group: it is a button, which draws itself.
+        for (int i = 0; i < tabs.size() - 1; i++) {
+            Rect t = tabRect(i);
+            if (t == null) continue;
+            boolean current = tabs.get(i).equals(tab);
+            Skin.Tab kind = i == drop ? Skin.Tab.DROP : current ? Skin.Tab.CURRENT : Skin.Tab.OTHER;
+            Skin.tab(g, kind, t.x(), t.y(), t.width(), t.height());
+            Item icon =
+                    tabs.get(i).equals(ALL) ? Item.COMPASS : tabs.get(i).equals(UNGROUPED) ? Item.PAPER : Item.CHEST;
+            icon.draw(g, t.x() + 7, t.y() + (current ? 4 : 5));
+        }
+    }
+
+    private void renderList(GuiGraphicsExtractor g, Rect r) {
+        Font font = ui.mc.font;
+        // The magnifying glass at the field's left.
+        Item.SPY.draw(g, r.x() + 10, r.y() + 35, 8, 0, 1);
+        List<Area> areas = displayedAreas();
+        if (ui.loadFailed) centered(g, ui.tr(ui.loadFailedKey()), r, r.y() + LIST_TOP + 4, Skin.RED);
+        else if (areas.isEmpty())
+            centered(
+                    g,
+                    ui.tr(ui.areas().isEmpty() ? "areas_empty" : "area_search_empty"),
+                    r,
+                    r.y() + LIST_TOP + 8,
+                    Skin.MUTED);
+        for (int i = areaScroll; i < areas.size() && i < areaScroll + rows(); i++) {
+            Area area = areas.get(i);
+            Rect row = rowRect(i);
+            boolean chosen = selectedAreaIds.contains(area.id()), shown = shownOnMap(area);
+            Skin.row(
+                    g, row.x(), row.y(), row.width(), row.height(), chosen, row.contains(ui.lastMouseX, ui.lastMouseY));
+            Rect slot = new Rect(row.x() + 1, row.y(), 18, 18);
+            Skin.slot(g, slot.x(), slot.y(), slot.width(), slot.height(), false);
+            shape(g, area, slot, 3);
+            Rect eye = eyeRect(i);
+            (shown ? Item.EYE : Item.EYEOFF).draw(g, eye.x(), eye.y());
+            String size = sizeOf(area);
+            int sizeX = eye.x() - 4 - font.width(size);
+            g.text(font, size, sizeX, row.y() + 6, chosen ? Skin.CHOSEN_MUTED : Skin.MUTED, true);
+            int nameColor = chosen ? Skin.CHOSEN_TEXT : shown ? Skin.TEXT : Skin.MUTED;
+            g.text(
+                    font,
+                    Skin.fit(font, area.name(), sizeX - 4 - (row.x() + 24)),
+                    row.x() + 24,
+                    row.y() + 6,
+                    nameColor,
+                    true);
+        }
+        if (areas.size() > rows())
+            Skin.scrollbar(
+                    g,
+                    r.x() + r.width() - 18,
+                    r.y() + LIST_TOP,
+                    rows() * ROW - 1,
+                    rows() / (double) areas.size(),
+                    areaScroll / (double) (areas.size() - rows()));
+    }
+
+    /** The fill step after the one closest to {@code opacity}: 0 → 25 → 50 → 75 → 100 → 0. */
+    static int nextOpacity(int opacity) {
+        int[] values = {0, 25, 50, 75, 100};
+        int index = 0;
+        for (int i = 1; i < values.length; i++) {
+            if (Math.abs(values[i] - opacity) < Math.abs(values[index] - opacity)) index = i;
+        }
+        return values[(index + 1) % values.length];
+    }
+
+    /** A route's length, or the width and length of a shape's bounds. */
+    private static String sizeOf(Area area) {
+        if (!area.geometry().closed()) return shown(formatLength(area.geometry().perimeter()));
+        SelectionBounds b = area.bounds();
+        return shown(Long.toString(b.width())) + " × " + shown(Long.toString(b.length()));
+    }
+
+    /** The area's shape in its color, fitted into {@code r}. */
+    private void shape(GuiGraphicsExtractor g, Area area, Rect r, int margin) {
+        GeometryBounds b = area.geometry().bounds();
+        double scale = Math.min(
+                (r.width() - 2.0 * margin) / Math.max(1, b.width()),
+                (r.height() - 2.0 * margin) / Math.max(1, b.length()));
+        // A frame of a map that has this box in its middle.
+        MapBridge.Frame frame = new MapBridge.Frame(
+                null, b.centerX(), b.centerZ(), scale, 1, 2 * r.x() + r.width(), 2 * r.y() + r.height());
+        int rgb = area.color() & 0xFFFFFF;
+        GeometryScreenRenderer.draw(
+                g,
+                frame,
+                area.geometry(),
+                ui.screen.width,
+                ui.screen.height,
+                area.geometry().closed() ? 0x66000000 | rgb : 0,
+                0xFF000000 | rgb,
+                1);
+    }
+
+    private void line(GuiGraphicsExtractor g, String label, String value, Rect line) {
+        Font font = ui.mc.font;
+        g.text(font, ui.tr(label), line.x(), line.y() + 1, Skin.MUTED, true);
+        g.text(font, value, line.right() - font.width(value), line.y() + 1, Skin.TITLE, true);
+    }
+
+    private void renderCard(GuiGraphicsExtractor g, Rect r) {
+        Font font = ui.mc.font;
+        int c = cardTop(r);
+        List<Area> checked = selectedAreas();
+        Area primary = primary();
+        if (primary == null) return;
+        if (!several()) {
+            Rect shape = shapeRect();
+            Skin.slot(g, shape.x(), shape.y(), shape.width(), shape.height(), false);
+            shape(g, primary, shape, 6);
+            if (primary.geometry().closed()) {
+                line(
+                        g,
+                        "tip_area",
+                        shown(SelectionDialogs.formatNumber(primary.geometry().area())),
+                        metricRect(0));
+                line(g, "tip_perimeter", shown(formatLength(primary.geometry().perimeter())), metricRect(1));
+            } else
+                line(g, "tip_line_length", shown(formatLength(primary.geometry().perimeter())), metricRect(0));
+        } else {
+            for (int i = 0; i < Math.min(3, checked.size()); i++) {
+                Rect slot = new Rect(r.x() + 8 + 17 * i, c + 2 + 7 * i, 36, 36);
+                Skin.slot(g, slot.x(), slot.y(), slot.width(), slot.height(), false);
+                shape(g, checked.get(i), slot, 5);
+            }
+            g.text(font, ui.tr("chosen", checked.size()), r.x() + 86, c + 3, Skin.TITLE, true);
+            line(g, "tip_area", shown(SelectionDialogs.formatNumber(totalArea())), metricRect(0));
+            line(g, "tip_perimeter", shown(formatLength(totalPerimeter())), metricRect(1));
+            double shared = overlap();
+            if (shared >= 0) line(g, "overlap", shown(formatLength(shared)), metricRect(2));
+        }
+        Integer draft = ui.areaEdits.areaDraft.color;
+        ui.colorPick.renderDyes(g, r.x() + 8, dyesTop(r), draft != null ? draft : primary.color());
+        if (!fills()) return;
+        Rect track = sliderTrack(r);
+        g.text(font, Skin.fit(font, ui.tr("fill").getString(), 46), r.x() + 8, track.y() + 3, Skin.TEXT, true);
+        Skin.slider(
+                g,
+                track.x(),
+                track.y(),
+                track.width(),
+                track.height(),
+                opacity() / 100.0,
+                draft != null ? draft : primary.color(),
+                held == Held.SLIDER);
+        String value = opacity() + "%";
+        g.text(font, value, r.x() + 226 - font.width(value), track.y() + 3, Skin.TITLE, true);
+    }
+
+    /** What follows the pointer: the dragged area and where it would go, a tab's name, or the card's details. */
+    private void renderHover(GuiGraphicsExtractor g, Rect r) {
+        // An open list or color popup covers what a tooltip would explain.
+        if (autosaveOpen || ui.dropdown.isOpen() || ui.colorPick.isOpen()) return;
+        double x = ui.lastMouseX, y = ui.lastMouseY;
+        List<String> tabs = tabs();
+        if (dragging) {
+            Area first = dragged.isEmpty() ? null : area(dragged.iterator().next());
+            if (first == null) return;
+            Rect slot = new Rect((int) dragX + 8, (int) dragY + 16, 18, 18);
+            g.fill(slot.x() - 1, slot.y() - 1, slot.right() + 1, slot.bottom() + 1, 0xFF0B0B0D);
+            Skin.slot(g, slot.x(), slot.y(), slot.width(), slot.height(), false);
+            shape(g, first, slot, 3);
+            int target = dropTab();
+            if (target < 0) return;
+            String to = tabs.get(target);
+            Component title = to.equals(NEW_GROUP)
+                    ? ui.tr("drop_new")
+                    : to.equals(UNGROUPED)
+                            ? ui.tr("drop_out")
+                            : ui.tr("drop_into", ui.groupsWindow.findGroup(to).name());
+            tooltip(
+                    g,
+                    new Skin.Tip(
+                            title,
+                            Skin.GREEN,
+                            List.of(Skin.Tip.Line.value(ui.tr("areas_count"), Integer.toString(dragged.size())))),
+                    (int) dragX + 12,
+                    (int) dragY - 12);
+            return;
+        }
+        for (int i = 0; i < tabs.size(); i++) {
+            Rect t = tabRect(i);
+            if (t == null || !t.contains(x, y)) continue;
+            String id = tabs.get(i);
+            Component name = id.equals(ALL)
+                    ? ui.tr("tab_all")
+                    : id.equals(UNGROUPED)
+                            ? ui.tr("group_none")
+                            : id.equals(NEW_GROUP)
+                                    ? ui.tr("tab_new_group")
+                                    : Component.literal(
+                                            ui.groupsWindow.findGroup(id).name());
+            tooltip(g, new Skin.Tip(name, Skin.TITLE, List.of()), (int) x + 12, (int) y - 12);
+            return;
+        }
+        // The eye of an area that a hidden group keeps off the map says so.
+        List<Area> listed = displayedAreas();
+        for (int i = 0; i < listed.size(); i++) {
+            if (rowRect(i) == null || !eyeRect(i).contains(x, y)) continue;
+            Group group = ui.groupsWindow.findGroup(listed.get(i).groupId());
+            if (group != null && !group.visible())
+                tooltip(
+                        g,
+                        new Skin.Tip(ui.tr("area_hidden_by_group", group.name()), Skin.TITLE, List.of()),
+                        (int) x + 12,
+                        (int) y - 12);
+            return;
+        }
+        Area area = !several() && cardShown() ? selectedArea() : null;
+        if (area != null && shapeRect().contains(x, y))
+            tooltip(g, details(area), r.right() + 4, shapeRect().y());
+    }
+
+    private void tooltip(GuiGraphicsExtractor g, Skin.Tip tip, int x, int y) {
+        Font font = ui.mc.font;
+        int width = tip.width(font);
+        tip.draw(
+                g,
+                font,
+                Math.max(4, Math.min(x, ui.screen.width - width - 4)),
+                Math.max(4, Math.min(y, ui.screen.height - tip.height() - 4)),
+                width,
+                -2);
+    }
+
+    /** The card's picture explained: size, chunks and corners, as in the selection's tooltip. */
+    Skin.Tip details(Area area) {
+        List<Skin.Tip.Line> lines = new ArrayList<>();
+        SelectionBounds b = area.bounds();
+        if (area.geometry() instanceof RectangleGeometry) {
+            long across = (b.x2() >> 4) - (b.x1() >> 4) + 1, along = (b.z2() >> 4) - (b.z1() >> 4) + 1;
+            lines.add(Skin.Tip.Line.value(ui.tr("tip_chunks"), across + " × " + along));
+            lines.add(Skin.Tip.Line.GAP);
+            for (Corner corner : Corner.values())
+                lines.add(Skin.Tip.Line.note(ui.tr(corner.key, corner.coordinates(b)), Skin.TEXT));
+        } else
+            lines.add(Skin.Tip.Line.note(ui.tr("vertices_count", area.vertices().size()), Skin.TEXT));
+        return new Skin.Tip(Component.literal(sizeOf(area)), Skin.AQUA, lines);
     }
 }

@@ -18,8 +18,6 @@ final class Windows extends UiPart {
     /** A docked window's place: at the left edge, right of the tool's switch. */
     static final int DOCKED_X = 26, DOCKED_WIDTH = 234;
 
-    private static final int DOCKED_TOP = 75;
-
     Windows(ExactSelectionController ui) {
         super(ui);
     }
@@ -62,7 +60,6 @@ final class Windows extends UiPart {
             case PICKER -> ui.colorWindows.pickerWindow;
             case COLOR -> ui.colorWindows.colorWindow;
             case IMPORT -> ui.transferWindow.importWindow;
-            case ASSIGN_GROUP -> ui.groupsWindow.chooserWindow;
             case GROUPS -> ui.groupsWindow.window;
             case WAYPOINTS -> ui.waypointsWindow.window;
             case EXPORT -> ui.mapExport.window;
@@ -71,12 +68,6 @@ final class Windows extends UiPart {
     }
 
     void cancelDialog() {
-        if (ui.dialog == Dialog.AREAS && ui.areasWindow.areaDeleteConfirmation) {
-            ui.areasWindow.cancelAreaDelete();
-            ui.message = "";
-            ui.focus(null);
-            return;
-        }
         if (ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupDeleteConfirmation) {
             ui.groupsWindow.cancelGroupDelete();
             ui.focus(null);
@@ -101,13 +92,19 @@ final class Windows extends UiPart {
         if (open != null && open.mode() == Window.Mode.DOCKED) {
             // The hotbar stands to the right of a docked window or is hidden, so the window may reach the bottom.
             int bottom = ui.screen.height - 4;
-            int height = Math.min(open.height(), bottom - 4);
-            int y = Math.max(4, Math.min(DOCKED_TOP, bottom - height));
+            int height = Math.min(open.height(), bottom - open.minTop());
+            int y = Math.max(open.minTop(), Math.min(open.top(), bottom - height));
             return new Rect(DOCKED_X, y, Math.min(open.width(), ui.screen.width - DOCKED_X - 4), height);
         }
         int width = Math.min(open == null ? 560 : open.width(), ui.screen.width - 20);
         int height = open == null ? 0 : Math.min(open.height(), ui.screen.height - 16);
         return new Rect((ui.screen.width - width) / 2, (ui.screen.height - height) / 2, width, height);
+    }
+
+    /** Whether the open window takes the pointer there. */
+    boolean covers(double x, double y) {
+        Window open = window();
+        return open != null && open.covers(dialogRect(), x, y);
     }
 
     void layoutDialog() {
@@ -143,17 +140,10 @@ final class Windows extends UiPart {
 
     /** The shared buttons' labels and states for the open window. */
     void updateWindowWidgets() {
-        if (ui.areasWindow.areaDeleteConfirmation && ui.dialog == Dialog.AREAS
-                || ui.groupsWindow.groupDeleteConfirmation && ui.dialog == Dialog.GROUPS) {
-            ui.confirm.setMessage(ui.tr(
-                    ui.groupsWindow.groupDeleteConfirmation
-                            ? "group_delete_confirm_button"
-                            : "area_delete_confirm_button"));
+        if (ui.groupsWindow.groupDeleteConfirmation && ui.dialog == Dialog.GROUPS) {
+            ui.confirm.setMessage(ui.tr("group_delete_confirm_button"));
             ui.cancel.setMessage(ui.tr("cancel"));
-            ui.confirm.active = (ui.groupsWindow.groupDeleteConfirmation
-                            ? ui.groupsWindow.selectedGroup() != null
-                            : !ui.areasWindow.selectedAreas().isEmpty())
-                    && !ui.loadFailed;
+            ui.confirm.active = ui.groupsWindow.selectedGroup() != null && !ui.loadFailed;
         }
         ui.tip(ui.managementUndo, ui.hotbar.historyTooltip("undo_tooltip", ui.history.undoLabel()));
         ui.tip(ui.managementRedo, ui.hotbar.historyTooltip("redo_tooltip", ui.history.redoLabel()));
@@ -163,8 +153,7 @@ final class Windows extends UiPart {
         ui.managementUndo.active = ui.history.canUndo();
         ui.managementRedo.active = ui.history.canRedo();
         ui.managementClose.setMessage(ui.tr(
-                ui.dialog == Dialog.AREAS
-                                || ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupsReturnDialog == Dialog.NONE
+                ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupsReturnDialog == Dialog.NONE
                         ? "back_to_map"
                         : "back"));
         ui.modalCancel.setMessage(ui.tr("cancel"));
@@ -217,7 +206,8 @@ final class Windows extends UiPart {
         if (open.mode() == Window.Mode.DOCKED) {
             Skin.window(g, x, y, w, h);
             Font font = ui.mc.font;
-            g.text(font, ui.tr(open.title()), x + 8, y + 9, Skin.TITLE, true);
+            Component heading = open.heading() == null ? ui.tr(open.title()) : open.heading();
+            g.text(font, heading, x + 8, y + open.titleY(), Skin.TITLE, true);
             open.render(g, r);
             return;
         }
@@ -232,10 +222,6 @@ final class Windows extends UiPart {
     private void confirmDelete() {
         if (ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupDeleteConfirmation) {
             ui.groupsWindow.confirmGroupDelete();
-            return;
-        }
-        if (ui.dialog == Dialog.AREAS && ui.areasWindow.areaDeleteConfirmation) {
-            ui.areasWindow.confirmAreaDelete();
             return;
         }
         if (ui.dialog == Dialog.WAYPOINTS) ui.waypointsWindow.confirmPointDelete();

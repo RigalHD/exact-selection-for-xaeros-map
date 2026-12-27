@@ -212,7 +212,8 @@ public class MapUiGameTest implements FabricClientGameTest {
     }
 
     void rowMods(int index, int mods) {
-        clickMods(rect()[0] + 54, rect()[1] + 58 + index * 20, mods);
+        Rect row = ui().areasWindow.rowRect(index);
+        clickMods(row.x() + 40, row.y() + 9, mods);
     }
 
     void typeInto(EditBox field, String text) {
@@ -253,8 +254,36 @@ public class MapUiGameTest implements FabricClientGameTest {
         return new int[] {r.x(), r.y(), r.width(), r.height()};
     }
 
+    /** A click on the row of the area at {@code index} of the Areas window's list. */
     void row(int index) {
-        click(rect()[0] + 54, rect()[1] + 58 + index * 20);
+        click(ui().areasWindow.rowRect(index));
+    }
+
+    void click(Rect r) {
+        click(r.x() + r.width() / 2.0, r.y() + r.height() / 2.0);
+    }
+
+    /** A click on the entry of the open drop-down at {@code index}. */
+    void choose(int index) {
+        check(ui().dropdown.isOpen(), "a list opened");
+        click(ui().dropdown.choiceRect(index));
+    }
+
+    /** Holds the left button on a row and moves it to the tab of a group, taking a picture on the way. */
+    void dragToTab(int row, String tab, String picture) {
+        ExactSelectionController ui = ui();
+        Rect from = ui.areasWindow.rowRect(row);
+        Rect to = ui.areasWindow.tabRect(ui.areasWindow.tabs().indexOf(tab));
+        at(from.x() + 40, from.y() + 9);
+        in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        c.waitTick();
+        at(to.x() + 15, to.y() + 40);
+        c.waitTick();
+        at(to.x() + 15, to.y() + 12);
+        c.waitTicks(2);
+        if (picture != null) shot(picture);
+        in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        pause();
     }
 
     void clickSwatch(int index, int count) {
@@ -583,9 +612,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         key(InputConstants.KEY_J);
         check(ui.dialog == Dialog.AREAS, "J opens Areas");
-        check(w("managementClose").visible && w("saveSelectionButton").visible, "the window's widgets show");
-        check(!w("toggle").visible && !w("areasButton").visible, "the panel's buttons are hidden behind it");
-        check(!w("editShapeButton").active, "nothing is checked at first");
+        check(w("areaSearch").visible && w("saveSelectionButton").visible, "the window's widgets show");
+        check(!w("editShapeButton").visible, "nothing is checked at first");
         shot("09_areas");
         row(0);
         check(
@@ -598,19 +626,30 @@ public class MapUiGameTest implements FabricClientGameTest {
         typeInto(name, "Renamed");
         key(InputConstants.KEY_RETURN);
         check(ui.areas().get(0).name().equals("Renamed"), "Enter saves the new name");
-        press("areaColor");
-        check(ui.dialog == Dialog.COLOR, "Color opens its window");
+        Rect window = ui.windows.dialogRect();
+        Rect dye = ColorPick.dyeRect(window.x() + 8, ui.areasWindow.dyesTop(window), 9);
+        rightClick(dye.x() + 9, dye.y() + 9);
+        check(ui.colorPick.isOpen(), "a right click on a dye opens the own color popup");
         shot("11_color");
-        clickSwatch(9, AreaPalette.COLORS.length);
-        check(ui.dialog == Dialog.AREAS, "a swatch returns to Areas");
-        press("areaOpacity");
+        key(InputConstants.KEY_ESCAPE);
+        check(!ui.colorPick.isOpen() && ui.dialog == Dialog.AREAS, "Esc closes the popup alone");
+        click(dye);
         check(w("areaSaveChanges").visible && w("areaSaveChanges").active, "changes wait for Save");
+        Rect track = ui.areasWindow.sliderTrack(ui.windows.dialogRect());
+        click(track.x() + track.width() / 2.0, track.y() + 7);
         shot("12_pending");
         press("areaSaveChanges");
         check(ui.areas().get(0).color() == AreaPalette.COLORS[9], "Save writes the color");
-        press("areaColor");
-        press("modalCancel");
-        check(ui.dialog == Dialog.AREAS, "Cancel returns from Color");
+        check(
+                ui.areas().get(0).opacity() == 50,
+                "Save writes the fill: " + ui.areas().get(0).opacity());
+        click(ui.areasWindow.shapeRect());
+        check(ui.dropdown.isOpen(), "the picture offers the values to copy");
+        shot("12b_copy");
+        key(InputConstants.KEY_ESCAPE);
+        at(ui.areasWindow.shapeRect().x() + 30, ui.areasWindow.shapeRect().y() + 30);
+        c.waitTicks(2);
+        shot("12c_details");
         press("autosaveButton");
         check(ui.areasWindow.autosaveOpen && w("autosaveToggle").visible, "the gear opens autosave");
         shot("13_autosave");
@@ -630,29 +669,16 @@ public class MapUiGameTest implements FabricClientGameTest {
         boolean minimap = ui.areaStore.state().showOnMinimap();
         press("areaMinimapVisibility");
         check(ui.areaStore.state().showOnMinimap() != minimap, "the Minimap switch works");
-        press("areaVisibility");
-        check(!ui.areas().get(0).visible(), "Hide hides the checked area");
-        press("managementUndo");
-        check(ui.areas().get(0).visible(), "the window's undo brings it back");
-        press("managementRedo");
-        check(!ui.areas().get(0).visible(), "the window's redo repeats it");
-        press("areaVisibility");
-        check(ui.areas().get(0).visible(), "Show shows it again");
+        click(ui.areasWindow.eyeRect(0));
+        check(!ui.areas().get(0).visible(), "the eye hides the area");
+        cmd(InputConstants.KEY_Z);
+        check(ui.areas().get(0).visible(), "undo brings it back");
+        cmdShift(InputConstants.KEY_Z);
+        check(!ui.areas().get(0).visible(), "redo repeats it");
+        click(ui.areasWindow.eyeRect(0));
+        check(ui.areas().get(0).visible(), "the eye shows it again");
         press("deleteButton");
-        check(
-                ui.areasWindow.areaDeleteConfirmation && w("confirm").visible && ui.screen.getFocused() == w("confirm"),
-                "Delete asks, with the focus on its button");
-        check(!w("deleteButton").visible, "the other buttons hide while it asks");
-        shot("14_delete");
-        key(InputConstants.KEY_ESCAPE);
-        check(
-                !ui.areasWindow.areaDeleteConfirmation
-                        && ui.dialog == Dialog.AREAS
-                        && ui.areas().size() == 1,
-                "Esc only cancels the question");
-        press("deleteButton");
-        press("confirm");
-        check(ui.areas().isEmpty(), "Confirm deletes");
+        check(ui.areas().isEmpty() && !ui.toasts.shown.isEmpty(), "Delete removes at once and offers Undo");
         shot("15_empty");
         cmd(InputConstants.KEY_Z);
         check(ui.areas().size() == 1, "Cmd+Z restores the deleted area");
@@ -666,15 +692,18 @@ public class MapUiGameTest implements FabricClientGameTest {
         key(InputConstants.KEY_BACKSPACE);
         check(ui.areasWindow.displayedAreas().size() == 1, "clearing the search brings it back");
         press("areaSortButton");
+        shot("16b_order");
+        choose(1);
+        check(ui.areasWindow.areaSort.ordinal() == 1, "the order is chosen from the list");
         press("areaSortButton");
-        press("areaSortButton");
-        press("areaSortButton");
+        choose(0);
         c.runOnClient(mc -> ui.focus(null));
         // Plain double click shows the area on the map.
-        click(rect()[0] + 54, rect()[1] + 58);
+        row(0);
         ui.areasWindow.selectedAreaIds.clear();
-        c.waitTick();
-        at(rect()[0] + 54, rect()[1] + 58);
+        c.waitTicks(12);
+        Rect first = ui.areasWindow.rowRect(0);
+        at(first.x() + 40, first.y() + 9);
         in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         c.waitTick();
         in.pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
@@ -728,13 +757,19 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("managementClose");
         check(ui.dialog == Dialog.AREAS, "Back returns to Areas");
         press("groupAssign");
-        check(ui.dialog == Dialog.ASSIGN_GROUP, "Group opens the chooser");
         shot("23_assign");
-        click(rect()[0] + 60, rect()[1] + 48 + 20 + 10);
-        check(ui.dialog == Dialog.AREAS, "a chooser row returns to Areas");
+        choose(0);
         press("areaSaveChanges");
         check(ui.groups().get(0).id().equals(ui.areas().get(0).groupId()), "the area joined the group");
         shot("24_grouped");
+        dragToTab(0, AreasWindow.UNGROUPED, "24b_drag_out");
+        check(ui.areas().get(0).groupId() == null, "dragging onto the tab without a group takes the area out");
+        dragToTab(0, ui.groups().get(0).id(), "24c_drag_in");
+        check(ui.groups().get(0).id().equals(ui.areas().get(0).groupId()), "dragging onto a group's tab adds it");
+        click(ui.areasWindow.tabRect(1));
+        check(ui.areasWindow.displayedAreas().size() == 1, "the group's tab lists its area");
+        shot("24d_group_tab");
+        click(ui.areasWindow.tabRect(0));
         press("manageGroups");
         press("groupDelete");
         check(ui.groupsWindow.groupDeleteConfirmation && w("confirm").visible, "Delete asks");
@@ -752,10 +787,10 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         key(InputConstants.KEY_J);
         row(0);
+        press("areaImport");
         press("areaExportFile");
         check(fileToast(ui), "exporting areas reports it");
         shot("26_area_file");
-        press("areaImport");
         check(ui.dialog == Dialog.IMPORT, "Import opens");
         shot("27_import");
         // The window is docked: the wheel and the right button still work on the map beside it.
@@ -817,7 +852,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTick();
         int end = ui.areasWindow.areaScroll;
         check(
-                end == ui.areasWindow.displayedAreas().size() - ui.areasWindow.visibleAreaDialogRows(rect()[3]),
+                end == ui.areasWindow.displayedAreas().size() - ui.areasWindow.rows(),
                 "the list stops at the end: " + end);
         shot("29_long_list");
         for (int i = 0; i < 60; i++) {
@@ -835,13 +870,12 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.areasWindow.selectedAreaIds.size() == 4, "Cmd+click unchecks one");
         shot("30_range");
         press("deleteButton");
-        press("confirm");
         check(
                 ui.areas().size() == 37,
                 "Delete removes the checked ones: " + ui.areas().size());
         cmd(InputConstants.KEY_Z);
         check(ui.areas().size() == 41, "undo restores them all: " + ui.areas().size());
-        press("managementClose");
+        key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> {
             List<SavedAreaStore.Area> keep = ui.areas().stream()
                     .filter(a -> !a.name().startsWith("Zone "))
@@ -1152,7 +1186,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         key(InputConstants.KEY_J);
         if (!ui.areaStore.state().showOnMinimap()) press("areaMinimapVisibility");
         check(ui.areaStore.state().showOnMinimap(), "the Minimap switch is on");
-        press("managementClose");
+        key(InputConstants.KEY_ESCAPE);
         in.pressKey(ControlsRegister.keyOpenMap);
         c.waitFor(mc -> screen(mc) == null);
         c.waitTicks(5);
@@ -1214,10 +1248,13 @@ public class MapUiGameTest implements FabricClientGameTest {
                         .getValue()
                         .equals(typed),
                 "a resize keeps typed text");
-        AbstractWidget close = w("managementClose");
+        Rect fit = ui.windows.dialogRect();
         check(
-                close.visible && close.getX() + close.getWidth() <= ui.screen.width && close.getY() >= 0,
-                "the window fits after a resize");
+                ui.dialog == Dialog.AREAS
+                        && fit.right() <= ui.screen.width
+                        && fit.y() >= 0
+                        && fit.bottom() <= ui.screen.height,
+                "the window fits after a resize: " + fit);
         shot("61_small_areas");
         cmd(InputConstants.KEY_A);
         key(InputConstants.KEY_BACKSPACE);
@@ -1287,7 +1324,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("manageGroups");
         shot("76_ru_groups");
         press("managementClose");
-        press("managementClose");
+        key(InputConstants.KEY_ESCAPE);
         key(InputConstants.KEY_R);
         click(600, 60);
         click(700, 120);

@@ -43,8 +43,25 @@ final class InputRouter extends UiPart {
                 return;
             }
         }
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT)
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            ui.windowPressed = true;
             ui.windows.window().click(event, ui.windows.dialogRect());
+        } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT)
+            ui.windows.window().rightClick(event, ui.windows.dialogRect());
+    }
+
+    /** A press while the color popup is open: in it, on its field, or beside it, which takes the color. */
+    private boolean clickColorPopup(MouseButtonEvent event, boolean twice) {
+        if (!ui.colorPick.isOpen()) return false;
+        EditBox code = ui.field(DialogField.HEX);
+        if (code.visible && code.mouseClicked(event, twice)) {
+            ui.focus(code);
+            return true;
+        }
+        ui.focus(null);
+        ui.windowPressed = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
+        ui.colorPick.click(event.x(), event.y(), event.button());
+        return true;
     }
 
     boolean mouseClicked(MouseButtonEvent event, boolean twice) {
@@ -54,6 +71,8 @@ final class InputRouter extends UiPart {
         boolean left = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
         // Messages lie over everything, windows included.
         if (ui.toasts.click(event.x(), event.y(), left)) return true;
+        if (ui.dropdown.click(event.x(), event.y(), left)) return true;
+        if (clickColorPopup(event, twice)) return true;
         if (ui.windows.modal()) {
             clickWindow(event, twice);
             return true;
@@ -80,6 +99,7 @@ final class InputRouter extends UiPart {
             // Beside a docked window the right button still moves the map; the left one starts nothing on it.
             if (!ui.mapFree(event.x(), event.y())) clickWindow(event, twice);
             else if (!left) ui.mapPointer.pressMap(event, twice);
+            else if (ui.dialog == Dialog.AREAS) ui.areasWindow.pickOnMap(event.x(), event.y(), event.modifiers());
             return true;
         }
         ui.focus(null);
@@ -88,12 +108,17 @@ final class InputRouter extends UiPart {
     }
 
     boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.windowPressed) {
+            ui.windowPressed = false;
+            ui.colorPick.release();
+            if (ui.dialog != Dialog.NONE) ui.windows.window().release(event.x(), event.y());
+        }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.dragging) {
             ui.dragging = false;
             // A right click that did not pan the map opens the quick actions of the selection or saved area under it.
             if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) < 4
                     && ui.enabled()
-                    && ui.dialog == Dialog.NONE
+                    && (ui.dialog == Dialog.NONE || ui.dialog == Dialog.AREAS)
                     && ui.rightClickMenu.openQuickMenu(ui.checkedFrame(), event.x(), event.y())) return true;
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
@@ -124,18 +149,18 @@ final class InputRouter extends UiPart {
         // Zooming moves the selection away from the menu, which stays where it opened.
         ui.rightClickMenu.closeMenu();
         int step = vertical > 0 ? 1 : vertical < 0 ? -1 : 0;
+        if (ui.dropdown.isOpen()) {
+            ui.dropdown.scroll(step);
+            return true;
+        }
         if (ui.dialog != Dialog.NONE) {
             // Beside a docked window the wheel zooms the map, which Xaero does with what is not taken here.
             if (ui.mapFree(x, y)) return false;
-            if (!ui.overInterface(x, y)) scrollWindow(step);
+            if (!ui.overInterface(x, y)) ui.windows.window().scroll(step, ui.windows.dialogRect(), x, y);
             return true;
         }
         // The wheel over the interface must not zoom the map under it.
         return ui.overInterface(x, y);
-    }
-
-    private void scrollWindow(int step) {
-        ui.windows.window().scroll(step, ui.windows.dialogRect().height());
     }
 
     /** A list's position after one wheel step, kept within its rows beyond the ones that fit. */
@@ -161,6 +186,10 @@ final class InputRouter extends UiPart {
                 || event.key() == InputConstants.KEY_RALT
                 || (event.modifiers() & InputConstants.MOD_ALT) != 0;
         if (!ui.enabled()) return false;
+        if (ui.dropdown.key(event.key()) || ui.colorPick.key(event.key())) return true;
+        if (ui.dialog != Dialog.NONE
+                && !ui.windows.modal()
+                && ui.windows.window().key(event)) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             escape();
             return true;

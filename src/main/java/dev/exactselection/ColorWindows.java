@@ -387,6 +387,7 @@ final class ColorWindows extends UiPart {
             // The new-area window takes a typed color as soon as it is complete.
             int color = AreaPalette.parse(value);
             if (ui.dialog == Dialog.AREA_NAME && color >= 0) ui.newAreaWindow.useColor(color);
+            ui.colorPick.typed(value);
         });
         colorHexApply = ui.button("color_apply", "color_hex_tooltip", this::applyHexColor);
     }

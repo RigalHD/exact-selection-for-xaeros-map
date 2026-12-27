@@ -258,6 +258,7 @@ final class Hotbar extends UiPart {
     /** The name in front of the hints: the tool in use or the area whose borders are edited. */
     Component toolName() {
         if (ui.dialog == Dialog.IMPORT) return ui.tr("tool_exchange");
+        if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
         if (ui.rulerTool.mode) return ui.tr("tool_ruler");
         if (ui.polygonTool.mode) return ui.tr("tool_contour");
         Area editing = ui.areasWindow.editedArea();
@@ -266,6 +267,11 @@ final class Hotbar extends UiPart {
 
     /** What the keys do now. */
     List<Skin.Hint> hints() {
+        // One chosen area: the wheel and Del act on it. Otherwise how to choose several.
+        if (ui.dialog == Dialog.AREAS)
+            return ui.areasWindow.selectedAreaIds.size() == 1
+                    ? List.of(hint(cap("cap_wheel"), "hint_fill"), hint("Del", "hint_delete"))
+                    : List.of(hint("Shift", "hint_range"), hint("Ctrl", "hint_one_more"));
         if (ui.dialog != Dialog.NONE) return List.of(hint("Esc", "hint_close"));
         if (ui.rulerTool.mode)
             return ui.rulerTool.pointA == null

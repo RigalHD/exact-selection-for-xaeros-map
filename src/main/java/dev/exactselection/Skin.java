@@ -83,6 +83,25 @@ final class Skin {
         else bevel(g, x, y, width, height, shade(0xFF44444C, light), shade(0xFF222227, light));
     }
 
+    /** How a tab over a window looks. */
+    enum Tab {
+        /** Of what the window shows: it joins the window's body. */
+        CURRENT,
+        OTHER,
+        /** What a dragged row would go to. */
+        DROP
+    }
+
+    static void tab(GuiGraphicsExtractor g, Tab tab, int x, int y, int width, int height) {
+        int fill = tab == Tab.CURRENT ? 0xFF2B2B31 : tab == Tab.DROP ? 0xFF24382A : 0xFF1E1E23;
+        int light = tab == Tab.CURRENT ? 0xFF55555F : tab == Tab.DROP ? 0xFF3E6B46 : 0xFF33333A;
+        g.fill(x, y, x + width, y + height, tab == Tab.DROP ? GREEN : 0xFF08080A);
+        g.fill(x + 1, y + 1, x + width - 1, y + height, fill);
+        g.fill(x + 1, y + 1, x + width - 2, y + 3, light);
+        g.fill(x + 1, y + 1, x + 3, y + height, light);
+        g.fill(x + width - 3, y + 3, x + width - 1, y + height, tab == Tab.CURRENT ? 0xFF15151A : 0xFF17171B);
+    }
+
     static void button(GuiGraphicsExtractor g, Kind kind, int x, int y, int width, int height, boolean hovered) {
         double light = hovered && kind != Kind.OFF ? 1.18 : 1;
         g.fill(x, y, x + width, y + height, kind == Kind.ON ? GOLD : INK);

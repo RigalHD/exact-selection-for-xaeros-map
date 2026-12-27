@@ -84,7 +84,8 @@ final class WaypointsWindow extends UiPart {
         }
 
         @Override
-        void scroll(int step, int height) {
+        void scroll(int step, Rect r, double x, double y) {
+            int height = r.height();
             if (pending != null)
                 modalScroll =
                         InputRouter.scrolled(modalScroll, step, filteredPoints().size(), waypointRows(height));

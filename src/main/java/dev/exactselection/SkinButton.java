@@ -19,10 +19,12 @@ class SkinButton extends Button {
         /** A raised button with an arrow at its right end, which opens a list. */
         DROPDOWN,
         /** A lamp that is lit or not, with its name on the window itself. */
-        LAMP
+        LAMP,
+        /** A tab over a window, which the window itself may light as a drop target. */
+        TAB
     }
 
-    private final Look look;
+    final Look look;
     /** Null when the button has only a text. */
     Item item;
     /** The color of a dye or a banner on the button. */
@@ -59,6 +61,7 @@ class SkinButton extends Button {
             case LAMP -> 21 + text;
             case SLOT -> Skin.SLOT;
             case HOTBAR -> Skin.HOTBAR_SLOT;
+            case TAB -> width;
         };
     }
 
@@ -90,6 +93,11 @@ class SkinButton extends Button {
                         .draw(g, x, y + (height - Item.SIZE) / 2, Item.SIZE, 0, active ? 1 : 0.35F);
                 int color = !active ? Skin.PLACEHOLDER : hovered ? Skin.TITLE : Skin.TEXT;
                 g.text(font, text(font, width - 21), x + 21, y + (height - 8) / 2, color, false);
+            }
+            case TAB -> {
+                Skin.tab(g, on ? Skin.Tab.DROP : Skin.Tab.OTHER, x, y, width, height);
+                if (hovered) g.fill(x + 1, y + 1, x + width - 1, y + height, 0x30FFFFFF);
+                picture(g, x, y, width, height);
             }
             case BUTTON, DROPDOWN -> {
                 Skin.Kind shown = active ? on ? Skin.Kind.ON : kind : Skin.Kind.OFF;

@@ -234,7 +234,7 @@ final class RightClickMenu extends UiPart {
             Area area = menuArea();
             quickMenu = false;
             if (area == null) return;
-            ui.areasWindow.askDeleteFromMenu(area);
+            ui.areasWindow.deleteFromMenu(area);
         });
         quickMenuClear = ui.button("quick_menu_clear", () -> {
             quickMenu = false;

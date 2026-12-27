@@ -119,21 +119,21 @@ final class SessionChecks {
                     "Redo did not restore the save and clear");
             press(controller, "areasButton");
             press(controller, "areaSelectAll");
-            press(controller, "areaColor");
             checkLayout(controller);
+            ownColor(controller, 0);
             enter(controller, map, 10, "invalid");
             require(
-                    window(controller).equals("COLOR")
+                    ((ColorPick) get(controller, "colorPick")).isOpen()
                             && get(controller, "message").toString().contains("color_invalid"),
                     "Invalid RGB color was accepted");
-            int[] rect = dialogRect(controller);
-            controller.mouseClicked(left(rect[0] + 14, rect[1] + 36, 0), false);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            dye(controller, 0);
             require(
                     window(controller).equals("AREAS")
                             && store.state().areas().stream().allMatch(a -> a.color() == AreaPalette.COLORS[0]),
                     "Palette did not recolor every selected area");
             // Select all makes the last area primary; it was saved at 50%, so every checked area moves to 75%.
-            press(controller, "areaOpacity");
+            fill(controller, 75);
             require(
                     store.state().areas().stream()
                                             .map(SavedAreaStore.Area::opacity)
@@ -142,7 +142,7 @@ final class SessionChecks {
                                     == 1
                             && store.state().areas().get(0).opacity() == 75,
                     "Opacity did not change every selected area");
-            press(controller, "areaColor");
+            ownColor(controller, 0);
             enter(controller, map, 10, "#abc");
             require(
                     store.state().areas().stream().allMatch(a -> a.color() == 0xAABBCC),
@@ -209,11 +209,18 @@ final class SessionChecks {
                 map.height = size[1];
                 controller.init();
                 press(controller, "areasButton");
-                press(controller, "areaSelectAll");
-                press(controller, "areaColor");
+                key(controller, InputConstants.KEY_A, InputConstants.MOD_CONTROL);
+                controller.updateVisibility();
+                // A low screen shows the list and the card as two pages.
+                if (map.height < 330) press(controller, "openCard");
                 checkLayout(controller);
+                ownColor(controller, 0);
                 key(controller, InputConstants.KEY_ESCAPE, 0);
-                require(!window(controller).equals("COLOR"), "Esc did not close the color window");
+                require(
+                        !((ColorPick) get(controller, "colorPick")).isOpen()
+                                && window(controller).equals("AREAS"),
+                        "Esc did not close the color popup alone");
+                unselect(controller);
                 press(controller, "saveSelectionButton");
                 checkLayout(controller);
                 press(controller, "modalCancel");
@@ -249,13 +256,14 @@ final class SessionChecks {
             throws Exception {
         ExactSelectionController tool = toolOn(map, bridge, minecraft, directory, context, true, "one-frame");
         press(tool, "areasButton");
-        Button edit = (Button) get(tool, "editShapeButton"), close = (Button) get(tool, "managementClose");
-        require(!edit.active && close.visible, "The Areas window did not open with nothing checked");
-        int[] window = dialogRect(tool);
-        tool.mouseClicked(left(window[0] + 54, window[1] + 54, 0), false);
-        require(edit.active, "A click left the buttons out of date for the next event of its frame");
+        Button edit = (Button) get(tool, "editShapeButton");
+        EditBox search = (EditBox) get(tool, "areaSearch");
+        require(!edit.visible && search.visible, "The Areas window did not open with nothing checked");
+        Rect row = areas(tool).rowRect(0);
+        tool.mouseClicked(left(row.x() + 40, row.y() + 9, 0), false);
+        require(edit.visible && edit.active, "A click left the buttons out of date for the next event of its frame");
         key(tool, InputConstants.KEY_ESCAPE, 0);
-        require(!close.visible, "A key left the buttons out of date for the next event of its frame");
+        require(!search.visible, "A key left the buttons out of date for the next event of its frame");
         press(tool, "areasButton");
         tool.focus(edit);
         set(tool, "dialog", dialog(tool, "NONE"));
@@ -395,10 +403,12 @@ final class SessionChecks {
             require(window(closing).equals("NONE"), "The Center window did not close with its button");
             press(closing, "areasButton");
             row(closing, 0, false);
-            press(closing, "areaColor");
-            require(window(closing).equals("COLOR"), "The color window did not open");
-            press(closing, "modalCancel");
-            require(window(closing).equals("AREAS"), "The color window did not close with its button");
+            ownColor(closing, 3);
+            key(closing, InputConstants.KEY_ESCAPE, 0);
+            require(
+                    !((ColorPick) get(closing, "colorPick")).isOpen()
+                            && window(closing).equals("AREAS"),
+                    "Esc did not close the color popup alone");
             press(closing, "managementClose");
 
             // Switching units leaves an open saved area as it is, and still snaps a new selection.
@@ -553,24 +563,25 @@ final class SessionChecks {
                     camera.camera != null && camera.camera[0] == 5050.5 && camera.camera[1] == 5050.5,
                     "Editing a far area did not move the map to it");
 
-            // Show on the map: the button and a double click on a row, which a click with a modifier is not.
+            // Show on the map: a double click on a row, which a click with a modifier is not.
             camera.camera = null;
             press(editing, "areasButton");
-            row(editing, 1, false);
-            press(editing, "areaShow");
-            require(window(editing).equals("NONE") && camera.camera != null, "The show button did not move the map");
+            clickRow(editing, 1, 0);
+            clickRow(editing, 1, 0);
+            require(window(editing).equals("NONE") && camera.camera != null, "A double click did not move the map");
             require(
                     Math.abs(camera.camera[2] - 0.8 * 360 / 101) < 1e-9,
                     "Showing an area did not fit it on the screen");
             camera.camera = null;
             press(editing, "areasButton");
-            int[] rect = dialogRect(editing);
+            set(editing, "lastRowId", null);
+            Rect second = areas(editing).rowRect(1);
             MouseButtonEvent plainClick =
-                    new MouseButtonEvent(rect[0] + 54, rect[1] + 74, new MouseButtonInfo(left, 0));
+                    new MouseButtonEvent(second.x() + 40, second.y() + 9, new MouseButtonInfo(left, 0));
             editing.mouseClicked(plainClick, false);
             editing.mouseClicked(
                     new MouseButtonEvent(
-                            rect[0] + 54, rect[1] + 74, new MouseButtonInfo(left, InputConstants.MOD_CONTROL)),
+                            second.x() + 40, second.y() + 9, new MouseButtonInfo(left, InputConstants.MOD_CONTROL)),
                     false);
             require(
                     window(editing).equals("AREAS") && camera.camera == null,

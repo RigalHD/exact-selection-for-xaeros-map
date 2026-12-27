@@ -20,11 +20,12 @@ import java.util.UUID;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 /** The Groups window, the window for naming a group and the chooser that assigns checked areas to one. */
 final class GroupsWindow extends UiPart {
     private Button groupCreate, groupRename, groupVisibility, groupDelete;
-    Button manageGroups;
+    SkinButton manageGroups;
     boolean groupDeleteConfirmation;
     boolean renamingGroup;
     Dialog groupsReturnDialog = Dialog.NONE;
@@ -87,69 +88,6 @@ final class GroupsWindow extends UiPart {
         }
     };
 
-    final Window chooserWindow = new Window() {
-        @Override
-        Mode mode() {
-            return Mode.MODAL;
-        }
-
-        @Override
-        int width() {
-            return 420;
-        }
-
-        @Override
-        int height() {
-            return 330;
-        }
-
-        @Override
-        String title() {
-            return "group_picker_title";
-        }
-
-        @Override
-        boolean titleOnLeft() {
-            return true;
-        }
-
-        @Override
-        Dialog returnTo() {
-            return Dialog.AREAS;
-        }
-
-        @Override
-        void show() {
-            ui.show(true, manageGroups, ui.managementClose);
-        }
-
-        @Override
-        void layout(Rect r, int buttonY) {
-            int x = r.x(), y = r.y(), w = r.width(), h = r.height();
-            assignmentScroll =
-                    Math.min(assignmentScroll, Math.max(0, ui.groups().size() + 1 - visibleAssignmentRows(r.height())));
-            place(ui.managementClose, x + w - 82, y + 7, 70, 18);
-            place(manageGroups, x + 12, y + h - 36, w - 24, 18);
-        }
-
-        @Override
-        void render(GuiGraphicsExtractor g, Rect r) {
-            renderGroupChooser(g, r.x(), r.y(), r.width(), r.height());
-        }
-
-        @Override
-        void click(MouseButtonEvent event, Rect r) {
-            clickGroupChooser(event, r.x(), r.y(), r.width(), r.height());
-        }
-
-        @Override
-        void scroll(int step, int height) {
-            if (ui.areasWindow.areaDeleteConfirmation || groupDeleteConfirmation) return;
-            assignmentScroll =
-                    InputRouter.scrolled(assignmentScroll, step, ui.groups().size() + 1, visibleAssignmentRows(height));
-        }
-    };
-
     final Window window = new Window() {
         @Override
         Mode mode() {
@@ -205,14 +143,21 @@ final class GroupsWindow extends UiPart {
         }
 
         @Override
-        void scroll(int step, int height) {
-            if (ui.areasWindow.areaDeleteConfirmation || groupDeleteConfirmation) return;
+        void scroll(int step, Rect r, double x, double y) {
+            int height = r.height();
+            if (groupDeleteConfirmation) return;
             groupScroll = InputRouter.scrolled(groupScroll, step, ui.groups().size(), visibleGroupDialogRows(height));
         }
     };
 
     GroupsWindow(ExactSelectionController ui) {
         super(ui);
+    }
+
+    /** The window with one group chosen, from that group's tab. */
+    void openGroup(String id) {
+        openGroupsWindow(Dialog.AREAS);
+        if (ui.dialog == Dialog.GROUPS) groupId = id;
     }
 
     private void openGroupsWindow(Dialog returnTo) {
@@ -236,22 +181,8 @@ final class GroupsWindow extends UiPart {
         ui.focus(ui.field(DialogField.GROUP_NAME));
     }
 
-    void openGroupChooser() {
-        if (ui.areasWindow.selectedAreaIds.isEmpty() || ui.loadFailed) return;
-        assignmentTargets.clear();
-        assignmentTargets.addAll(ui.areasWindow.selectedAreaIds);
-        assignmentScroll = 0;
-        ui.dialog = Dialog.ASSIGN_GROUP;
-        ui.message = "";
-        ui.focus(null);
-    }
-
     int visibleGroupDialogRows(int height) {
         return Math.max(1, (height - 100) / 20);
-    }
-
-    int visibleAssignmentRows(int height) {
-        return Math.max(1, (height - 110) / 20);
     }
 
     /** After the groups changed under the window: a chosen group that no longer exists is dropped. */
@@ -330,23 +261,6 @@ final class GroupsWindow extends UiPart {
         ui.dialog = Dialog.GROUPS;
         ui.say("group_renamed");
         ui.focus(null);
-    }
-
-    private void assignGroup(String nextGroupId) {
-        if (ui.dialog != Dialog.ASSIGN_GROUP || assignmentTargets.isEmpty() || ui.loadFailed) return;
-        Group group = findGroup(nextGroupId);
-        if (nextGroupId != null && group == null) return;
-        int count = assignmentTargets.size();
-        ui.areaEdits.areaDraft.groupSet = true;
-        ui.areaEdits.areaDraft.groupId = nextGroupId;
-        ui.dialog = Dialog.AREAS;
-        assignmentTargets.clear();
-        ui.say(
-                ui.autosave.covers(ModSettings.Field.GROUP) ? "group_assigned" : "group_staged",
-                count,
-                group == null ? ui.tr("group_none").getString() : group.name());
-        ui.focus(null);
-        ui.areaEdits.stage(ModSettings.Field.GROUP);
     }
 
     private void toggleGroup() {
@@ -447,7 +361,20 @@ final class GroupsWindow extends UiPart {
                     y + 206,
                     Theme.TEXT_MUTED);
         }
-        ui.areasWindow.renderManagementStatus(g, x, y, w, h, "groups_window_hint");
+        renderStatus(g, x, y, w, h);
+    }
+
+    private void renderStatus(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        String text = ui.message.isEmpty()
+                ? ui.tr(ui.loadFailed ? ui.loadFailedKey() : "groups_window_hint")
+                        .getString()
+                : ui.message;
+        g.text(
+                ui.mc.font,
+                ui.mc.font.plainSubstrByWidth(text, w - 24),
+                x + 12,
+                y + h - 12,
+                ui.message.isEmpty() && !ui.loadFailed ? Theme.TEXT_MUTED : Theme.WARNING);
     }
 
     /** The areas of one group, or with {@code groupId} null those in no group. */
@@ -462,29 +389,6 @@ final class GroupsWindow extends UiPart {
         return areas.stream().mapToDouble(area -> area.geometry().area()).sum();
     }
 
-    void renderGroupChooser(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        g.text(ui.mc.font, ui.tr("group_picker_count", assignmentTargets.size()), x + 12, y + 32, Theme.TEXT_MUTED);
-        int rows = visibleAssignmentRows(h), count = ui.groups().size() + 1;
-        List<Area> targets = ui.areas().stream()
-                .filter(a -> assignmentTargets.contains(a.id()))
-                .toList();
-        for (int i = 0; i < rows && i + assignmentScroll < count; i++) {
-            int index = i + assignmentScroll;
-            Group group = index == 0 ? null : ui.groups().get(index - 1);
-            String id = group == null ? null : group.id();
-            int rowY = y + 48 + i * 20;
-            if (ui.areaEdits.areaDraft.groupSet
-                    ? Objects.equals(ui.areaEdits.areaDraft.groupId, id)
-                    : !targets.isEmpty() && targets.stream().allMatch(a -> Objects.equals(a.groupId(), id)))
-                g.fill(x + 10, rowY, x + w - 10, rowY + 20, Theme.ROW_CHECKED);
-            String name = group == null ? ui.tr("group_none").getString() : group.name();
-            if (group != null && !group.visible())
-                name += " · " + ui.tr("group_state_hidden").getString();
-            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(name, w - 32), x + 16, rowY + 5, -1);
-        }
-        if (!ui.message.isEmpty()) ui.areasWindow.renderManagementStatus(g, x, y, w, h, "group_picker_tooltip");
-    }
-
     void clickGroupRow(MouseButtonEvent event, int x, int y, int w, int h) {
         if (groupDeleteConfirmation) return;
         int col = (w - 36) / 2;
@@ -496,15 +400,6 @@ final class GroupsWindow extends UiPart {
                 if (event.x() < x + 26) toggleGroup();
                 ui.focus(null);
             }
-        }
-    }
-
-    void clickGroupChooser(MouseButtonEvent event, int x, int y, int w, int h) {
-        int rows = visibleAssignmentRows(h);
-        if (event.x() >= x + 10 && event.x() < x + w - 10 && event.y() >= y + 48 && event.y() < y + 48 + rows * 20) {
-            int index = assignmentScroll + (int) ((event.y() - y - 48) / 20);
-            if (index <= ui.groups().size())
-                assignGroup(index == 0 ? null : ui.groups().get(index - 1).id());
         }
     }
 
@@ -557,9 +452,10 @@ final class GroupsWindow extends UiPart {
         groupCreate = ui.button("group_create", () -> openGroupNameDialog(false));
         groupRename = ui.button("group_rename_action", () -> openGroupNameDialog(true));
         groupVisibility = ui.button("group_toggle", "group_toggle_tooltip", this::toggleGroup);
-        manageGroups = ui.button(
-                "groups_manage",
-                () -> openGroupsWindow(ui.dialog == Dialog.ASSIGN_GROUP ? Dialog.ASSIGN_GROUP : Dialog.AREAS));
+        // The "+" tab over the Areas window.
+        manageGroups = ui.add(
+                new SkinButton(SkinButton.Look.TAB, null, Component.empty(), button -> openGroupsWindow(Dialog.AREAS)));
+        manageGroups.glyph = PixelIcons.PLUS;
         groupDelete = ui.button("group_delete", "group_delete_tooltip", this::askDeleteGroup);
     }
 }

@@ -86,12 +86,12 @@ public class LayersGameTest extends MapUiGameTest {
             ui.areasWindow.areaId = ui.areas().get(0).id();
         });
         c.waitTicks(3);
-        check(w("overlapCopy").visible, "two checked zones show the overlap");
+        check(ui.areasWindow.overlap() > 0, "two checked zones show the overlap");
         shot("l4_overlap");
-        press("overlapCopy");
+        click(ui.areasWindow.metricRect(2));
         String copied = c.computeOnClient(mc -> mc.keyboardHandler.getClipboard());
         check("3600".equals(copied), "60×60 was copied: " + copied);
-        press("managementClose");
+        key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> ui.areasWindow.selectedAreaIds.clear());
     }
 

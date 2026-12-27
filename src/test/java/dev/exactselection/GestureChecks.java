@@ -361,24 +361,11 @@ final class GestureChecks {
             controller.mouseClicked(right(450, 280), false);
             controller.mouseReleased(right(450, 280));
             press(controller, "quickMenuDelete");
-            require(
-                    store.state().areas().size() == 1 && window(controller).equals("AREAS"),
-                    "Quick delete did not ask first");
-            press(controller, "cancel");
-            require(
-                    store.state().areas().size() == 1
-                            && window(controller).equals("NONE")
-                            && selection.bounds() != null,
-                    "Cancelling a quick delete did not return to the map untouched");
-            call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 280), false);
-            controller.mouseReleased(right(450, 280));
-            press(controller, "quickMenuDelete");
-            press(controller, "confirm");
-            require(window(controller).equals("NONE"), "A confirmed quick delete did not return to the map");
+            require(window(controller).equals("NONE"), "A quick delete did not stay on the map");
             require(
                     store.state().areas().isEmpty() && selection.bounds() == null,
                     "Quick delete kept the zone or the selection");
+            require(!((Toasts) get(controller, "toasts")).shown.isEmpty(), "A quick delete offers no Undo");
             call(controller, "updateVisibility");
             press(controller, "undo");
             press(controller, "undo");

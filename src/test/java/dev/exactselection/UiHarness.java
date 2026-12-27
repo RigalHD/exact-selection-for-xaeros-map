@@ -245,7 +245,14 @@ final class UiHarness {
     }
 
     static void press(ExactSelectionController controller, String name) throws Exception {
-        press(controller, (Button) get(controller, name), name);
+        if (areasOpen(controller) && name.equals("managementClose")) {
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            controller.updateVisibility();
+        } else if (areasOpen(controller) && (name.equals("managementUndo") || name.equals("managementRedo"))) {
+            int shift = name.equals("managementRedo") ? InputConstants.MOD_SHIFT : 0;
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL | shift);
+            controller.updateVisibility();
+        } else press(controller, (Button) get(controller, name), name);
     }
 
     static void press(ExactSelectionController controller, Button button, String name) throws Exception {
@@ -278,16 +285,56 @@ final class UiHarness {
         return get(controller, "dialog").toString();
     }
 
-    static void row(ExactSelectionController controller, int index, boolean checkbox) throws Exception {
-        int[] rect = dialogRect(controller);
-        controller.mouseClicked(
-                new MouseButtonEvent(
-                        rect[0] + (checkbox ? 17 : 54),
-                        rect[1] + 54 + index * 20,
-                        new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)),
-                false);
+    static void row(ExactSelectionController controller, int index, boolean toggle) throws Exception {
+        clickRow(controller, index, toggle ? InputConstants.MOD_CONTROL : 0);
         // Separate clicks, whatever time passes here between them: never the two of a double click.
         set(controller, "lastRowId", null);
+    }
+
+    /** A click on a row of the Groups window's list; {@code toggle} hits its visibility box. */
+    static void groupRow(ExactSelectionController controller, int index, boolean toggle) throws Exception {
+        int[] rect = dialogRect(controller);
+        click(controller, rect[0] + (toggle ? 17 : 54), rect[1] + 54 + index * 20, 0);
+    }
+
+    /** A right click on a dye of the card, which opens the popup with a color of one's own. */
+    static void ownColor(ExactSelectionController controller, int index) throws Exception {
+        controller.updateVisibility();
+        Rect window = (Rect) call(controller, "dialogRect");
+        Rect dye = ColorPick.dyeRect(window.x() + 8, areas(controller).dyesTop(window), index);
+        MouseButtonEvent event = new MouseButtonEvent(
+                dye.x() + 9, dye.y() + 9, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
+        controller.mouseClicked(event, false);
+        controller.mouseReleased(event);
+        controller.updateVisibility();
+        require(((ColorPick) get(controller, "colorPick")).isOpen(), "The own color popup did not open");
+    }
+
+    /** Drags the row of the area at {@code index} onto the tab of a group. */
+    static void dragToTab(ExactSelectionController controller, int index, String tab) throws Exception {
+        AreasWindow window = areas(controller);
+        controller.updateVisibility();
+        Rect row = window.rowRect(index), to = window.tabRect(window.tabs().indexOf(tab));
+        MouseButtonInfo button = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+        controller.mouseClicked(new MouseButtonEvent(row.x() + 40, row.y() + 9, button), false);
+        controller.mouseReleased(new MouseButtonEvent(to.x() + 15, to.y() + 12, button));
+        controller.updateVisibility();
+        set(controller, "lastRowId", null);
+    }
+
+    /** Unchecks every area of the Areas window: its button for several, a Ctrl click for one. */
+    static void unselect(ExactSelectionController controller) throws Exception {
+        AreasWindow window = areas(controller);
+        controller.updateVisibility();
+        if (window.selectedAreaIds.size() > 1) press(controller, "areaClearSelection");
+        else if (!window.selectedAreaIds.isEmpty()) {
+            List<?> shown = window.displayedAreas();
+            for (int i = 0; i < shown.size(); i++)
+                if (window.selectedAreaIds.contains(((SavedAreaStore.Area) shown.get(i)).id())) {
+                    row(controller, i, true);
+                    return;
+                }
+        }
     }
 
     /** Checks only {@code id} in the open Areas window, as a click on its row name would. */
@@ -318,6 +365,8 @@ final class UiHarness {
                 .stream()
                         .map(AbstractWidget.class::cast)
                         .filter(w -> w.visible && w != hotbar.toggle)
+                        // The tabs of the Areas window stand above it.
+                        .filter(w -> !(w instanceof SkinButton button && button.look == SkinButton.Look.TAB))
                         .filter(w -> bar == null || !bar.contains(w.getX(), w.getY()))
                         .toList();
         if (bar != null) require(bar.x() >= rect[0] + rect[2], "The window lies over the hotbar: " + bar);
@@ -525,10 +574,42 @@ final class UiHarness {
 
     /** The Areas window's copy buttons in the order of {@code AreasWindow.AreaCopy}. */
     @SuppressWarnings("unchecked")
-    static Button[] areaCopies(Object controller) throws Exception {
-        return ((java.util.Map<?, Button>) get(controller, "areaCopies"))
-                .values()
-                .toArray(Button[]::new);
+    static AreasWindow areas(ExactSelectionController controller) throws Exception {
+        return (AreasWindow) get(controller, "areasWindow");
+    }
+
+    /** Opens the list of values the card's picture offers to copy. */
+    static List<String> copyChoices(ExactSelectionController controller) throws Exception {
+        controller.updateVisibility();
+        click(controller, areas(controller).shapeRect());
+        return ((Dropdown) get(controller, "dropdown"))
+                .choices().stream().map(c -> c.text().getString()).toList();
+    }
+
+    /** Copies one value of the card's picture by its choice's text. */
+    static void copyShape(ExactSelectionController controller, String key) throws Exception {
+        copyChoices(controller);
+        choose(controller, "exactselection." + key);
+    }
+
+    /** A click on the card's line of the area (0), the perimeter (1) or the overlap (2). */
+    static void clickMetric(ExactSelectionController controller, int index) throws Exception {
+        controller.updateVisibility();
+        click(controller, areas(controller).metricRect(index));
+    }
+
+    /** A click on the fill slider where it means {@code percent}. */
+    static void fill(ExactSelectionController controller, int percent) throws Exception {
+        controller.updateVisibility();
+        Rect track = areas(controller).sliderTrack((Rect) call(controller, "dialogRect"));
+        click(controller, track.x() + 4 + (track.width() - 8) * percent / 100.0, track.y() + 7, 0);
+    }
+
+    /** A click on the dye at {@code index} of the card's palette. */
+    static void dye(ExactSelectionController controller, int index) throws Exception {
+        controller.updateVisibility();
+        Rect window = (Rect) call(controller, "dialogRect");
+        click(controller, ColorPick.dyeRect(window.x() + 8, areas(controller).dyesTop(window), index));
     }
 
     /** The open window's rectangle as {x, y, width, height}. */
@@ -650,14 +731,46 @@ final class UiHarness {
         }
     }
 
+    /** A click on the row of the area at {@code index} of the list, as the Areas window places it. */
     static void clickRow(ExactSelectionController controller, int index, int modifiers) throws Exception {
-        int[] rect = dialogRect(controller);
-        controller.mouseClicked(
-                new MouseButtonEvent(
-                        rect[0] + 54,
-                        rect[1] + 54 + index * 20,
-                        new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers)),
-                false);
+        AreasWindow window = areas(controller);
+        // A low screen shows fewer rows: bring the wanted one into view, as the wheel would.
+        if (window.rowRect(index) == null && index < window.displayedAreas().size())
+            window.areaScroll =
+                    Math.max(0, Math.min(index, window.displayedAreas().size() - window.rows()));
+        Rect row = window.rowRect(index);
+        require(row != null, "No row " + index + " is shown");
+        click(controller, row.x() + 40, row.y() + 9, modifiers);
+    }
+
+    /** A left click that is let go at once. */
+    static void click(ExactSelectionController controller, double x, double y, int modifiers) throws Exception {
+        MouseButtonEvent event =
+                new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers));
+        controller.updateVisibility();
+        controller.mouseClicked(event, false);
+        controller.mouseReleased(event);
+        controller.updateVisibility();
+    }
+
+    static void click(ExactSelectionController controller, Rect place) throws Exception {
+        click(controller, place.x() + place.width() / 2.0, place.y() + place.height() / 2.0, 0);
+    }
+
+    /** Chooses the entry of the open drop-down whose text is {@code text}. */
+    static void choose(ExactSelectionController controller, String text) throws Exception {
+        Dropdown dropdown = (Dropdown) get(controller, "dropdown");
+        for (int i = 0; i < dropdown.choices().size(); i++)
+            if (dropdown.choices().get(i).text().getString().equals(text)) {
+                click(controller, dropdown.choiceRect(i));
+                return;
+            }
+        throw new AssertionError("No choice " + text + " in " + dropdown.choices());
+    }
+
+    /** Whether the Areas window is open, which has no close button and whose undo is the hotbar's. */
+    private static boolean areasOpen(ExactSelectionController controller) throws Exception {
+        return get(controller, "dialog").toString().equals("AREAS");
     }
 
     static Set<String> checkedNames(ExactSelectionController controller, SavedAreaStore store) throws Exception {

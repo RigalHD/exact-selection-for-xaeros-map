@@ -40,6 +40,8 @@ public final class ExactSelectionController {
     final Hotbar hotbar = new Hotbar(this);
     final SelectionTip selectionTip = new SelectionTip(this);
     final Toasts toasts = new Toasts(this);
+    final Dropdown dropdown = new Dropdown(this);
+    final ColorPick colorPick = new ColorPick(this);
     final MapPointer mapPointer = new MapPointer(this);
     final SelectionDialogs selectionDialogs = new SelectionDialogs(this);
     final RightClickMenu rightClickMenu = new RightClickMenu(this);
@@ -81,7 +83,6 @@ public final class ExactSelectionController {
         CENTER,
         AREAS,
         GROUPS,
-        ASSIGN_GROUP,
         AREA_NAME,
         GROUP_NAME,
         WAYPOINTS,
@@ -128,6 +129,9 @@ public final class ExactSelectionController {
     WaypointAccess.Snapshot selected;
     boolean syncing, dirty, dragging, chunks, loadFailed;
     double lastMouseX, lastMouseY;
+    /** Whether the left button is held after a press on the open window, which then follows the pointer. */
+    boolean windowPressed;
+
     Dialog dialog = Dialog.NONE;
     /**
      * The map gesture in progress, or null. It ends through its finish or cancel; disable, reset and changes that
@@ -272,6 +276,8 @@ public final class ExactSelectionController {
         rightClickMenu.closeMenu();
         rulerTool.endPress();
         if (dialog == Dialog.AREAS) areaEdits.flushDraft();
+        dropdown.close();
+        windowPressed = false;
         waypointsWindow.dropPending();
         dialog = Dialog.NONE;
     }
@@ -428,8 +434,15 @@ public final class ExactSelectionController {
 
     /** Whether the pointer is on the map itself: no window covers it or makes it wait. */
     boolean mapFree(double x, double y) {
-        return dialog == Dialog.NONE
-                || !windows.modal() && !windows.dialogRect().contains(x, y) && !overInterface(x, y);
+        if (dropdown.isOpen()) return false;
+        Rect popup = colorPick.popup();
+        if (popup != null && popup.contains(x, y)) return false;
+        return dialog == Dialog.NONE || !windows.modal() && !windows.covers(x, y) && !overInterface(x, y);
+    }
+
+    <T extends AbstractWidget> T add(T widget) {
+        widgets.add(widget);
+        return widget;
     }
 
     public boolean coordinateFieldFocused() {
@@ -707,6 +720,10 @@ public final class ExactSelectionController {
         }
         MapBridge.Frame frame = checkedFrame();
         toasts.tick(mouseX, mouseY);
+        if (windowPressed) {
+            colorPick.drag(mouseX, mouseY);
+            if (dialog != Dialog.NONE) windows.window().drag(mouseX, mouseY);
+        }
         if (frame != null && dragging && waypointsWindow.pending == null && !windows.modal())
             bridge.exactselection$pan(mouseX - lastMouseX, mouseY - lastMouseY);
         if (frame != null && !windows.modal()) hotbar.expireMessage();
@@ -840,32 +857,40 @@ public final class ExactSelectionController {
         }
         if (dialog != Dialog.NONE) windows.renderDialog(g);
         List<Button> menu = rightClickMenu.quickMenu ? rightClickMenu.quickMenuButtons() : List.of();
+        EditBox code = field(DialogField.HEX);
         for (AbstractWidget widget : widgets) {
-            // spotless:off
-            //? if >=26.1 {
-            if (widget.visible && !menu.contains(widget)) widget.extractRenderState(g, mouseX, mouseY, delta);
-            //?} else {
-            /*if (widget.visible && !menu.contains(widget)) widget.render(g, mouseX, mouseY, delta);
-            *///?}
-            // spotless:on
+            // The code field of the color popup is drawn over the popup, with it.
+            if (widget.visible && !menu.contains(widget) && (widget != code || !colorPick.isOpen()))
+                draw(widget, g, mouseX, mouseY, delta);
         }
         g.nextStratum();
         hotbar.renderCurrent(g);
-        if (areasWindow.autosaveButton.visible)
-            PixelIcons.renderIcon(
-                    g,
-                    PixelIcons.GEAR,
-                    areasWindow.autosaveButton,
-                    areasWindow.autosaveOpen ? Theme.ACCENT : Theme.ICON);
         if (transferWindow.transferFolderButton.visible)
             PixelIcons.renderIcon(g, PixelIcons.FOLDER, transferWindow.transferFolderButton, Theme.ICON);
-        if (areasWindow.areaShow.visible) PixelIcons.renderIcon(g, PixelIcons.TARGET, areasWindow.areaShow, Theme.ICON);
-        for (Button copy : areasWindow.copyIcons())
-            if (copy.visible)
-                PixelIcons.renderIcon(g, PixelIcons.COPY, copy, copy.active ? Theme.ICON : Theme.ICON_DISABLED);
         exportWindow.renderPlaceholder(g, screen.getFocused() == exportWindow.folder);
         if (rightClickMenu.quickMenu) rightClickMenu.renderQuickMenu(g, menu, mouseX, mouseY);
+        if (dialog != Dialog.NONE && !windows.modal()) {
+            g.nextStratum();
+            windows.window().renderOver(g, windows.dialogRect());
+        }
+        if (colorPick.isOpen()) {
+            g.nextStratum();
+            colorPick.render(g);
+            draw(code, g, mouseX, mouseY, delta);
+        }
+        g.nextStratum();
+        dropdown.render(g, pointerX(mouseX), pointerY(mouseY));
         toasts.render(g);
+    }
+
+    private static void draw(AbstractWidget widget, GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        // spotless:off
+        //? if >=26.1 {
+        widget.extractRenderState(g, mouseX, mouseY, delta);
+        //?} else {
+        /*widget.render(g, mouseX, mouseY, delta);
+        *///?}
+        // spotless:on
     }
 
     /**
@@ -875,6 +900,7 @@ public final class ExactSelectionController {
     void updateVisibility() {
         if (hotbar.toggle == null) return;
         for (AbstractWidget widget : widgets) widget.visible = false;
+        if (!dropdown.isOpen()) dropdown.close();
         hotbar.update();
         rightClickMenu.update();
         windows.showWindowWidgets();

@@ -56,7 +56,10 @@ final class TransferWindow extends UiPart {
 
         @Override
         void show() {
-            ui.show(true, ui.managementClose, importOpenFolder);
+            ui.show(true, ui.managementClose, areaExportFile, importOpenFolder);
+            int chosen = ui.areasWindow.selectedAreas().size();
+            areaExportFile.setMessage(chosen > 0 ? ui.tr("areas_export_count", chosen) : ui.tr("areas_export"));
+            areaExportFile.active = !ui.loadFailed && !ui.areas().isEmpty();
         }
 
         @Override
@@ -64,6 +67,7 @@ final class TransferWindow extends UiPart {
             int x = r.x(), y = r.y(), w = r.width(), h = r.height();
             importScroll = Math.min(importScroll, Math.max(0, importFiles.size() - importRows(r.height())));
             place(ui.managementClose, x + w - 68, y + 4, 60, 18);
+            place(areaExportFile, x + 8, y + h - 48, w - 16, 18);
             place(importOpenFolder, x + 8, y + h - 26, w - 16, 18);
         }
 
@@ -78,7 +82,8 @@ final class TransferWindow extends UiPart {
         }
 
         @Override
-        void scroll(int step, int height) {
+        void scroll(int step, Rect r, double x, double y) {
+            int height = r.height();
             importScroll = InputRouter.scrolled(importScroll, step, importFiles.size(), importRows(height));
         }
     };
@@ -126,6 +131,8 @@ final class TransferWindow extends UiPart {
             Path file = AreaTransfer.export(transferFolder(), label, areas, ui.groups());
             ui.message = "";
             ui.mapExport.announceFile(Item.BOOK, ui.tr("areas_exported", areas.size()), file);
+            // The exchange window shows the new file at once.
+            if (ui.dialog == Dialog.IMPORT) listFiles();
         } catch (Exception e) {
             ui.sayError("areas_export_failed");
             LOG.error("Could not export areas", e);
@@ -136,6 +143,14 @@ final class TransferWindow extends UiPart {
         if (ui.loadFailed) return;
         importReturn = returnTo;
         ui.areaEdits.flushDraft();
+        listFiles();
+        importScroll = 0;
+        ui.dialog = Dialog.IMPORT;
+        ui.message = "";
+        ui.focus(null);
+    }
+
+    private void listFiles() {
         try {
             importFiles = AreaTransfer.list(transferFolder());
         } catch (Exception e) {
@@ -152,14 +167,10 @@ final class TransferWindow extends UiPart {
                 /* The list shows no date for it. */
             }
         }
-        importScroll = 0;
-        ui.dialog = Dialog.IMPORT;
-        ui.message = "";
-        ui.focus(null);
     }
 
     static int importRows(int height) {
-        return Math.max(1, (height - 84) / 20);
+        return Math.max(1, (height - 106) / 20);
     }
 
     /** Adds a file's areas to this world as one undo step and returns to the Areas window. */
@@ -210,7 +221,9 @@ final class TransferWindow extends UiPart {
 
     void createTransferWidgets() {
         areaExportFile = ui.button("areas_export", "areas_export_tooltip", this::exportAreaFile);
-        areaImport = ui.button("areas_import", "areas_import_tooltip", () -> openImport(Dialog.AREAS));
+        areaImport = ui.add(
+                new SkinButton(SkinButton.Look.SLOT, Item.BOOK, Component.empty(), button -> openImport(Dialog.AREAS)));
+        ui.tip(areaImport, ui.tr("areas_import_tooltip"));
         groupExport = ui.button("group_export", "group_export_tooltip", this::exportGroupFile);
         importOpenFolder = ui.button("import_open_folder", this::openTransferFolder);
         // Folder icon beside the area and group export buttons: the exchange files, like Open folder in map export.

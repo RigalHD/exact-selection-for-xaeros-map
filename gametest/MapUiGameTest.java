@@ -51,6 +51,7 @@ public class MapUiGameTest implements FabricClientGameTest {
             if (!UiPart.class.isAssignableFrom(part.getType())) continue;
             part.setAccessible(true);
             holders.add(part.get(ui()));
+            if (part.get(ui()) instanceof SettingsWindow settings) holders.add(settings.controls);
         }
         for (Object holder : holders) {
             try {
@@ -311,6 +312,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         // Every later section of the first scenario needs the tool this one turns on.
         if (!name.equals("tool on") && !wanted(name)) return;
         System.out.println("E2E: == " + name);
+        // The sections expect changes to wait for Save; the one on the areas window switches lamps itself.
+        c.runOnClient(mc -> ui().autosave.set(false, ModSettings.Field.values()));
         try {
             step.run();
         } catch (Throwable t) {
@@ -702,25 +705,38 @@ public class MapUiGameTest implements FabricClientGameTest {
         at(ui.areasWindow.shapeRect().x() + 30, ui.areasWindow.shapeRect().y() + 30);
         c.waitTicks(2);
         shot("12c_details");
-        press("autosaveButton");
-        check(ui.areasWindow.autosaveOpen && w("autosaveToggle").visible, "the gear opens autosave");
-        shot("13_autosave");
-        press("autosaveToggle");
-        press("roundingButton");
-        press("autosaveToggle");
-        press("autosaveClose");
-        check(!ui.areasWindow.autosaveOpen && w("editShapeButton").visible, "Close returns to the area");
+        press("settingsButton");
+        check(ui.dialog == Dialog.SETTINGS && w("autosaveNames").visible, "the lever opens the settings");
+        shot("13_settings");
+        press("autosaveNames");
+        press("roundUp");
+        press("autosaveNames");
+        press("roundDown");
+        press("keyRuler");
+        key(InputConstants.KEY_J);
+        check(ToolKeys.RULER.saveString().equals("key.keyboard.r"), "a key that the tool already uses is refused");
+        press("keyRuler");
+        key(InputConstants.KEY_H);
+        check(ToolKeys.RULER.saveString().equals("key.keyboard.h"), "a free key is taken");
+        shot("13b_settings_key");
+        press("keyRuler");
+        key(InputConstants.KEY_R);
+        check(ToolKeys.RULER.saveString().equals("key.keyboard.r"), "and given back");
         press("areaMapVisibility");
-        check(!ui.areaStore.state().showOnMap(), "the Map switch turns the overlay off");
+        check(!ui.areaStore.state().showOnMap(), "the Map lamp turns the overlay off");
         press("areaMapVisibility");
         check(ui.areaStore.state().showOnMap(), "and on");
         press("areaNames");
-        check(!ui.areaStore.state().showNames(), "the Names switch works");
+        check(!ui.areaStore.state().showNames(), "the Names lamp works");
         press("areaNames");
         press("areaMinimapVisibility");
         boolean minimap = ui.areaStore.state().showOnMinimap();
         press("areaMinimapVisibility");
-        check(ui.areaStore.state().showOnMinimap() != minimap, "the Minimap switch works");
+        check(ui.areaStore.state().showOnMinimap() != minimap, "the Minimap lamp works");
+        key(InputConstants.KEY_ESCAPE);
+        check(ui.dialog == Dialog.NONE, "Esc closes the settings");
+        press("areasButton");
+        row(0);
         click(ui.areasWindow.eyeRect(0));
         check(!ui.areas().get(0).visible(), "the eye hides the area");
         cmd(InputConstants.KEY_Z);
@@ -1289,7 +1305,11 @@ public class MapUiGameTest implements FabricClientGameTest {
         selectRect(400, 120, 560, 300);
         SelectionBounds b = ui.state.bounds();
         key(InputConstants.KEY_J);
-        if (!ui.areaStore.state().showOnMinimap()) press("areaMinimapVisibility");
+        if (!ui.areaStore.state().showOnMinimap()) {
+            press("settingsButton");
+            press("areaMinimapVisibility");
+            press("areasButton");
+        }
         check(ui.areaStore.state().showOnMinimap(), "the Minimap switch is on");
         key(InputConstants.KEY_ESCAPE);
         in.pressKey(ControlsRegister.keyOpenMap);
@@ -1401,6 +1421,13 @@ public class MapUiGameTest implements FabricClientGameTest {
                     "the new area window fits " + gui + ": " + window);
             shot("63_new_" + gui);
             key(InputConstants.KEY_ESCAPE);
+            press("settingsButton");
+            Rect settings = ui.windows.dialogRect();
+            check(
+                    ui.dialog == Dialog.SETTINGS && settings.y() >= 0 && settings.bottom() <= ui.screen.height,
+                    "the settings fit " + gui + ": " + settings);
+            shot("64_settings_" + gui);
+            key(InputConstants.KEY_ESCAPE);
         }
         in.resizeWindow(1600, 900);
         c.runOnClient(mc -> {
@@ -1430,9 +1457,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         key(InputConstants.KEY_J);
         row(0);
         shot("74_ru_areas");
-        press("autosaveButton");
-        shot("75_ru_autosave");
-        press("autosaveClose");
+        press("settingsButton");
+        shot("75_ru_settings");
+        press("areasButton");
         press("newGroupTab");
         shot("76_ru_groups");
         key(InputConstants.KEY_ESCAPE);
@@ -1449,6 +1476,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("78_ru_small_map");
         key(InputConstants.KEY_J);
         shot("79_ru_small_areas");
+        key(InputConstants.KEY_ESCAPE);
+        press("settingsButton");
+        shot("80_ru_small_settings");
         key(InputConstants.KEY_ESCAPE);
     }
 }

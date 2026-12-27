@@ -224,6 +224,7 @@ final class InputRouter extends UiPart {
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS
                 || ui.dialog == Dialog.GROUP
+                || ui.dialog == Dialog.SETTINGS
                 || ui.dialog == Dialog.WAYPOINTS
                 || ui.dialog == Dialog.EXACT;
         if (!editing

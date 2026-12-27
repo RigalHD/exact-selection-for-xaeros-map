@@ -71,7 +71,7 @@ final class Hotbar extends UiPart {
         rulerButton = slot(Item.RULER, "tool_ruler", () -> {
             if (!closeWindow() || !ui.rulerTool.mode) ui.rulerTool.toggleRulerMode();
         });
-        areasButton = slot(Item.MAP, "tool_areas", () -> openAreas(false));
+        areasButton = slot(Item.MAP, "tool_areas", this::openAreas);
         pointsButton = slot(Item.BANNER, "tool_waypoints", () -> {
             boolean open = ui.dialog == Dialog.WAYPOINTS;
             closeWindow();
@@ -87,7 +87,11 @@ final class Hotbar extends UiPart {
             closeWindow();
             if (!open) ui.transferWindow.openImport(Dialog.NONE);
         });
-        settingsButton = slot(Item.LEVER, "tool_settings", () -> openAreas(true));
+        settingsButton = slot(Item.LEVER, "tool_settings", () -> {
+            boolean open = ui.dialog == Dialog.SETTINGS;
+            closeWindow();
+            if (!open) ui.windows.openDialog(Dialog.SETTINGS);
+        });
         searchButton = slot(Item.SPY, "tool_search", () -> {});
         chunkMode = add(new SkinButton(SkinButton.Look.HOTBAR, Item.GRASS, Component.empty(), b -> ui.toggleChunks()));
         snapButton = glyph(PixelIcons.MAGNET, () -> {
@@ -122,13 +126,11 @@ final class Hotbar extends UiPart {
         return true;
     }
 
-    /** The Areas window, or the settings it holds; pressed again it closes. */
-    private void openAreas(boolean settings) {
-        boolean open = ui.dialog == Dialog.AREAS && ui.areasWindow.autosaveOpen == settings;
+    /** The Areas window; pressed again it closes. */
+    private void openAreas() {
+        boolean open = ui.dialog == Dialog.AREAS;
         closeWindow();
-        if (open) return;
-        ui.windows.openDialog(Dialog.AREAS);
-        if (ui.dialog == Dialog.AREAS) ui.areasWindow.autosaveOpen = settings;
+        if (!open) ui.windows.openDialog(Dialog.AREAS);
     }
 
     /** Whether Enter or the right-click menu can save what is on the map now. */
@@ -211,7 +213,8 @@ final class Hotbar extends UiPart {
     /** The lit slot: the open window's, otherwise the tool in use. */
     private void updateCurrent() {
         SkinButton current = switch (ui.dialog) {
-            case AREAS -> ui.areasWindow.autosaveOpen ? settingsButton : areasButton;
+            case AREAS -> areasButton;
+            case SETTINGS -> settingsButton;
             case GROUP -> areasButton;
             case WAYPOINTS -> pointsButton;
             case EXPORT -> selectionExportButton;
@@ -255,6 +258,7 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
         if (ui.dialog == Dialog.GROUP) return ui.tr("group_title");
         if (ui.dialog == Dialog.WAYPOINTS) return ui.tr("tool_waypoints");
+        if (ui.dialog == Dialog.SETTINGS) return ui.tr("tool_settings");
         if (ui.dialog == Dialog.EXPORT) return ui.tr(ui.mapExport.exportRunning ? "shot_running" : "tool_picture");
         if (ui.dialog == Dialog.AREA_NAME)
             return ui.tr(ui.newAreaWindow.routeToSave != null ? "route_new_title" : "area_new_title");

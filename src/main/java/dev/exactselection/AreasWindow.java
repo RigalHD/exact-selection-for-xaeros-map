@@ -14,18 +14,15 @@ import dev.exactselection.SelectionTip.Metric;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -56,9 +53,7 @@ final class AreasWindow extends UiPart {
             deleteButton,
             areaSaveChanges;
     private SkinButton areaRevert, areaVisibility, areaSelectAll, areaClearSelection, openCard, cardBack;
-    private SkinButton areaRestore, areaSortButton, groupAssign, areaMapVisibility, areaMinimapVisibility, areaNames;
-    SkinButton autosaveButton;
-    private Button autosaveToggle, autosaveClose, roundingButton;
+    private SkinButton areaRestore, areaSortButton, groupAssign;
     /** A rectangle corner by compass direction; north is -Z and west is -X, as in Minecraft. */
     enum Corner {
         NORTH_WEST("corner_nw", false, false),
@@ -126,9 +121,6 @@ final class AreasWindow extends UiPart {
     /** Filters the Areas window list by name; cleared whenever the window opens. */
     SkinField areaSearch;
 
-    private final Map<ModSettings.Field, Button> autosaveFields = new EnumMap<>(ModSettings.Field.class);
-    /** The Areas window shows the autosave settings instead of the list. */
-    boolean autosaveOpen;
     /** The tab whose areas the list shows: {@link #ALL}, {@link #UNGROUPED} or a group's id. */
     String tab = ALL;
 
@@ -173,12 +165,12 @@ final class AreasWindow extends UiPart {
 
         @Override
         int top() {
-            return onCardPage() || autosaveOpen ? minTop() : 49;
+            return onCardPage() ? minTop() : 49;
         }
 
         @Override
         int minTop() {
-            return onCardPage() || autosaveOpen ? 4 : 35;
+            return onCardPage() ? 4 : 35;
         }
 
         @Override
@@ -316,7 +308,6 @@ final class AreasWindow extends UiPart {
         cardPage = false;
         stopDrag();
         ui.areaEdits.areaDraft.clear();
-        autosaveOpen = false;
         ui.setDialogValue(DialogField.AREA_NAME, "");
         ui.message = "";
     }
@@ -465,33 +456,33 @@ final class AreasWindow extends UiPart {
 
     /** Whether the low screen shows the card's page now. */
     private boolean onCardPage() {
-        return paged() && cardPage && !selectedAreaIds.isEmpty() && !autosaveOpen;
+        return paged() && cardPage && !selectedAreaIds.isEmpty();
     }
 
     private boolean cardShown() {
-        return !autosaveOpen && !selectedAreaIds.isEmpty() && (!paged() || cardPage);
+        return !selectedAreaIds.isEmpty() && (!paged() || cardPage);
     }
 
     /** How many rows of the list fit. */
     int rows() {
         int available = ui.screen.height - 4 - 35;
-        if (paged()) return Math.max(FEWEST_ROWS, (available - 99) / ROW);
-        return Math.max(FEWEST_ROWS, Math.min(MOST_ROWS, (available - (LIST_TOP + 25 + CARD_HEIGHT)) / ROW));
+        if (paged()) return Math.max(FEWEST_ROWS, (available - 79) / ROW);
+        return Math.max(FEWEST_ROWS, Math.min(MOST_ROWS, (available - (LIST_TOP + 6 + CARD_HEIGHT)) / ROW));
     }
 
     private int windowHeight() {
-        if (autosaveOpen) return 236;
         if (onCardPage()) return PAGE_CARD_TOP + CARD_HEIGHT;
-        if (paged()) return rows() * ROW + 99;
-        return LIST_TOP + 25 + rows() * ROW + CARD_HEIGHT;
+        if (paged()) return rows() * ROW + 79;
+        return LIST_TOP + 6 + rows() * ROW + CARD_HEIGHT;
     }
 
-    private int lampsTop(Rect r) {
+    /** Just under the list. */
+    private int listBottom(Rect r) {
         return r.y() + LIST_TOP + rows() * ROW + 1;
     }
 
     private int cardTop(Rect r) {
-        return onCardPage() ? r.y() + PAGE_CARD_TOP : lampsTop(r) + 24;
+        return onCardPage() ? r.y() + PAGE_CARD_TOP : listBottom(r) + 5;
     }
 
     private boolean several() {
@@ -532,7 +523,7 @@ final class AreasWindow extends UiPart {
     /** Where the tab at {@code index} stands; null while it is scrolled out or the window shows no tabs. */
     Rect tabRect(int index) {
         int shown = index - tabScroll;
-        if (ui.dialog != Dialog.AREAS || autosaveOpen || onCardPage() || shown < 0 || shown >= TABS) return null;
+        if (ui.dialog != Dialog.AREAS || onCardPage() || shown < 0 || shown >= TABS) return null;
         Rect r = ui.windows.dialogRect();
         boolean current = tabs().get(index).equals(tab);
         return new Rect(r.x() + shown * TAB_STEP, r.y() - (current ? 30 : 24), TAB_WIDTH, current ? 31 : 25);
@@ -541,7 +532,7 @@ final class AreasWindow extends UiPart {
     /** The row of the area at {@code index} of {@link #displayedAreas()}; null while it is scrolled out. */
     Rect rowRect(int index) {
         int shown = index - areaScroll;
-        if (ui.dialog != Dialog.AREAS || autosaveOpen || onCardPage() || shown < 0 || shown >= rows()) return null;
+        if (ui.dialog != Dialog.AREAS || onCardPage() || shown < 0 || shown >= rows()) return null;
         Rect r = ui.windows.dialogRect();
         int width = displayedAreas().size() > rows() ? 205 : 218;
         return new Rect(r.x() + 8, r.y() + LIST_TOP + shown * ROW, width, ROW - 1);
@@ -554,7 +545,6 @@ final class AreasWindow extends UiPart {
     }
 
     private Component headingText() {
-        if (autosaveOpen) return ui.tr("autosave_title");
         Font font = ui.mc.font;
         if (onCardPage())
             return several() || selectedArea() == null
@@ -629,7 +619,7 @@ final class AreasWindow extends UiPart {
     /** A left press on the map beside the window: the area under it is chosen; Ctrl or Shift adds it. */
     void pickOnMap(double x, double y, int modifiers) {
         MapBridge.Frame frame = ui.checkedFrame();
-        if (frame == null || autosaveOpen) return;
+        if (frame == null) return;
         ui.areaEdits.flushDraft();
         Area area = areaAt(frame, x, y);
         boolean add =
@@ -921,7 +911,6 @@ final class AreasWindow extends UiPart {
     }
 
     private void wheel(int step, Rect r, double x, double y) {
-        if (autosaveOpen) return;
         for (int i = 0; i < tabs().size(); i++) {
             Rect t = tabRect(i);
             if (t != null && t.contains(x, y)) {
@@ -946,7 +935,7 @@ final class AreasWindow extends UiPart {
 
     /** Opens the window of the group whose tab is there; false with none there. */
     private boolean openTabAt(double x, double y) {
-        if (autosaveOpen || onCardPage()) return false;
+        if (onCardPage()) return false;
         List<String> tabs = tabs();
         for (int i = 0; i < tabs.size(); i++) {
             Rect t = tabRect(i);
@@ -972,7 +961,6 @@ final class AreasWindow extends UiPart {
     }
 
     private void clickAreas(MouseButtonEvent event, Rect r) {
-        if (autosaveOpen) return;
         double x = event.x(), y = event.y();
         if (!onCardPage()) {
             List<String> tabs = tabs();
@@ -1027,7 +1015,7 @@ final class AreasWindow extends UiPart {
             return true;
         }
         boolean editing = ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field);
-        if (editing || autosaveOpen) return false;
+        if (editing) return false;
         if (event.key() == InputConstants.KEY_DELETE) {
             confirmAreaDelete();
             return true;
@@ -1113,34 +1101,21 @@ final class AreasWindow extends UiPart {
 
     void layoutAreas(int x, int y, int w, int h) {
         Rect r = new Rect(x, y, w, h);
-        if (autosaveOpen) {
-            place(autosaveToggle, x + 8, y + 30, w - 16, 18);
-            int row = 0;
-            for (Button button : autosaveFields.values()) place(button, x + 8, y + 50 + 20 * row++, w - 16, 18);
-            place(roundingButton, x + 8, y + 180, w - 16, 18);
-            place(autosaveClose, x + 8, y + h - 28, w - 16, 20);
-            return;
-        }
         if (onCardPage()) place(cardBack, x + w - 28, y + 7, 20, 18);
         else {
             int sort = Math.max(46, Math.min(90, areaSortButton.fittingWidth(ui.mc.font)));
             place(areaSortButton, x + w - 8 - sort, y + 7, sort, 18);
             place(ui.transferWindow.areaImport, x + w - 8 - sort - 23, y + 7, 20, 18);
-            place(autosaveButton, x + w - 8 - sort - 45, y + 7, 20, 18);
             // The search field's frame reaches left of the field, around the magnifying glass.
             place(areaSearch, x + 18, y + 30, w - 26, 18);
-            int lamps = lampsTop(r);
-            place(areaMapVisibility, x + 8, lamps, 56, 18);
-            place(areaMinimapVisibility, x + 66, lamps, 82, 18);
-            place(areaNames, x + 150, lamps, w - 158, 18);
-            place(openCard, x + 8, lamps + 20, w - 16, 18);
+            place(openCard, x + 8, listBottom(r) + 2, w - 16, 18);
             Rect plus = tabRect(tabs().size() - 1);
             if (plus != null) place(newGroupTab, plus.x(), plus.y(), plus.width(), plus.height());
         }
         place(areaRestore, x + 8, y + LIST_TOP + 30, w - 16, 20);
         int c = cardTop(r), half = 107;
         if (selectedAreaIds.isEmpty()) {
-            place(saveSelectionButton, x + 8, paged() ? lampsTop(r) + 20 : c + 50, w - 16, paged() ? 18 : 20);
+            place(saveSelectionButton, x + 8, paged() ? listBottom(r) + 2 : c + 50, w - 16, paged() ? 18 : 20);
             place(areaSelectAll, x + 8, c + 73, half, 20);
             place(ui.transferWindow.areaExportFile, x + 119, c + 73, half, 20);
         } else if (!several()) {
@@ -1162,29 +1137,15 @@ final class AreasWindow extends UiPart {
     }
 
     void showAreaWidgets() {
-        if (autosaveOpen) {
-            ui.show(true, autosaveToggle, autosaveClose, roundingButton);
-            roundingButton.setMessage(SettingsScreen.roundingLabel(ui.autosave.rounding()));
-            ui.show(true, autosaveFields.values().toArray(AbstractWidget[]::new));
-            return;
-        }
         if (onCardPage()) ui.show(true, cardBack);
         else {
-            ui.show(
-                    true,
-                    areaSortButton,
-                    areaSearch,
-                    ui.transferWindow.areaImport,
-                    autosaveButton,
-                    areaMapVisibility,
-                    areaMinimapVisibility,
-                    areaNames);
+            ui.show(true, areaSortButton, areaSearch, ui.transferWindow.areaImport);
             ui.show(tabRect(tabs().size() - 1) != null, newGroupTab);
             ui.show(paged() && !selectedAreaIds.isEmpty(), openCard);
         }
         areaRestore.visible = !onCardPage() && ui.areaStore.canRestore();
         if (!cardShown()) {
-            // The low screen's list page has room for one button under the lamps only.
+            // The low screen's list page has room for one button under the list only.
             if (selectedAreaIds.isEmpty()) {
                 ui.show(true, saveSelectionButton);
                 ui.show(!paged(), areaSelectAll, ui.transferWindow.areaExportFile);
@@ -1234,20 +1195,6 @@ final class AreasWindow extends UiPart {
         ui.transferWindow.areaImport.active = !ui.loadFailed;
         areaSortButton.setMessage(ui.tr(areaSort.key));
         openCard.setMessage(Component.literal(ui.tr("chosen", count).getString() + " ›"));
-        State state = ui.areaStore.state();
-        areaMapVisibility.on = state.showOnMap();
-        areaMinimapVisibility.on = state.showOnMinimap();
-        areaNames.on = state.showNames();
-        areaMapVisibility.active = areaMinimapVisibility.active = areaNames.active = !ui.loadFailed;
-        autosaveButton.on = false;
-        autosaveToggle.setMessage(ui.tr(ui.autosave.enabled() ? "autosave_on" : "autosave_off"));
-        autosaveFields.forEach((field, button) -> {
-            button.setMessage(ui.tr(
-                    "autosave_field",
-                    ui.tr("autosave_field_" + field.name().toLowerCase(Locale.ROOT)),
-                    ui.tr(ui.autosave.includes(field) ? "state_on" : "state_off")));
-            button.active = ui.autosave.enabled();
-        });
         ui.tip(saveSelectionButton, ui.tr(ui.loadFailed ? ui.loadFailedKey() : "area_save_tooltip"));
     }
 
@@ -1281,28 +1228,6 @@ final class AreasWindow extends UiPart {
                 ui.add(new SkinButton(SkinButton.Look.DROPDOWN, null, ui.tr(areaSort.key), button -> openOrder()));
         groupAssign = ui.add(
                 new SkinButton(SkinButton.Look.DROPDOWN, Item.PAPER, ui.tr("group_none"), button -> openGroups()));
-        areaMapVisibility = lamp("lamp_map", "area_map_tooltip", ui.areaEdits::toggleAreaMapVisibility);
-        areaMinimapVisibility = lamp("lamp_minimap", "area_minimap_tooltip", ui.areaEdits::toggleAreaMinimapVisibility);
-        areaNames = lamp("lamp_names", "area_names_tooltip", ui.areaEdits::toggleAreaNames);
-        autosaveButton = ui.add(new SkinButton(SkinButton.Look.SLOT, Item.LEVER, Component.empty(), button -> {
-            autosaveOpen = true;
-            ui.focus(null);
-        }));
-        ui.tip(autosaveButton, ui.tr("autosave_tooltip"));
-        autosaveToggle = ui.button("autosave_off", () -> {
-            ui.autosave.setEnabled(!ui.autosave.enabled());
-            if (ui.autosave.enabled()) ui.areaEdits.commitDraft(ui.autosave::covers);
-        });
-        for (ModSettings.Field field : ModSettings.Field.values())
-            autosaveFields.put(field, ui.button("autosave_field", () -> {
-                ui.autosave.toggle(field);
-                if (ui.autosave.covers(field)) ui.areaEdits.commitDraft(f -> f == field);
-            }));
-        autosaveClose = ui.button("autosave_close", () -> {
-            autosaveOpen = false;
-            ui.focus(null);
-        });
-        roundingButton = ui.button("rounding", "rounding_tooltip", () -> ui.autosave.cycleRounding());
         String typedSearch = areaSearch == null ? "" : areaSearch.getValue();
         areaSearch = new SkinField(ui.mc.font, ui.tr("find_area"));
         areaSearch.lead = 10;
@@ -1317,21 +1242,8 @@ final class AreasWindow extends UiPart {
         return ui.add(SkinButton.of(kind, item, ui.tr(key), button -> action.run()));
     }
 
-    private SkinButton lamp(String key, String tooltip, Runnable action) {
-        SkinButton lamp = ui.add(new SkinButton(SkinButton.Look.LAMP, null, ui.tr(key), button -> action.run()));
-        ui.tip(lamp, ui.tr(tooltip));
-        return lamp;
-    }
-
     private void renderAreas(GuiGraphicsExtractor g, Rect r) {
         Font font = ui.mc.font;
-        if (autosaveOpen) {
-            List<FormattedText> lines =
-                    font.getSplitter().splitLines(ui.tr("autosave_hint"), r.width() - 16, Style.EMPTY);
-            for (int i = 0; i < Math.min(2, lines.size()); i++)
-                g.text(font, lines.get(i).getString(), r.x() + 8, r.y() + 154 + 10 * i, Skin.MUTED, true);
-            return;
-        }
         if (!onCardPage()) {
             renderTabs(g);
             renderList(g, r);
@@ -1512,7 +1424,7 @@ final class AreasWindow extends UiPart {
     /** What follows the pointer: the dragged area and where it would go, a tab's name, or the card's details. */
     private void renderHover(GuiGraphicsExtractor g, Rect r) {
         // An open list or color popup covers what a tooltip would explain.
-        if (autosaveOpen || ui.dropdown.isOpen() || ui.colorPick.isOpen()) return;
+        if (ui.dropdown.isOpen() || ui.colorPick.isOpen()) return;
         double x = ui.lastMouseX, y = ui.lastMouseY;
         List<String> tabs = tabs();
         if (dragging) {

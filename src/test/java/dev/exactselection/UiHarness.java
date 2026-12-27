@@ -154,6 +154,8 @@ final class UiHarness {
                 if (!UiPart.class.isAssignableFrom(part.getType())) continue;
                 part.setAccessible(true);
                 holders.add(part.get(object));
+                // The settings window keeps the buttons it shares with Mod Menu's screen apart.
+                if (part.get(object) instanceof SettingsWindow settings) holders.add(settings.controls);
             }
         }
         return holders;
@@ -371,8 +373,13 @@ final class UiHarness {
     /** Legacy flows expect immediate writes: autosave every property except the territory shape. */
     static void autosaveProperties(ExactSelectionController controller) throws Exception {
         ModSettings autosave = (ModSettings) get(controller, "autosave");
-        if (!autosave.enabled()) autosave.setEnabled(true);
-        if (autosave.includes(ModSettings.Field.GEOMETRY)) autosave.toggle(ModSettings.Field.GEOMETRY);
+        autosave.set(
+                true,
+                ModSettings.Field.NAME,
+                ModSettings.Field.GROUP,
+                ModSettings.Field.COLOR,
+                ModSettings.Field.OPACITY);
+        autosave.set(false, ModSettings.Field.GEOMETRY);
     }
 
     static void checkLayout(ExactSelectionController controller) throws Exception {
@@ -791,7 +798,7 @@ final class UiHarness {
     /** Whether the Areas or a group's window is open: they have no close button, and their undo is the hotbar's. */
     private static boolean dockedOpen(ExactSelectionController controller) throws Exception {
         String dialog = get(controller, "dialog").toString();
-        return dialog.equals("AREAS") || dialog.equals("GROUP") || dialog.equals("IMPORT");
+        return dialog.equals("AREAS") || dialog.equals("GROUP") || dialog.equals("IMPORT") || dialog.equals("SETTINGS");
     }
 
     static Set<String> checkedNames(ExactSelectionController controller, SavedAreaStore store) throws Exception {

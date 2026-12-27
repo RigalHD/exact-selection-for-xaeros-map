@@ -210,17 +210,16 @@ final class PanelChecks {
                 require(
                         Long.toString((long) Math.floor(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded down: " + keyboard.copied);
-                set(controller, "autosaveOpen", true);
-                call(controller, "updateVisibility");
-                call(controller, "layoutDialog");
-                press(controller, "roundingButton");
+                press(controller, "settingsButton");
+                press(controller, "roundUp");
                 checkLayout(controller);
                 require(
                         settings.rounding() == ModSettings.Rounding.UP
                                 && ModSettings.load(store.root()).rounding() == ModSettings.Rounding.UP,
                         "Rounding up was not switched on and saved");
-                // The settings stand in place of the card until they are closed.
-                set(controller, "autosaveOpen", false);
+                press(controller, "areasButton");
+                pick(controller, store, sloped.id());
+                call(controller, "layoutDialog");
                 clickMetric(controller, 0);
                 require(
                         Long.toString((long) Math.ceil(slopedArea)).equals(keyboard.copied),
@@ -229,15 +228,16 @@ final class PanelChecks {
                 require(
                         Long.toString((long) Math.ceil(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded up: " + keyboard.copied);
-                set(controller, "autosaveOpen", true);
-                press(controller, "roundingButton");
-                require(settings.rounding() == ModSettings.Rounding.EXACT, "Rounding did not cycle to none");
-                set(controller, "autosaveOpen", false);
+                press(controller, "settingsButton");
+                press(controller, "roundExact");
+                require(settings.rounding() == ModSettings.Rounding.EXACT, "Exact copying was not switched on");
+                press(controller, "areasButton");
+                pick(controller, store, sloped.id());
+                call(controller, "layoutDialog");
                 clickMetric(controller, 0);
                 require(keyboard.copied.contains("."), "Exact copying still rounded the area: " + keyboard.copied);
             } finally {
                 settings.setRounding(rounding);
-                set(controller, "autosaveOpen", false);
             }
             System.out.println(
                     "PASS: A/B corner copying from the tooltip, four compass corners for saved areas, space-separated coordinates, polygon vertices preserved");

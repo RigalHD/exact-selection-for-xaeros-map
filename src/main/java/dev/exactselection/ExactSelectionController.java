@@ -36,6 +36,7 @@ public final class ExactSelectionController {
     final GroupsWindow groupsWindow = new GroupsWindow(this);
     final AreasWindow areasWindow = new AreasWindow(this);
     final TransferWindow transferWindow = new TransferWindow(this);
+    final SettingsWindow settingsWindow = new SettingsWindow(this);
     final MapExport mapExport = new MapExport(this);
     final Hotbar hotbar = new Hotbar(this);
     final SelectionTip selectionTip = new SelectionTip(this);
@@ -88,6 +89,7 @@ public final class ExactSelectionController {
         COLOR,
         IMPORT,
         EXPORT,
+        SETTINGS,
         PICKER
     }
     /**
@@ -330,6 +332,7 @@ public final class ExactSelectionController {
         colorWindows.createColorWidgets();
         rightClickMenu.createMenuWidgets();
         mapExport.createExportWidgets();
+        settingsWindow.createSettingsWidgets();
         exactNumbers.createWidgets();
         for (AbstractWidget widget : widgets) screen.addWidget(widget);
         if (dialogDraft != null) {

@@ -9,12 +9,10 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.joml.Matrix3x2fStack;
 import xaero.map.gui.GuiMap;
@@ -137,19 +135,13 @@ final class AreaChecks {
         SelectionState.Snapshot initial = selection.snapshot();
         SavedAreaStore.State saved = store.state();
         ModSettings autosave = (ModSettings) get(controller, "autosave");
-        @SuppressWarnings("unchecked")
-        Map<ModSettings.Field, Button> fieldButtons =
-                (Map<ModSettings.Field, Button>) get(controller, "autosaveFields");
         var group = new SavedAreaStore.Group("draft-group", "Draft group", true);
         var a = SavedAreaStore.create("Alpha", new SelectionBounds(0, 0, 9, 9), 0x123456, 25, null);
         var b = SavedAreaStore.create("Beta", new SelectionBounds(40, 40, 49, 49), 0x654321, 25, null);
         try {
             store.replace(new SavedAreaStore.State(List.of(a, b), List.of(group), true, true));
-            autosave.setEnabled(false);
-            press(controller, "areasButton");
-            require(
-                    ((Set<?>) get(controller, "selectedAreaIds")).isEmpty(),
-                    "Areas window opened with an area checked");
+            autosave.set(false, ModSettings.Field.values());
+            press(controller, "settingsButton");
             press(controller, "areaNames");
             require(
                     !store.state().showNames() && store.state().showOnMap(),
@@ -157,6 +149,10 @@ final class AreaChecks {
             call(controller, "updateVisibility");
             press(controller, "managementUndo");
             require(store.state().showNames(), "Undo did not bring the area names back");
+            press(controller, "areasButton");
+            require(
+                    ((Set<?>) get(controller, "selectedAreaIds")).isEmpty(),
+                    "Areas window opened with an area checked");
             pick(controller, store, a.id());
             text(controller, 4).setValue("Draft name");
             fill(controller, 50);
@@ -171,13 +167,9 @@ final class AreaChecks {
             require(save.visible && save.active, "Save is unavailable for pending changes");
             Button load = (Button) get(controller, "editShapeButton"),
                     shown = (Button) get(controller, "areaVisibility");
-            Button gear = (Button) get(controller, "autosaveButton");
             require(
                     !load.visible && ((Button) get(controller, "areaRevert")).visible,
                     "Save and Revert do not take the place of Borders, To PNG and Delete");
-            require(
-                    gear.getWidth() <= 20 && gear.getMessage().getString().isEmpty(),
-                    "Autosave settings button is not a gear");
             int depth = ((Deque<?>) get(get(controller, "history"), "undo")).size();
             press(controller, "areaSaveChanges");
             SavedAreaStore.Area written = store.state().areas().get(0);
@@ -201,21 +193,31 @@ final class AreaChecks {
                             && get(controller, "message").toString().contains("area_changes_discarded"),
                     "Switching areas wrote or silently dropped unsaved changes");
 
-            press(controller, "autosaveButton");
+            press(controller, "settingsButton");
             require(
-                    (Boolean) get(controller, "autosaveOpen")
-                            && ((Button) get(controller, "autosaveToggle")).visible
+                    window(controller).equals("SETTINGS")
+                            && ((Button) get(controller, "autosaveNames")).visible
                             && !((Button) get(controller, "groupAssign")).visible,
-                    "Autosave settings did not replace the properties");
+                    "The hotbar's lever did not open the settings");
             checkLayout(controller);
-            press(controller, "autosaveToggle");
+            press(controller, "autosaveNames");
             require(
-                    autosave.enabled() && fieldButtons.values().stream().allMatch(button -> button.active),
-                    "Autosave did not switch on with its field toggles");
-            fieldButtons.get(ModSettings.Field.NAME).onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
-            if (!autosave.includes(ModSettings.Field.GEOMETRY))
-                fieldButtons.get(ModSettings.Field.GEOMETRY).onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
-            press(controller, "autosaveClose");
+                    autosave.enabled()
+                            && autosave.covers(ModSettings.Field.NAME)
+                            && autosave.covers(ModSettings.Field.GROUP),
+                    "The lamp of names and groups did not switch autosave on for them");
+            press(controller, "autosaveNames");
+            require(!autosave.enabled(), "Autosave stayed on with no lamp lit");
+            press(controller, "autosaveLook");
+            press(controller, "autosaveBorders");
+            require(
+                    autosave.covers(ModSettings.Field.COLOR)
+                            && autosave.covers(ModSettings.Field.OPACITY)
+                            && autosave.covers(ModSettings.Field.GEOMETRY)
+                            && !autosave.covers(ModSettings.Field.NAME),
+                    "The lamps did not cover their own fields only");
+            press(controller, "areasButton");
+            pick(controller, store, b.id());
             require(!save.visible, "Save stays visible under autosave with nothing pending");
             call(controller, "updateVisibility");
             require(load.visible, "Borders did not come back once nothing waits");
@@ -280,7 +282,7 @@ final class AreaChecks {
             press(controller, "areasButton");
             pick(controller, store, b.id());
             text(controller, 4).setValue("Unsaved name");
-            press(controller, "areaMapVisibility");
+            call(controller, "toggleAreaMapVisibility");
             AreaDraft draft = (AreaDraft) get(controller, "areaDraft");
             require(
                     text(controller, 4).getValue().equals("Unsaved name") && "Unsaved name".equals(draft.name),
@@ -307,10 +309,7 @@ final class AreaChecks {
             require(store.state().areas().size() == 1, "Undo did not bring the deleted area back");
             edited.restore(selectionBefore);
         } finally {
-            if (!autosave.enabled()) autosave.setEnabled(true);
-            if (!autosave.includes(ModSettings.Field.NAME)) autosave.toggle(ModSettings.Field.NAME);
-            if (autosave.includes(ModSettings.Field.GEOMETRY)) autosave.toggle(ModSettings.Field.GEOMETRY);
-            set(controller, "autosaveOpen", false);
+            autosaveProperties(controller);
             store.replace(saved);
             selection.restore(initial);
             set(controller, "dialog", dialog(controller, "NONE"));

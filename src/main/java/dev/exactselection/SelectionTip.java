@@ -304,15 +304,9 @@ final class SelectionTip extends UiPart {
                 });
     }
 
-    /**
-     * Whole blocks for pasting; the small margin keeps a value computed a hair off an integer from gaining or losing a
-     * block.
-     */
+    /** Whole blocks for pasting, rounded as the settings say. */
     String rounded(double value) {
-        return Long.toString(
-                ui.autosave.rounding() == ModSettings.Rounding.UP
-                        ? (long) Math.ceil(value - 1e-9)
-                        : (long) Math.floor(value + 1e-9));
+        return ui.autosave.rounded(value);
     }
 
     /** A whole number without the ".0", and never in the form with an exponent. */

@@ -27,6 +27,7 @@ final class Windows extends UiPart {
         ui.dialog = next;
         if (next == Dialog.AREAS) ui.areasWindow.resetForOpening();
         else if (next == Dialog.EXACT) ui.exactNumbers.reset();
+        else if (next == Dialog.SETTINGS) ui.settingsWindow.reset();
         ui.focus(null);
     }
 
@@ -42,6 +43,7 @@ final class Windows extends UiPart {
             case GROUP -> ui.groupsWindow.window;
             case WAYPOINTS -> ui.waypointsWindow.window;
             case EXPORT -> ui.mapExport.window;
+            case SETTINGS -> ui.settingsWindow.window;
             case NONE -> null;
         };
     }

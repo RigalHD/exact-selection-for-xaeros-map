@@ -587,14 +587,16 @@ final class PolygonChecks {
         SelectionState.Snapshot initial = selection.snapshot();
         SavedAreaStore.State saved = store.state();
         ModSettings autosave = (ModSettings) get(controller, "autosave");
-        boolean autosaveWas = autosave.enabled();
+        ModSettings.Field[] autosaveWas = java.util.Arrays.stream(ModSettings.Field.values())
+                .filter(autosave::covers)
+                .toArray(ModSettings.Field[]::new);
         try {
             var area = SavedAreaStore.create("Loaded", new SelectionBounds(80, 80, 239, 239), 0x123456, 25, null);
             store.replace(new SavedAreaStore.State(List.of(area), List.of(), true, true));
             selection.enable();
             selection.load(area.geometry(), area.id());
             call(controller, "updateVisibility");
-            autosave.setEnabled(true);
+            autosave.set(true, ModSettings.Field.values());
             press(controller, "polygonModeButton");
             clickMap(controller, 400, 60, 0);
             clickMap(controller, 600, 60, 0);
@@ -608,7 +610,8 @@ final class PolygonChecks {
             key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(area.id().equals(selection.source()), "Undo did not return to editing the loaded area");
         } finally {
-            autosave.setEnabled(autosaveWas);
+            autosave.set(false, ModSettings.Field.values());
+            autosave.set(true, autosaveWas);
             set(polygon(controller), "mode", false);
             store.replace(saved);
             selection.restore(initial);

@@ -64,6 +64,34 @@ public interface WaypointAccess {
                     setIdentity);
         }
 
+        /** The same waypoint with Xaero's own switch that hides it on or off. */
+        public Point withDisabled(boolean hidden) {
+            return new Point(
+                    identity,
+                    x,
+                    y,
+                    z,
+                    name,
+                    hidden,
+                    editable,
+                    color,
+                    symbol,
+                    visibility,
+                    initials,
+                    type,
+                    yaw,
+                    rotation,
+                    yIncluded,
+                    global,
+                    purpose,
+                    temporary,
+                    destination,
+                    serverWaypoint,
+                    createdAt,
+                    worldIdentity,
+                    setIdentity);
+        }
+
         public Point withOwner(Object world, Object set) {
             return new Point(
                     identity,

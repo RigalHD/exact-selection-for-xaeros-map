@@ -266,15 +266,16 @@ final class WaypointsWindow extends UiPart {
 
     void renamePoints() {
         String name = ui.field(DialogField.RENAME).getValue().trim();
-        if (!name.isEmpty()) editPoints(name, null);
+        if (!name.isEmpty()) editPoints(name, null, null);
     }
 
-    void editPoints(String name, Integer color) {
+    void editPoints(String name, Integer color, Boolean disabled) {
         if (!validatePointSnapshot()) return;
         List<WaypointAccess.Point> from = filteredChosenPoints();
         if (from.isEmpty()) return;
         List<WaypointAccess.Point> to = from.stream()
-                .map(p -> p.with(name == null ? p.name() : name, color == null ? p.color() : color))
+                .map(p -> p.with(name == null ? p.name() : name, color == null ? p.color() : color)
+                        .withDisabled(disabled == null ? p.disabled() : disabled))
                 .toList();
         WaypointAccess.Snapshot target = pending;
         try {

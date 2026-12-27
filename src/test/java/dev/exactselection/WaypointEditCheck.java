@@ -61,7 +61,21 @@ public final class WaypointEditCheck {
             throw new AssertionError("Duplicate identity accepted");
         } catch (IllegalStateException expected) {
         }
+        // Hiding is Xaero's own switch: it is saved, undone and taken back like a name or color.
+        var hidden = before.stream().map(p -> p.withDisabled(true)).toList();
+        XaeroWaypointBridge.editAndSave(set, before, hidden, () -> {});
+        assert a.isDisabled() && b.isDisabled() && a.getName().equals("First") && b.getColor() == 1;
+        XaeroWaypointBridge.editAndSave(set, hidden, before, () -> {});
+        assert !a.isDisabled() && !b.isDisabled();
+        try {
+            XaeroWaypointBridge.editAndSave(set, before, hidden, () -> {
+                throw new IOException("full disk");
+            });
+            throw new AssertionError("Save failure was swallowed");
+        } catch (IOException expected) {
+        }
+        assert !a.isDisabled() && !b.isDisabled();
         System.out.println(
-                "PASS: waypoint name/color editing, undo, symbol preservation, rollback and stale edit rejection");
+                "PASS: waypoint name/color editing and hiding, undo, symbol preservation, rollback and stale edit rejection");
     }
 }

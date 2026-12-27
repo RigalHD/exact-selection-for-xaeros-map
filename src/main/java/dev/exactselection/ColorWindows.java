@@ -177,7 +177,7 @@ final class ColorWindows extends UiPart {
 
     private void applyColor(int color) {
         if (colorReturn == Dialog.WAYPOINTS) {
-            ui.waypointsWindow.editPoints(null, color);
+            ui.waypointsWindow.editPoints(null, color, null);
             return;
         }
         if (colorReturn == Dialog.NONE) {

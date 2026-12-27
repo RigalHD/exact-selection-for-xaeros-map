@@ -17,7 +17,7 @@ import xaero.map.mods.SupportMods;
 
 /**
  * Xaero's Minimap waypoints behind {@link WaypointAccess}: reads the set the World Map shows, and renames, recolors,
- * deletes and restores its waypoints, saving after every change and taking the change back when the save fails.
+ * hides, deletes and restores its waypoints, saving after every change and taking the change back when the save fails.
  * <p>
  * It uses Minimap's older waypoint accessors on purpose: they exist in every supported release from 25.3.5 on, while
  * their replacements do not.
@@ -211,6 +211,7 @@ public final class XaeroWaypointBridge implements WaypointAccess {
                         Waypoint w = (Waypoint) from.get(i).identity();
                         w.setName(to.get(i).name());
                         w.setColor(to.get(i).color());
+                        w.setDisabled(to.get(i).disabled());
                     }
                 },
                 () -> {
@@ -218,6 +219,7 @@ public final class XaeroWaypointBridge implements WaypointAccess {
                         Waypoint w = (Waypoint) p.identity();
                         w.setName(p.name());
                         w.setColor(p.color());
+                        w.setDisabled(p.disabled());
                     }
                 },
                 save);

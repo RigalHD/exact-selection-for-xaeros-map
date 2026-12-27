@@ -408,5 +408,6 @@
   "exactselection.toast_undo": "Отменить",
   "exactselection.toast_unexplored": "Часть карты пуста",
   "exactselection.toast_unexplored_text": "Там вы ещё не были",
-  "exactselection.toast_added": "Добавлено: %s"
+  "exactselection.toast_added": "Добавлено: %s",
+  "exactselection.color_recent": "Недавние"
 }

@@ -408,5 +408,6 @@
   "exactselection.toast_undo": "Undo",
   "exactselection.toast_unexplored": "Part of the map is empty",
   "exactselection.toast_unexplored_text": "You have not been there yet",
-  "exactselection.toast_added": "Added: %s"
+  "exactselection.toast_added": "Added: %s",
+  "exactselection.color_recent": "Recent"
 }

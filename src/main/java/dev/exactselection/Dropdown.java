@@ -1,0 +1,152 @@
+package dev.exactselection;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.exactselection.ExactSelectionController.Dialog;
+import java.util.List;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+
+/**
+ * A list of choices over everything, opened by a button; one at a time. A click beside it closes it and goes no
+ * further.
+ */
+final class Dropdown extends UiPart {
+    /** One line of the list: its icon (or none), its text and what choosing it does. */
+    record Choice(Item icon, Component text, Runnable run) {}
+
+    private static final int ROW = 19, MOST = 8;
+
+    private List<Choice> choices = List.of();
+    private Rect anchor;
+    /** The window the list was opened in; it closes with it. */
+    private Dialog owner;
+
+    private int current, lit, scroll;
+
+    Dropdown(ExactSelectionController ui) {
+        super(ui);
+    }
+
+    /** Opens under {@code anchor}, or above it with no room below; {@code current} is chosen already, -1 for none. */
+    void open(Rect anchor, List<Choice> choices, int current) {
+        this.anchor = anchor;
+        this.choices = choices;
+        this.current = current;
+        lit = Math.max(0, current);
+        scroll = Math.max(0, Math.min(current - MOST / 2, choices.size() - MOST));
+        owner = ui.dialog;
+    }
+
+    boolean isOpen() {
+        return anchor != null && owner == ui.dialog;
+    }
+
+    List<Choice> choices() {
+        return isOpen() ? choices : List.of();
+    }
+
+    void close() {
+        anchor = null;
+        choices = List.of();
+    }
+
+    private int shownRows() {
+        return Math.min(MOST, choices.size());
+    }
+
+    Rect rect() {
+        Font font = ui.mc.font;
+        int width = anchor.width();
+        boolean icons = choices.stream().anyMatch(c -> c.icon() != null);
+        for (Choice choice : choices)
+            width = Math.max(
+                    width, font.width(choice.text()) + (icons ? 24 : 8) + 8 + (choices.size() > MOST ? 10 : 0));
+        width = Math.min(width, ui.screen.width - 8);
+        int height = shownRows() * ROW + 2;
+        int x = Math.max(4, Math.min(anchor.x(), ui.screen.width - width - 4));
+        int y = anchor.bottom();
+        if (y + height > ui.screen.height - 4) y = anchor.y() - height;
+        return new Rect(x, Math.max(4, y), width, height);
+    }
+
+    boolean over(double x, double y) {
+        return isOpen() && rect().contains(x, y);
+    }
+
+    /** The place of the choice at {@code index} on screen, null while it is scrolled out. */
+    Rect choiceRect(int index) {
+        if (!isOpen() || index < scroll || index >= scroll + shownRows()) return null;
+        Rect r = rect();
+        return new Rect(r.x() + 1, r.y() + 1 + (index - scroll) * ROW, r.width() - 2, ROW);
+    }
+
+    /** True when the list was open: the press chooses, or only closes it. */
+    boolean click(double x, double y, boolean left) {
+        if (!isOpen()) return false;
+        Rect r = rect();
+        if (!r.contains(x, y)) close();
+        else if (left) {
+            int index = scroll + (int) ((y - r.y() - 1) / ROW);
+            if (index >= 0 && index < choices.size()) run(index);
+        }
+        return true;
+    }
+
+    private void run(int index) {
+        Choice choice = choices.get(index);
+        close();
+        choice.run().run();
+    }
+
+    void scroll(int step) {
+        scroll = Math.max(0, Math.min(scroll - step, choices.size() - shownRows()));
+    }
+
+    /** True when the list was open; it takes every key then. */
+    boolean key(int key) {
+        if (!isOpen()) return false;
+        if (key == InputConstants.KEY_ESCAPE) close();
+        else if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) run(lit);
+        else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
+            lit = Math.floorMod(lit + (key == InputConstants.KEY_UP ? -1 : 1), choices.size());
+            if (lit < scroll) scroll = lit;
+            if (lit >= scroll + shownRows()) scroll = lit - shownRows() + 1;
+        }
+        return true;
+    }
+
+    void render(GuiGraphicsExtractor g, double mouseX, double mouseY) {
+        if (!isOpen()) return;
+        Font font = ui.mc.font;
+        Rect r = rect();
+        g.fill(r.x(), r.y(), r.right(), r.bottom(), 0xFF0B0B0D);
+        int width = r.width() - 2 - (choices.size() > MOST ? 10 : 0);
+        for (int i = scroll; i < scroll + shownRows(); i++) {
+            Choice choice = choices.get(i);
+            int y = r.y() + 1 + (i - scroll) * ROW;
+            boolean hovered = mouseX >= r.x() + 1 && mouseX < r.x() + 1 + width && mouseY >= y && mouseY < y + ROW;
+            Skin.row(g, r.x() + 1, y, width, ROW, i == current, hovered || i == lit);
+            int x = r.x() + 5;
+            if (choice.icon() != null) {
+                choice.icon().draw(g, x, y + 1);
+                x += 20;
+            }
+            g.text(
+                    font,
+                    Skin.fit(font, choice.text().getString(), r.x() + width - x - 3),
+                    x,
+                    y + 6,
+                    i == current ? Skin.CHOSEN_TEXT : Skin.TEXT,
+                    true);
+        }
+        if (choices.size() > MOST)
+            Skin.scrollbar(
+                    g,
+                    r.right() - 11,
+                    r.y() + 1,
+                    r.height() - 2,
+                    MOST / (double) choices.size(),
+                    scroll / (double) (choices.size() - MOST));
+    }
+}

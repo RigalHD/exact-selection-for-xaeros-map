@@ -2,12 +2,16 @@ package dev.exactselection;
 
 import static dev.exactselection.ModLog.LOG;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * What the interface remembers between game sessions, shared by all worlds: the units, snapping, the style of the
@@ -25,6 +29,8 @@ final class UiState {
     int newAreaOpacity = 25;
     boolean sizeFromCenter;
     boolean moveInChunks;
+    /** The last colors of one's own, newest first. */
+    final List<Integer> recentColors = new ArrayList<>();
 
     private UiState(Path file) {
         this.file = file;
@@ -53,6 +59,9 @@ final class UiState {
                 state.sizeFromCenter = json.get("sizeFromCenter").getAsBoolean();
             if (json.has("moveInChunks"))
                 state.moveInChunks = json.get("moveInChunks").getAsBoolean();
+            if (json.has("recentColors"))
+                for (JsonElement color : json.getAsJsonArray("recentColors"))
+                    if (state.recentColors.size() < 4) state.recentColors.add(color.getAsInt() & 0xFFFFFF);
         } catch (Exception e) {
             LOG.warn("Could not read the interface state; using defaults", e);
         }
@@ -68,6 +77,9 @@ final class UiState {
         json.addProperty("newAreaOpacity", newAreaOpacity);
         json.addProperty("sizeFromCenter", sizeFromCenter);
         json.addProperty("moveInChunks", moveInChunks);
+        JsonArray recent = new JsonArray();
+        recentColors.forEach(recent::add);
+        json.add("recentColors", recent);
         try {
             SavedAreaStore.writeAtomically(file, json.toString());
         } catch (IOException e) {

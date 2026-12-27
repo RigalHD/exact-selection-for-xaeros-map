@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+A new interface, built from the game's own inventory parts. One release for every supported Minecraft version:
+
+| Minecraft | Java | Fabric Loader | Fabric API | Xaero's World Map | Xaero's Minimap (optional) |
+| --- | --- | --- | --- | --- | --- |
+| 26.3 | 25 | 0.19.5+ | 0.167.0+ | 1.46.2 – 1.47.x | 26.5.1+ |
+| 26.2 | 25 | 0.19.5+ | 0.161.0+ | 1.41.0 – 1.47.x | 26.1.0+ |
+| 26.1, 26.1.1, 26.1.2 | 25 | 0.19.5+ | 0.145.1+ | 1.40.14 – 1.47.x | 25.3.10+ |
+| 1.21.11 | 21 | 0.17.3+ | 0.139.4+ | 1.40.4 – 1.47.x | 25.3.5+ |
+
+Before updating:
+
+- J now opens the new search box; the Areas window moved to 4.
+- A group's icon and its separate Minimap visibility are lost if the area file is written by 1.4 again.
+- Deleting no longer asks first; the message that follows offers Undo.
+- Without a settings file, everything but the borders of an edited area now saves at once.
 
 ### Added
 

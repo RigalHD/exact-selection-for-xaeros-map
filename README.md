@@ -18,30 +18,35 @@ Create rectangles or custom polygons, edit their boundaries, and display your sa
 
 **[Download the latest release](https://github.com/RigalHD/xaero-exact-selection/releases/latest)**
 
-<p align="center"><img src="docs/images/en/overview.png" alt="The expanded selection panel over Xaero's World Map, with saved areas, a polygon and a route" width="800"></p>
+<p align="center"><img src="docs/images/en/overview.png" alt="A selection, the hotbar and saved areas on Xaero's World Map" width="800"></p>
 
 ## Features
 
-- **Precise selection:** select rectangles using the map or enter exact coordinates.
+- **Precise selection:** draw rectangles on the map, type their numbers on the map itself or paste coordinates.
 - **Custom polygons:** build areas vertex by vertex, with filled interiors and editable outlines.
-- **Saved areas and groups:** name, organize, color, and hide your zones.
+- **Saved areas and groups:** names, group tabs, colors, hiding and dragging between groups.
+- **Action wheel:** everything a selection or an area can do, on the right button.
+- **Search:** areas, waypoints and actions by name, and travel to typed coordinates.
 - **Persistent overlays:** control area visibility on the world map and minimap separately.
-- **Measurements:** view dimensions, area, and perimeter; a ruler measures a line through any points and saves it as a route.
-- **Quick copying:** copy each rectangle corner separately as `X Z`, along with other measurements; area and perimeter are rounded down, up, or not at all.
-- **PNG export:** save a selection or a saved area as an image that looks like the in-game map.
+- **Measurements:** dimensions, area and perimeter; a ruler measures a line through any points and saves it as a route.
+- **PNG picture:** a viewfinder on the map; the image looks like the in-game map.
 - **Waypoint tools:** manage Xaero waypoints inside the selection or across the whole set.
-- **Settings in Mod Menu:** autosave and copy rounding, also available from the Areas window.
+- **Settings** in a window of their own and in Mod Menu: what saves at once, how copied values are rounded, the keys.
 
 ## Screenshots
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/en/area-menu.png" alt="Right-click menu of a saved area"><br><sub>Right-click menu of a saved area</sub></td>
+<td width="50%"><img src="docs/images/en/area-menu.png" alt="The action wheel of a saved area"><br><sub>The action wheel of a saved area</sub></td>
+<td width="50%"><img src="docs/images/en/selection-menu.png" alt="The action wheel of a selection"><br><sub>The action wheel of a selection</sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/images/en/areas.png" alt="The Areas window"><br><sub>The Areas window</sub></td>
+<td width="50%"><img src="docs/images/en/search.png" alt="Search"><br><sub>Search</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/en/ruler.png" alt="The ruler, with the distance in the Nether"><br><sub>The ruler, with the distance in the Nether</sub></td>
-<td width="50%"><img src="docs/images/en/polygon.png" alt="Drawing a polygon"><br><sub>Drawing a polygon</sub></td>
+<td width="50%"><img src="docs/images/en/export.png" alt="The viewfinder of the PNG picture"><br><sub>The viewfinder of the PNG picture</sub></td>
 </tr>
 </table>
 
@@ -58,135 +63,125 @@ Create rectangles or custom polygons, edit their boundaries, and display your sa
 
 - Xaero’s World Map is required, together with the XaeroLib version that World Map asks for.
 - Xaero’s Minimap is optional. It enables minimap overlays and waypoint creation/editing/deletion. Every World Map and Minimap release for these Minecraft versions, up to World Map 1.47.2 and Minimap 26.6.2, has been checked. If a future Minimap changes the parts the addon uses, only the minimap overlay and waypoint features turn off; the game still starts.
-- The folder picker of the PNG export window is Minecraft’s own dialog on 26.3; on the older versions it is the system dialog of the time, which blocks the game while it is open.
+- The folder picker of the PNG picture is Minecraft’s own dialog on 26.3; on the older versions it is the system dialog of the time, which blocks the game while it is open.
 
 The addon uses Xaero internals. Other World Map or Minecraft versions need separate compatibility work.
 
 ## Selection and editing
 
+The switch under Xaero's gear turns the tool on. A hotbar appears at the bottom: undo and redo, nine slots on the keys 1–9, the blocks or chunks switch and the snapping magnet. The slots are, in order: selection, contour, ruler, areas, waypoints, PNG picture, file exchange, settings and search. The strip above the hotbar says what the keys do now. A tooltip beside the selection, the contour or the line holds their numbers; click a line to copy it. Saving, exporting, importing and deleting are reported by messages at the top right, where a written file can be opened and a deletion undone.
+
 | Action | Result |
 |---|---|
-| Left click, then left click | Set the two corners of a rectangle |
-| Drag a handle | Resize the rectangle |
-| Drag inside the finished selection (or Shift + drag, also from a handle) | Move the whole rectangle or polygon, also with the Polygon tool on; a click inside without moving keeps it, or with the Polygon tool starts a new contour there |
-| Right click inside the selection | A menu styled like Xaero's own with quick actions: Size (not for polygons), Move, Center and Clear selection; plus Save… for a new selection, or Color…, Fill and Delete zone (after confirmation) for the territory being edited |
-| Right click a saved area | The same menu for that area, with its name, group and size on top (click one to copy it): Edit territory, Color…, Fill, Move up, Move down, Hide and Delete zone (a route has Color…, Move up, Move down, Hide and Delete zone); of overlapping areas it takes the smallest |
+| Left click, then left click | Set the two corners of a rectangle; the next click starts a new one |
+| Drag a handle or a side | Resize the rectangle |
+| Drag inside the finished selection (or Shift + drag, also from a handle) | Move the whole rectangle or polygon, also with the contour tool on; a click inside without moving keeps it, or with the contour tool starts a new contour there |
+| Right click the selection or a saved area | The action wheel; or hold the button and let go on a slot |
+| Double click a size label | Exact numbers on the map |
 | Right mouse drag | Pan the map |
-| Scroll outside the panel | Zoom around the cursor |
-| Coordinates / Size / Move | Enter exact coordinates, dimensions or offsets |
-| Ctrl/Cmd+Z, Ctrl+Y or Cmd+Shift+Z | Undo / redo |
-| Esc | Cancel a gesture/dialog/draft, clear the selection, then leave the tool; undo brings a cancelled contour back |
+| Mouse wheel over the map | Zoom around the cursor |
+| 1–9 | The hotbar's slots; pressed again, a window closes |
+| J, O, R, N | Search, contour, ruler, blocks or chunks; change them in the mod's settings or in Options → Controls → Key Binds |
+| Enter | Save the selection, close the contour, save a route, take the picture, add from a file |
+| Backspace | Remove the last vertex of a contour or point of a line |
+| Del, F2 | Delete the checked areas or waypoints; rename waypoints |
+| Ctrl/Cmd+Z; Ctrl+Y or Cmd+Shift+Z | Undo; redo |
+| Ctrl/Cmd+A | Check every row of the Areas or Waypoints window |
+| Esc | One step back: close what is open, leave the tool in use, clear the selection, leave the mode |
 | Map key (M by default) | Close the map. The tool, selection, contour and undo history are there when it opens again in the same world |
-| O, R, J, N | Polygon, ruler, Areas, blocks or chunks, while the tool is on; change them in Options → Controls → Key Binds under Exact Selection for Xaero's map |
 
-The compact panel is enabled by default and shows dimensions, area, copy buttons, undo, Polygon and Areas; Esc or right click → Clear selection clears the selection. The double-chevron icon in the header expands it for coordinate input, Apply, Save, Clear, waypoint management and PNG export; Size, Move and Center are in the selection's right-click menu. The expanded panel scrolls on small screens. Undo and redo are small arrow buttons with action tooltips.
+**The action wheel.** Eight slots around the pointer; the digits 1–8 choose them too. For the selection: Save (Update for an area whose borders are being edited), To a picture, Size, Move, Clear, Center, Waypoints and Search. For a saved area: Borders, Name, Group, To a picture, Delete, Hide, Layer down (Layer up with Shift) and Color; of overlapping areas it takes the smallest. The middle shows the selection's size or the area's name: click to copy.
 
-- Blocks are the default unit.
-- Both endpoint blocks are included: `(0, 0)` to `(15, 15)` is **16 × 16 = 256 blocks²**.
-- Chunk mode snaps rectangle edges to the 16-block grid, including negative coordinates.
-- Coordinate input stays exact, and a saved area being edited keeps its shape until you change it.
-- Width is the X extent and length is the Z extent.
-- Polygon dimensions describe its bounding box; area and perimeter follow its actual shape.
+**Exact numbers** (Size, Move or Center on the wheel) are edited on the map itself: width, length and both corners beside the frame (a corner can be pasted as `334 -180`), arrows that move it by 1, 8 or 16 blocks (1, 2 or 4 chunks), a square of nine points that picks which one stays in place while the size changes, and a button for a waypoint in the center. The arrow keys move the frame by a block, with Shift by ten.
 
-- Area and perimeter are copied rounded to whole blocks: **Rounding: down** (the default), **up** or **none** (keeps their fractions) in the gear settings of the Areas window or in Mod Menu.
-- Small copy-icon buttons sit immediately after the coordinates, width, length, area and perimeter values in both panel modes.
-- Each coordinate row has its own button: A and B are copied separately as `X Z`, with a space between the numbers.
-- In the Areas window a saved rectangle lists all four corners by direction — NW, NE, SW, SE (north is -Z, west is -X) — each with its own copy button; polygon vertex copying keeps every vertex, with space-separated coordinate pairs.
-- The Center dialog copies the bounding-box center or creates a waypoint there at the player’s current Y level.
-- A 3×6 rectangle has a perimeter of 18 blocks.
-- Non-integer lengths are displayed to two decimal places.
+New rectangle corners, contour vertices, dragged edges and vertices, and moved shapes stick to saved areas and routes within 8 GUI pixels of the pointer, vertices first, so neighbours share a border without a gap or an overlap. A rectangle corner takes the block on the pointer's side of the border. Alt turns this off for a moment, the magnet on the hotbar altogether; chunk mode keeps its own grid, and hidden areas and the area being edited attract nothing.
 
-New rectangle corners, contour vertices, dragged edges and vertices, and moved shapes stick to saved areas and routes within 8 GUI pixels of the pointer, vertices first, so neighbours share a border without a gap or an overlap. A rectangle corner takes the block on the pointer's side of the border. Alt turns this off, chunk mode keeps its own grid, and hidden areas and the area being edited attract nothing.
+**Blocks** are the default unit. Switching to chunks widens the current selection to chunk borders, but leaves an area opened for editing as it is; new borders snap to the 16×16 grid, rounding down for negative coordinates. Typed coordinates stay exact.
+
+Both endpoint blocks are included: width is the X extent, length is the Z extent, and `(0, 0)` to `(15, 15)` is **16 × 16 = 256 blocks²**. The center is shown in world coordinates and may end in `.5`.
+
+A click on a line of the tooltip copies the corners, center, area or perimeter. Area and perimeter are copied rounded to whole blocks: down (the default), up or not at all, as the settings say.
+
+The history is kept in memory, holds the last 100 actions, survives closing the map and is cleared when the world or dimension changes. The tooltips of undo and redo name the action.
 
 ### Ruler
 
-- The ruler button (in the panel header, beside the expand icon) measures a line through points, which snap to block corners like contour vertices: click point A, then point B, or drag from A to B.
+- The ruler (slot 3 or R) measures a line through points that snap to block corners like contour vertices: click point A, then point B, or drag from A to B.
 - Ctrl/Cmd + click goes on with another point and Backspace takes the last one back.
 - Shift keeps a point on the previous one's row or column.
-- The line and its length are drawn on the map; the panel shows the length with a copy button (rounded like area and perimeter), ΔX, ΔZ and the distance along the axes from A to the end, and in the Overworld or the Nether the same length in the other dimension (÷8 or ×8).
-- The next plain click starts a new measurement.
-- Esc clears it, then turns the ruler off.
+- The map shows the line and the length of every segment; the tooltip shows the whole length, ΔX and ΔZ, the distance along the axes, and in the Overworld or the Nether the length in the other dimension (÷8 or ×8), and how long running it takes.
+- The next plain click starts a new measurement. Esc clears it, then turns the ruler off.
 
-**Save** in the panel header keeps the line as a route for roads and tunnels: an entry of the Areas window with a name, color and group, drawn as an open line on the world map, minimap and PNG exports, which you can hide, delete and exchange like an area. A route has no fill and its shape cannot be edited. The ruler leaves the selection unchanged and turns the Polygon tool off, and the other way round. While it is on, the panel is compact; turning it off brings the previous panel back, and the expand icon turns it off and expands the panel.
+Enter keeps the line as a route for roads and tunnels: an entry of the Areas window with a name, color and group, drawn as an open line on the world map, minimap and PNG pictures, which you can hide, delete and exchange like an area. A route has no fill and its shape cannot be edited.
 
 ### Polygons
 
-Enable the Polygon tool, click vertices and finish by clicking the first vertex or pressing Enter. Backspace removes the last draft vertex. Shift aligns new vertices horizontally or vertically. Simple, non-intersecting polygons with 3–256 vertices are supported and have a fill.
+The contour tool (slot 2 or O): click to add a vertex, press Enter or click the first vertex to close, Backspace removes the last one, Esc drops the draft (Ctrl/Cmd+Z brings it back). Shift aligns a new vertex horizontally or vertically. Simple polygons with 3–256 vertices are supported; intersecting and degenerate ones are refused.
 
-- Drag a vertex to move it, in both drafts and completed polygons (Ctrl/Cmd + drag works too). Shift lines it up with a neighbouring vertex. A click on a vertex without movement keeps it in place; in a draft a click on the first vertex still closes the contour.
-- While drawing, and on a contour just closed with the Polygon tool still on, a click on a side does nothing and shows these controls; a double click there adds a vertex on that side. Ctrl/Cmd + click away from the vertices adds a vertex as a plain click does.
-- Double click an edge to insert a vertex on that edge.
-- Ctrl/Cmd + double click a vertex to delete it, in both drafts and completed polygons. A completed shape must keep at least three vertices.
-- Ctrl/Cmd + drag a rectangle corner to turn it into an editable polygon. A click without movement keeps the rectangle.
-- Double click an edge of a saved rectangle opened for editing to insert a vertex and turn it into a polygon.
-
-Invalid intersecting or duplicate-vertex edits are rejected. Polygon geometry and draft changes support undo/redo. Polygon width/length labels remain in the panel rather than covering the map.
+- Drag a vertex to move it, in drafts and completed polygons (Ctrl/Cmd + drag works too); Shift lines it up with a neighbour. A click without movement keeps it in place.
+- Double click a side to add a vertex on it; the shape stays.
+- Ctrl/Cmd + double click a vertex to delete it; a completed shape keeps at least three.
+- Ctrl/Cmd + drag a rectangle corner to turn it into a polygon.
+- A polygon has no width and length: Size is unavailable for it and chunk snapping does not apply.
+- Every change is one undo step.
 
 ## Saved areas and groups
 
-- **Save** sits in the header next to the expand icon in the compact panel, and above Apply beside the coordinate fields in the expanded one; for a territory being edited it saves its shape.
-- Enter a name, use the Group button to cycle through existing groups (the default is no group), set the fill with the Fill button (0, 25, 50, 75 or 100%) and pick one of 24 colors right below or type your own `#RRGGBB` under the palette, with a preview beside it.
-- Clicking the preview opens a full color picker: a saturation and brightness square with a hue bar beside it; Apply hands the color back.
-- Color and fill are remembered for the next area, also after a restart.
-- After saving, the selection is cleared so the next area can be drawn; the first undo brings the selection back, the second removes the saved area.
-- Saving a new area does not enter editing mode.
+- Enter on a finished frame, or Save on the wheel, opens a window beside the map: name, group, 24 colors or your own (a picker and `#RRGGBB`) and a fill slider. The map shows the result at once. Color and fill are remembered for the next area.
+- After saving, the selection is cleared so the next area can be drawn: the first undo brings the frame back, the second removes the saved area.
 
-- To change an existing area's shape, select it in **Areas** and choose **Edit territory** (it then reads **Territory being edited**).
-- Change the shape and choose **Save** on the selection panel.
-- While editing, the stored shape is drawn faded behind the live bounds.
-- This association survives moves, coordinate edits, redraws and undo/redo.
-- If the area is off screen, the map moves to it.
-- Clear the selection or turn the tool off to end editing.
-- **Save selection…** in the Areas window can save a separate copy while editing.
+**The Areas window** (slot 4) stands at the left edge with the map live beside it: a click on an area there checks it.
 
-- Areas opens the Areas window, and Manage groups… there opens the separate Groups window.
-- The Areas window opens with nothing checked.
-- Click a row to check one area, Ctrl/Cmd+click (or its checkbox) to add or remove one, Shift+click to check the range from the last clicked row, Ctrl/Cmd+Shift+click to add that range.
-- The Search by name field above the list keeps areas whose name contains the text, ignoring case; All checks only those, and the search clears whenever the window opens.
-- The order button above the list sorts by map layers (the last area is drawn on top; right click a zone to move it up or down), name, group or visibility.
-- With two areas checked, the window shows the area they share, with a copy button.
-- The target button beside the name, or a double click on a row, closes the window and shows the area on the map, zoomed to fit.
+- Tabs: all areas, each group, areas in no group, and "+" for a new group.
+- The list shows each area's shape, size and an eye for visibility; it can be searched by name and ordered by layer, name, group or visibility.
+- Ctrl/Cmd + click adds or removes a row, Shift + click checks a range, a double click shows the area on the map. Drag checked rows onto a tab to change their group.
+- The card of one area: name, group, dyes (right click a dye for a color of your own), fill, Borders, To PNG and Delete.
+- Several checked areas show their total area and perimeter (and two, the area they share) and are hidden, written to a file or deleted together.
+- Nothing asks before deleting: the message that follows has Undo.
 
-**Export** writes the checked areas — or every area of the world when none is checked — to a JSON exchange file in `config/xaero-exact-selection/exports/`; **Export group** in the Groups window writes one group. The folder button beside **Import…** and beside **Export group** opens that folder. **Import…** lists the files in that folder (**Open folder** to drop in files from others) and adds the clicked file's areas to the current world as one undoable step: groups are matched by name or created, and areas identical to existing ones are skipped. **Areas in selection: N** in the expanded panel opens the list with the saved areas that overlap the current selection checked (areas that only touch its edge are not included). **Areas** is available in both panel modes.
+**Borders of a saved area:** Borders on the wheel or in the card loads it into the frame. Change the shape and press Enter or Update on the wheel; with autosave of borders every edit is written at once. While an area is being edited, its old shape is drawn faded. Esc or turning the tool off ends editing.
 
-- Name, **Group**, **Color…** (24 colors, custom `#RRGGBB` / `#RGB`, or the full picker from the preview beside the field) and fill are edited in the form and marked with `*` until **Save** (below Edit territory and Export map) writes them to every checked area in one undoable step. Checking other areas or closing the window discards unsaved changes.
-- The gear button at the bottom opens its settings in the same window: a main switch and separate switches for name, group, color, fill and territory shape. Enabled changes are written immediately and Save disappears unless a change outside autosave is waiting; a "● Autosave" indicator shows that it is on. With territory-shape autosave, each edit of a loaded area is written together with the selection change and undone in one step. The settings are shared by all worlds and are also available from Mod Menu (the mod's settings button), together with copy rounding.
-- The **Selected** section at the bottom of the column, apart from the area's own controls, shows or hides and deletes the checked areas. Small copy icons follow the name and each coordinate or metric value of a single checked area. Rectangles show width and length; polygons show their vertex count. Both show area and perimeter.
-- Create, rename, hide or delete groups in the Groups window. Each group row shows its number of areas and their total area; below the buttons are the totals for all areas and for areas without a group. Overlapping areas are counted once each.
-- Individual visibility and group visibility are independent. A hidden group suppresses its areas without changing their individual settings.
-- Delete checked areas after confirmation; deletion supports undo.
-- World map and Minimap switches independently control persistent overlays when the selection tool is off; while it is on, saved areas are always drawn on the world map. The first area saved in a world switches World map on. Names hides area names on the world map while the areas stay drawn. All three are saved per world and can be undone.
+**Groups:** double or right click a tab to open the group's window: its name, one of twelve icons, separate switches for the map and the Minimap, writing to a file, and deletion (its areas are left without a group).
 
-- Settings and areas are stored per world/server, dimension and subworld in `config/xaero-exact-selection/`.
+**File exchange** (slot 7) lists the files in `config/xaero-exact-selection/exports/`: how many areas and groups each holds and when it was written, or why it cannot be read. Before adding, the new areas are shown on the map; if names match yours, you can keep both or replace yours, keeping its layer. Enter adds, and the message offers Undo. "Save all areas to a file" writes everything, "To a file" writes the checked areas in the Areas window or the group in its window.
+
+**Search** (J or slot 9) finds areas, waypoints and actions by a part of their names. With nothing typed it shows recent areas, the groups and "Show what is hidden". A click on an area opens it in its window, a right click opens the action wheel. For typed coordinates you can go there, place a waypoint or a selection corner, and see which areas are there.
+
+**Settings** (slot 8): what shows on the map, the Minimap and as names; what saves at once (name and group; color and fill; borders); how copied values are rounded; the keys of search, contour, ruler and blocks or chunks. Saving and rounding are also on the mod's screen in Mod Menu. Without a settings file everything but the borders saves at once.
+
+- Areas show on the map also with the tool off; while it is on they are always drawn on the world map.
+- What shows where is saved per world, dimension and subworld.
+- The minimap overlay needs Xaero's Minimap **26.5.1 or newer**.
 - The technical mod ID `xaero_exact_selection` and the legacy storage directory are retained for compatibility with existing installations.
-- Schema 3 gains a `polyline` geometry for routes, which older versions of the mod cannot read.
-- A file names its world in its `context` field.
-- Writes use a temporary file and atomic replacement where supported, and keep the previous version beside the file as `.bak`.
-- An unreadable existing file is kept and is not overwritten with empty data; **Restore the previous version** in the Areas window puts the `.bak` back and keeps the damaged file as `.broken`.
+- Settings and areas are stored per world/server, dimension and subworld in `config/xaero-exact-selection/`.
+- A file names its world in its `context` field. Writes use a temporary file and atomic replacement where supported, and keep the previous version beside the file as `.bak`.
+- An unreadable existing file is kept and is not overwritten with empty data; **Revert** in the Areas window puts the `.bak` back and keeps the damaged file as `.broken`.
 - One dimension holds at most 5000 areas and 1000 groups.
+- Routes are stored as a `polyline` geometry, which versions before 1.4 cannot read.
+- Version 1.4 does not know a group's icon or its separate Minimap visibility: a file it writes loses them.
 
 ## Xaero waypoints
 
-**Waypoints: N** / **All waypoints…** opens management of ordinary saved waypoints in the current Xaero set. Search by name, filter visibility/color, check rows (a scrollbar appears when the list is longer than the window), delete waypoints, rename them together or choose one of Xaero’s 16 waypoint colors. Editing names preserves symbols and initials.
+Slot 5 opens a window beside the map: the waypoints in the frame or the whole current set, a search by name and filters by visibility and color. Rows are checked with a click, Ctrl/Cmd and Shift; the checked ones can be given one of Xaero's 16 colors with a dye, renamed (F2), hidden or deleted (Del). The frame's waypoints show on the map as banners, the checked ones larger.
 
-With a completed selection, the window initially shows and checks the points inside it. Without a selection, it opens the entire set with **nothing checked**. The scope button switches between the selection and the whole set. Actions affect only checked rows matching the filters, and the window stays open after each action.
+With a finished frame the window opens on it, with its points checked. Without one it opens the whole set with **nothing checked**. Actions affect only the checked rows that match the filters, and can be undone. Before each write the addon checks that the points and set still match what is shown; if not, it refreshes the list and asks to try again. A failed save rolls the edit back.
 
-Before each write, the addon checks that the points and set still match the displayed snapshot. Stale actions refresh the list instead of changing unexpected points. Save failures restore in-memory data and attempt to persist the rollback. Actions support undo/redo. Temporary, server, death and destination waypoints are excluded.
+Ordinary saved waypoints of the current set in the shown world and dimension are covered, hidden ones included; temporary, server, death and destination points are not. Without Xaero's Minimap, selection, areas and copying still work.
 
 ## PNG export
 
-Expand the selection panel and choose **Export selection as PNG…**, or **Export map…** for one saved area in the Areas window. Saving the working selection first is unnecessary. The export window shows:
+Slot 6 takes a picture of the selection (without one, of the area checked in the Areas window); so do "To a picture" on the wheel and "To PNG" on an area's card. The map becomes a viewfinder: the frame of the picture with its size, and the choices beside it:
 
-- **Folder**: Xaero's own export folder (normally `map exports/` in the game directory) or any absolute path; **Choose…** opens the system folder picker. **Default folder** clears the field. An empty, unfocused field shows the default path in grey as a placeholder and still exports there. The full path of the file to be written is shown below.
-- **Areas: on/off** includes or hides saved areas in the exported image. When off, fills, outlines and area names are omitted; the selected export territory and visibility on the in-game maps stay unchanged. The choice is remembered, and area labels become available again when areas are enabled.
-- **Time: day / night**: night uses Xaero's own night export, with the dark sky and block light.
-- **Scale**: 1, 2, 4 or 8 image pixels per block; the map is enlarged without blurring and the resulting image size is shown.
-- **Labels: on / off**.
-- **This area's fill: on/off** — only when exporting a saved area (from the Areas window or loaded for editing): leaves out that area's own fill so the map under it is not tinted. Its outline and name and other areas' fills stay. The choice is remembered.
+- **M**: scale, 1, 2, 4 or 8 image pixels per block, without blurring;
+- **T**: day or night (night uses Xaero's own night export);
+- **O**: saved areas in the picture;
+- **L**: names;
+- **F**: the fill of the exported area (for a saved area);
+- **D**: another folder: Xaero's own export folder (normally `map exports/`) or any absolute path.
 
-The image looks like the in-game World Map: translucent area fills with thin outlines, and names in the area's color with Minecraft's pixel font, drop shadow and dark backing, drawn above all fills. As in game, an area is named once it is large enough for its label. Pixels outside a polygon are transparent. The choices are remembered for all worlds.
+Below is the file that will be written. The map can be moved and zoomed meanwhile. Enter takes the picture, E opens the folder, Esc goes back.
 
-Native map preparation runs on the client thread; enlarging, drawing and PNG encoding run in the background. **Show file in folder** reveals the result. Map data must be loaded. Export is limited to 8,000,000 map blocks and 16,000,000 image pixels; above that the window disables Export and asks for a smaller scale.
+The image looks like the in-game World Map: translucent area fills with thin outlines and names in the area's color with Minecraft's pixel font. Pixels outside a polygon are transparent. The choices are remembered for all worlds. Map data must be loaded; export is limited to 8,000,000 map blocks and 16,000,000 image pixels.
 
 ## Building
 

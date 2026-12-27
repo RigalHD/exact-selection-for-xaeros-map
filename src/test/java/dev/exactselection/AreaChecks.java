@@ -43,41 +43,26 @@ final class AreaChecks {
 
             // Nothing happens on the empty map; the menu opens on the smallest area under the pointer.
             mapClick(zones, 100, 280, right);
-            require(!(boolean) get(zones, "quickMenu"), "The menu opened on the empty map");
+            require(!zones.actionMenu.open, "The menu opened on the empty map");
             mapClick(zones, 335, 195, right);
-            require((boolean) get(zones, "quickMenu"), "The menu did not open on a saved area");
-            require(
-                    ((SavedAreaStore.Area) call(get(zones, "actionWheel"), "menuArea"))
-                            .id()
-                            .equals(small.id()),
-                    "The menu did not take the smallest area");
-            press(zones, "quickMenuHide");
-            require(
-                    !store.state().areas().get(1).visible() && !(boolean) get(zones, "quickMenu"),
-                    "Hide did not hide the area");
+            require(zones.actionMenu.open, "The menu did not open on a saved area");
+            require(zones.actionMenu.menuArea().id().equals(small.id()), "The menu did not take the smallest area");
+            press(zones, "menuHide");
+            require(!store.state().areas().get(1).visible() && !zones.actionMenu.open, "Hide did not hide the area");
 
             // A hidden area no longer catches the pointer.
             mapClick(zones, 335, 195, right);
-            require(
-                    ((SavedAreaStore.Area) call(get(zones, "actionWheel"), "menuArea"))
-                            .id()
-                            .equals(saved.id()),
-                    "A hidden area caught the right click");
-            // The middle of the wheel shows the area; a press on it copies the number and leaves the wheel open.
+            require(zones.actionMenu.menuArea().id().equals(saved.id()), "A hidden area caught the right click");
+            // The title of the menu shows the area; a press on it copies the number and leaves the menu open.
             Object keyboardBefore = get(minecraft, "keyboardHandler");
             ClipboardKeyboard keyboard = (ClipboardKeyboard) unsafe.allocateInstance(ClipboardKeyboard.class);
             set(minecraft, "keyboardHandler", keyboard);
             try {
-                mapClick(zones, (Integer) get(zones, "ringX"), (Integer) get(zones, "ringY"), left);
+                var number = zones.actionMenu.menuSize;
+                mapClick(zones, number.getX() + 2, number.getY() + 2, left);
                 require(
-                        Long.toString((long) saved.geometry().area()).equals(keyboard.copied)
-                                && (boolean) get(zones, "quickMenu"),
-                        "The middle did not copy the area: " + keyboard.copied);
-                require(
-                        ((List<?>) get(zones, "middleLines"))
-                                .contains(SelectionTip.shown(SelectionTip.formatNumber(
-                                        saved.geometry().area()))),
-                        "The middle does not write the area with its digits grouped");
+                        Long.toString((long) saved.geometry().area()).equals(keyboard.copied) && zones.actionMenu.open,
+                        "The number did not copy the area: " + keyboard.copied);
             } finally {
                 set(minecraft, "keyboardHandler", keyboardBefore);
             }
@@ -85,7 +70,7 @@ final class AreaChecks {
 
             // Edit opens the area; a right click on it then acts on the selection, as before.
             mapClick(zones, 340, 220, right);
-            press(zones, "quickMenuEdit");
+            press(zones, "menuBorders");
             require(saved.id().equals(selection.source()), "Edit did not open the area");
             selection.reset();
             call(zones, "updateVisibility");
@@ -95,7 +80,7 @@ final class AreaChecks {
             selection.set(other);
             call(zones, "updateVisibility");
             mapClick(zones, 340, 220, right);
-            press(zones, "quickMenuDelete");
+            press(zones, "menuDelete");
             require(!((Toasts) get(zones, "toasts")).shown.isEmpty(), "Deleting from the map offers no Undo");
             require(
                     store.state().areas().size() == 1
@@ -129,7 +114,7 @@ final class AreaChecks {
             map.setFocused(null);
         }
         System.out.println(
-                "PASS: action wheel on saved areas, smallest area first, hide, copy, edit, delete; hover shows nothing");
+                "PASS: menu on saved areas, smallest area first, hide, copy, edit, delete; hover shows nothing");
     }
 
     static void checkAreaDraftAndAutosave(

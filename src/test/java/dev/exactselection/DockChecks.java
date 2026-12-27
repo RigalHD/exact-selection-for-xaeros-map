@@ -218,7 +218,7 @@ final class DockChecks {
             require((boolean) get(controller, "dragging"), "The right button does not move the map beside the window");
             controller.mouseReleased(right(500, 100));
             require(
-                    !(boolean) get(controller, "dragging") && !(boolean) get(controller, "quickMenu"),
+                    !(boolean) get(controller, "dragging") && !controller.actionMenu.open,
                     "A right click beside the window left a drag or a menu");
             controller.mouseClicked(right(rect[0] + 40, rect[1] + 80), false);
             require(!(boolean) get(controller, "dragging"), "A press on the window moved the map");

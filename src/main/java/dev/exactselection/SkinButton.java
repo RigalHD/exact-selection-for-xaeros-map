@@ -24,8 +24,8 @@ class SkinButton extends Button {
         TAB,
         /** Nothing at all: the button lies over words that its window draws. */
         PLAIN,
-        /** A slot of the action wheel, larger while the pointer picks it. */
-        WHEEL
+        /** A line of a menu: an icon, its name and at the right its key; lit while picked. */
+        ROW
     }
 
     final Look look;
@@ -66,7 +66,7 @@ class SkinButton extends Button {
             case DROPDOWN -> 24 + text + (item == null ? 0 : 17);
             case LAMP -> 21 + text;
             case SLOT -> Skin.SLOT;
-            case WHEEL -> Skin.SLOT + 10;
+            case ROW -> 26 + text + (digit.isEmpty() ? 6 : 14 + font.width(digit));
             case HOTBAR -> Skin.HOTBAR_SLOT;
             case TAB, PLAIN -> width;
         };
@@ -89,11 +89,16 @@ class SkinButton extends Button {
                 if (hovered) g.fill(x, y, x + width, y + height, 0x30FFFFFF);
                 picture(g, x, y, width, height);
             }
-            case WHEEL -> {
-                Skin.wheelSlot(g, x, y, width, height, on);
-                int size = on ? 24 : Item.SIZE;
-                item.draw(g, x + (width - size) / 2, y + (height - size) / 2, size, itemColor, active ? 1 : 0.35F);
-                Skin.digit(g, font, digit, x + width - 2, y + height - 1, on ? Skin.GOLD : Skin.TITLE);
+            case ROW -> {
+                if (on) Skin.picked(g, x, y, width, height);
+                item.draw(g, x + 3, y + (height - Item.SIZE) / 2, Item.SIZE, itemColor, active ? 1 : 0.35F);
+                int color = !active
+                        ? Skin.PLACEHOLDER
+                        : kind == Skin.Kind.DANGER ? Skin.RED : on ? Skin.CHOSEN_TEXT : Skin.TEXT;
+                int key = digit.isEmpty() ? 0 : font.width(digit) + 8;
+                g.text(font, text(font, width - 26 - key), x + 24, y + (height - 8) / 2, color, true);
+                if (!digit.isEmpty())
+                    g.text(font, digit, x + width - 4 - font.width(digit), y + (height - 8) / 2, Skin.MUTED, true);
             }
             case SLOT -> {
                 Skin.slot(g, x, y, width, height, on);

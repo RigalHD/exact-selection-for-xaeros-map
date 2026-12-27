@@ -304,7 +304,7 @@ final class SessionChecks {
                             && ((Button) get(editing, "selectionExportButton")).active,
                     "Export stays blocked after editing");
             mapClick(editing, 340, 200, right);
-            require((boolean) get(editing, "quickMenu"), "The right-click menu stays blocked after editing");
+            require(editing.actionMenu.open, "The right-click menu stays blocked after editing");
             call(editing, "undo");
             require(
                     ((SelectionState) get(editing, "state")).phase() == SelectionState.Phase.READY,

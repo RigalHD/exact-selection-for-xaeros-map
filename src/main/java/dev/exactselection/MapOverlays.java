@@ -29,7 +29,7 @@ final class MapOverlays extends UiPart {
         boolean names = ui.areaStore.state().showNames();
         // The search box and the wheel write the name of their area themselves.
         String searched = ui.searchWindow.highlightedArea();
-        String unnamed = searched != null ? searched : ui.actionWheel.namedArea();
+        String unnamed = searched != null ? searched : ui.actionMenu.namedArea();
         // The corners of the areas chosen in the Areas window, drawn over every shape.
         List<ScreenPoint> handles = new ArrayList<>();
         // One draw for all of them, in layer order.
@@ -331,7 +331,7 @@ final class MapOverlays extends UiPart {
     /** The width above the top side and the length beside the right one; inside the frame with no room outside. */
     private void renderSizes(GuiGraphicsExtractor g, SelectionBounds b, int x1, int y1, int x2, int y2) {
         // The wheel's middle already shows the size, and its names need the room.
-        if (ui.actionWheel.quickMenu) return;
+        if (ui.actionMenu.open) return;
         Rect[] labels = sizeLabels(b, x1, y1, x2, y2);
         String[] sizes = sizeTexts(b);
         for (int i = 0; i < labels.length; i++)

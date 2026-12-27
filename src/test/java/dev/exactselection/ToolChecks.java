@@ -337,10 +337,10 @@ final class ToolChecks {
                     "A route of two segments was drawn with " + count[0] + " vertices, closed or filled");
             mapClick(routes, 130, 280, InputConstants.MOUSE_BUTTON_RIGHT);
             require(
-                    (boolean) get(routes, "quickMenu")
-                            && ((Button) get(routes, "quickMenuHide")).visible
-                            && !((Button) get(routes, "quickMenuEdit")).active
-                            && !((Button) get(routes, "quickMenuPicture")).active,
+                    routes.actionMenu.open
+                            && routes.actionMenu.menuHide.visible
+                            && !routes.actionMenu.menuBorders.active
+                            && !routes.actionMenu.menuPicture.active,
                     "The route's menu is wrong");
             key(routes, InputConstants.KEY_ESCAPE, 0);
             // In the Areas window it shows its length and cannot be edited or exported as a territory.
@@ -415,12 +415,12 @@ final class ToolChecks {
             SearchWindow search = (SearchWindow) get(keys, "searchWindow");
             Rect found = search.choiceRect(0);
             mapClick(keys, found.x() + 40, found.y() + 8, InputConstants.MOUSE_BUTTON_RIGHT);
-            ActionWheel wheel = (ActionWheel) get(keys, "actionWheel");
+            ActionMenu menu = keys.actionMenu;
             require(
-                    window(keys).equals("NONE") && port.id().equals(wheel.namedArea()),
-                    "A right click on a found area did not open its wheel");
+                    window(keys).equals("NONE") && port.id().equals(menu.namedArea()),
+                    "A right click on a found area did not open its menu");
             key(keys, InputConstants.KEY_ESCAPE, 0);
-            require(!wheel.quickMenu, "Esc did not close the wheel of a found area");
+            require(!menu.open, "Esc did not close the menu of a found area");
             press(keys, "searchButton");
             ((EditBox) get(keys, "searchField")).setValue("4 4");
             call(keys, "updateVisibility");

@@ -152,14 +152,10 @@ final class Skin {
         return font.width(key) + 7;
     }
 
-    /** A slot of the action wheel, edged in black; the picked one is lit and framed in gold. */
-    static void wheelSlot(GuiGraphicsExtractor g, int x, int y, int width, int height, boolean chosen) {
-        g.fill(x - 1, y - 1, x + width + 1, y + height + 1, 0xFF000000);
-        g.fill(x, y, x + width, y + height, chosen ? CHOSEN : 0xFF1B1B20);
-        if (chosen) {
-            g.outline(x, y, width, height, GOLD);
-            g.outline(x + 1, y + 1, width - 2, height - 2, GOLD);
-        } else bevel(g, x, y, width, height, 0xFF55555F, 0xFF0A0A0C);
+    /** Behind the picked line of a menu. */
+    static void picked(GuiGraphicsExtractor g, int x, int y, int width, int height) {
+        g.fill(x, y, x + width, y + height, CHOSEN);
+        g.outline(x, y, width, height, GOLD);
     }
 
     /** A place in the hotbar; the current one is framed in white. */

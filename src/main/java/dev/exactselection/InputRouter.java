@@ -80,8 +80,8 @@ final class InputRouter extends UiPart {
         }
         if (ui.hotbar.toggle.mouseClicked(event, twice)) return true;
         if (!ui.enabled()) return false;
-        if (ui.actionWheel.quickMenu) {
-            ui.actionWheel.click(event);
+        if (ui.actionMenu.open) {
+            ui.actionMenu.click(event);
             return true;
         }
         if (ui.overInterface(event.x(), event.y())) {
@@ -120,17 +120,12 @@ final class InputRouter extends UiPart {
             if (!ui.windows.releaseTitle(event.x(), event.y()) && ui.dialog != Dialog.NONE)
                 ui.windows.window().release(event.x(), event.y());
         }
-        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.actionWheel.wheelHeld) {
-            ui.actionWheel.release(event.x(), event.y());
-            return true;
-        }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.dragging) {
             ui.dragging = false;
-            // A right click that did not pan the map opens the quick actions of the selection or saved area under it.
-            if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) < 4
+            // A right click that did not pan the map opens the menu of the selection or saved area under it.
+            if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) <= 4
                     && ui.enabled()
-                    && (ui.dialog == Dialog.NONE || ui.dialog == Dialog.AREAS)
-                    && ui.actionWheel.openQuickMenu(ui.checkedFrame(), event.x(), event.y())) return true;
+                    && ui.actionMenu.openAt(ui.checkedFrame(), event.x(), event.y())) return true;
         }
 
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.waypointsWindow.scrollbarDragging) {
@@ -153,7 +148,7 @@ final class InputRouter extends UiPart {
 
     boolean mouseScrolled(double x, double y, double vertical) {
         // Zooming moves the selection away from the menu, which stays where it opened.
-        ui.actionWheel.closeMenu();
+        ui.actionMenu.close();
         int step = vertical > 0 ? 1 : vertical < 0 ? -1 : 0;
         if (ui.dropdown.isOpen()) {
             ui.dropdown.scroll(step);
@@ -193,6 +188,7 @@ final class InputRouter extends UiPart {
                 || (event.modifiers() & InputConstants.MOD_ALT) != 0;
         if (!ui.enabled()) return false;
         if (ui.dropdown.key(event.key()) || ui.colorPick.key(event.key())) return true;
+        if (ui.actionMenu.open && ui.actionMenu.key(event)) return true;
         if (ui.dialog != Dialog.NONE && ui.windows.window().key(event)) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             escape();
@@ -217,11 +213,10 @@ final class InputRouter extends UiPart {
                     && (!ui.polygonTool.draft.isEmpty() || ui.state.phase() != SelectionState.Phase.SELECTED);
             if (closing) {
                 if (!ui.holding()) ui.polygonTool.finishPolygon();
-            } else if (!ui.actionWheel.quickMenu && ui.hotbar.canSave()) ui.hotbar.quickSave();
+            } else if (ui.hotbar.canSave()) ui.hotbar.quickSave();
             return true;
         }
-        if (ui.actionWheel.quickMenu && ui.actionWheel.pressDigit(slotKey(event))) return true;
-        if (!ui.windows.modal() && !editing && !ui.actionWheel.quickMenu && pressSlot(event)) return true;
+        if (!ui.windows.modal() && !editing && pressSlot(event)) return true;
         // Other windows work on what they opened with; an undo would change it behind them.
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS
@@ -286,6 +281,7 @@ final class InputRouter extends UiPart {
     private boolean pressSlot(KeyEvent event) {
         int i = slotKey(event);
         if (i < 0) return false;
+        ui.actionMenu.close();
         Button slot = ui.hotbar.slots.get(i);
         if (slot.active) press(slot, event);
         return true;
@@ -302,8 +298,7 @@ final class InputRouter extends UiPart {
      * itself.
      */
     private void escape() {
-        if (ui.actionWheel.quickMenu) ui.actionWheel.closeMenu();
-        else if (ui.gesture instanceof MapGesture.VertexDrag) {
+        if (ui.gesture instanceof MapGesture.VertexDrag) {
             ui.cancelGesture();
             ui.say("draft_cancelled");
         } else if (ui.gesture instanceof MapGesture.Drag) ui.cancelGesture();

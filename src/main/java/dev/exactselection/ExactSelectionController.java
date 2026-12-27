@@ -45,7 +45,7 @@ public final class ExactSelectionController {
     final ColorPick colorPick = new ColorPick(this);
     final MapPointer mapPointer = new MapPointer(this);
     final ExactNumbers exactNumbers = new ExactNumbers(this);
-    final ActionWheel actionWheel = new ActionWheel(this);
+    final ActionMenu actionMenu = new ActionMenu(this);
     final ZoneSnap zoneSnap = new ZoneSnap(this);
     final AreaEdits areaEdits = new AreaEdits(this);
     final NewAreaWindow newAreaWindow = new NewAreaWindow(this);
@@ -265,7 +265,7 @@ public final class ExactSelectionController {
     public void suspend() {
         if (holding()) cancelGesture();
         dragging = false;
-        actionWheel.closeMenu();
+        actionMenu.close();
         rulerTool.endPress();
         if (dialog == Dialog.AREAS || dialog == Dialog.GROUP) areaEdits.flushDraft();
         dropdown.close();
@@ -349,7 +349,7 @@ public final class ExactSelectionController {
         areasWindow.createTabWidgets();
         transferWindow.createTransferWidgets();
         waypointsWindow.createWaypointWidgets();
-        actionWheel.createMenuWidgets();
+        actionMenu.createMenuWidgets();
         mapExport.createExportWidgets();
         settingsWindow.createSettingsWidgets();
         searchWindow.createSearchWidgets();
@@ -732,7 +732,6 @@ public final class ExactSelectionController {
         }
         lastMouseX = mouseX;
         lastMouseY = mouseY;
-        actionWheel.tick();
     }
 
     // Render callbacks get whole GUI pixels while clicks carry the fractional cursor. At high zoom one GUI pixel
@@ -856,19 +855,19 @@ public final class ExactSelectionController {
             g.nextStratum();
             hotbar.render(g);
             // The wheel takes the middle of the map for itself; the tip would lie under its names.
-            if (!windows.modal() && !actionWheel.quickMenu) selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
+            if (!windows.modal() && !actionMenu.open) selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
         }
         if (dialog != Dialog.NONE) windows.renderDialog(g);
 
         EditBox code = field(DialogField.HEX);
         for (AbstractWidget widget : widgets) {
             // The code field of the color popup is drawn over the popup, with it.
-            if (widget.visible && !actionWheel.owns(widget) && (widget != code || !colorPick.isOpen()))
+            if (widget.visible && !actionMenu.owns(widget) && (widget != code || !colorPick.isOpen()))
                 draw(widget, g, mouseX, mouseY, delta);
         }
         g.nextStratum();
         hotbar.renderCurrent(g);
-        actionWheel.render(g, mouseX, mouseY, delta);
+        actionMenu.render(g, mouseX, mouseY, delta);
         if (dialog != Dialog.NONE && !windows.modal()) {
             g.nextStratum();
             windows.window().renderOver(g, windows.dialogRect());
@@ -905,7 +904,7 @@ public final class ExactSelectionController {
         // Exact numbers are a selection's; without one there is nothing to edit.
         if (dialog == Dialog.EXACT && state.phase() != SelectionState.Phase.SELECTED) dialog = Dialog.NONE;
         hotbar.update();
-        actionWheel.update();
+        actionMenu.update();
         windows.showWindowWidgets();
         waypointsWindow.updateWaypointWidgets();
         windows.updateWindowWidgets();

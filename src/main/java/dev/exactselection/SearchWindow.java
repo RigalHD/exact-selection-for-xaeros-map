@@ -445,7 +445,7 @@ final class SearchWindow extends UiPart {
         opened(area.id());
         ui.windows.cancelDialog();
         ui.areasWindow.moveMapTo(area);
-        ui.actionWheel.openFor(area);
+        ui.actionMenu.openFor(area);
         ui.updateVisibility();
     }
 

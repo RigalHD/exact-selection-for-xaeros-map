@@ -288,7 +288,7 @@ final class ToolChecks {
             require((boolean) call(routes, "canSave"), "A finished line cannot be saved");
             key(routes, InputConstants.KEY_RETURN, 0);
             require(
-                    window(routes).equals("AREA_NAME") && !((Button) get(routes, "newAreaOpacityButton")).visible,
+                    window(routes).equals("AREA_NAME") && dialogRect(routes)[3] % 90 == 88,
                     "The route's name window is wrong");
             text(routes, 8).setValue("Road");
             press(routes, "modalApply");

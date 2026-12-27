@@ -129,10 +129,14 @@ final class RulerTool extends UiPart {
         if (route.isEmpty()) return;
         GeometryScreenRenderer.Batch tape =
                 new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        // A route being named takes the color chosen for it.
+        int color = ui.dialog == ExactSelectionController.Dialog.AREA_NAME && ui.newAreaWindow.routeToSave != null
+                ? 0xFF000000 | ui.newAreaWindow.previewColor()
+                : 0xFFE8C86A;
         List<ScreenGeometry.Point> line =
                 route.stream().map(point -> tape.project(point, frame)).toList();
         for (int i = 1; i < line.size(); i++) tape.line(line.get(i - 1), line.get(i), 3, 0xFF141014);
-        for (int i = 1; i < line.size(); i++) tape.line(line.get(i - 1), line.get(i), 2, 0xFFE8C86A);
+        for (int i = 1; i < line.size(); i++) tape.line(line.get(i - 1), line.get(i), 2, color);
         // A tick every eight units of the screen.
         for (int i = 1; i < line.size(); i++) tape.dashed(line.get(i - 1), line.get(i), 2, 1, 7, 1, 0xFF5A3A1E);
         tape.submit(g);

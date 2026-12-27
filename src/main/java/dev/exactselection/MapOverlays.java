@@ -90,6 +90,40 @@ final class MapOverlays extends UiPart {
         }
     }
 
+    /** The shape being named, in the color and fill it is about to be saved with, with its name and sizes. */
+    void renderPreview(
+            GuiGraphicsExtractor g,
+            MapBridge.Frame frame,
+            AreaGeometry geometry,
+            String name,
+            int color,
+            int opacity,
+            List<MapLabel> mapLabels) {
+        GeometryBounds bounds = geometry.bounds();
+        if (!onScreen(frame, bounds)) return;
+        int rgb = color & 0xFFFFFF, fill = geometry.closed() ? opacity * 255 / 100 << 24 | rgb : 0;
+        GeometryScreenRenderer.Batch shape =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        shape.add(frame, geometry, fill, 0xFF000000 | rgb, 2.0);
+        shape.submit(g);
+        ScreenPoint anchor =
+                geometry.closed() ? polygonLabelAnchor(frame, geometry, bounds) : routeLabelAnchor(frame, geometry);
+        if (anchor != null && !name.isEmpty())
+            mapLabels.add(new MapLabel(
+                    name,
+                    clamp(anchor.x(), 0, ui.screen.width - 1),
+                    clamp(anchor.y(), 0, ui.screen.height - 1),
+                    Skin.readable(rgb),
+                    true));
+        SelectionBounds b = ui.state.bounds();
+        if (!(geometry instanceof RectangleGeometry) || b == null) return;
+        int x1 = clamp(frame.screenX(b.minX()), 0, ui.screen.width);
+        int y1 = clamp(frame.screenY(b.minZ()), 0, ui.screen.height);
+        int x2 = clamp(frame.screenX((long) b.maxX() + 1), 0, ui.screen.width);
+        int y2 = clamp(frame.screenY((long) b.maxZ() + 1), 0, ui.screen.height);
+        if (x1 < x2 && y1 < y2) renderSizes(g, b, x1, y1, x2, y2);
+    }
+
     boolean onScreen(MapBridge.Frame frame, GeometryBounds bounds) {
         return frame.screenX(bounds.maxX()) > 0
                 && frame.screenX(bounds.minX()) < ui.screen.width

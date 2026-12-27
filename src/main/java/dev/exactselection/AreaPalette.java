@@ -12,6 +12,11 @@ public final class AreaPalette {
     public static final int COLUMNS = 8;
     public static final int DEFAULT = 0x59E3CE;
 
+    static boolean isDye(int color) {
+        for (int dye : COLORS) if (dye == color) return true;
+        return false;
+    }
+
     private AreaPalette() {}
 
     public static int parse(String text) {

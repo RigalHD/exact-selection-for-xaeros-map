@@ -50,39 +50,29 @@ final class SessionChecks {
             var groups = List.of(new SavedAreaStore.Group("release-group", "Release group", true));
             store.replace(new SavedAreaStore.State(saved.areas(), groups, true, true));
             press(controller, "newAreaGroup");
+            choose(controller, "Release group");
             require(
                     get(controller, "newAreaGroupId").equals("release-group"),
-                    "New-area group button did not choose the group");
-            press(controller, "newAreaOpacityButton");
-            require((Integer) get(controller, "newAreaOpacity") == 50, "New-area fill did not advance from 25% to 50%");
+                    "New-area group list did not choose the group");
             int[] nameRect = dialogRect(controller);
-            int sample = (Integer) call(controller, "colorSampleWidth", nameRect[2]);
+            // The middle of the fill slider, which runs from x + 56 for 146.
+            int slider = nameRect[0] + 129, track = nameRect[1] + nameRect[3] - 49;
+            controller.mouseClicked(left(slider, track, 0), false);
+            controller.mouseReleased(left(slider, track, 0));
+            require((Integer) get(controller, "newAreaOpacity") == 50, "The fill slider did not set 50%");
             EditBox nameField = ((EditBox[]) get(controller, "dialogFields"))[8];
             EditBox hexField = ((EditBox[]) get(controller, "dialogFields"))[10];
-            int first = (Integer) call(controller, "swatchX", nameRect[0], nameRect[2], 0);
-            int last =
-                    (Integer) call(controller, "swatchX", nameRect[0], nameRect[2], AreaPalette.COLUMNS - 1) + sample;
-            int fieldEnd = nameField.getX() + nameField.getWidth();
+            controller.updateVisibility();
             require(
-                    first >= nameField.getX()
-                            && last <= fieldEnd
-                            && Math.abs((first - nameField.getX()) - (fieldEnd - last)) <= 1
-                            && fieldEnd - last < AreaPalette.COLUMNS,
-                    "New-area palette is not lined up with the name field");
-            require(
-                    hexField.visible
-                            && hexField.getY() >= nameRect[1] + 98 + 3 * 22 - 4
-                            && hexField.getX() + hexField.getWidth() < last - sample,
-                    "Custom color field is missing or covers the preview");
-            // Second row, second swatch: the palette sits below the group and fill buttons.
-            controller.mouseClicked(
-                    left((Integer) call(controller, "swatchX", nameRect[0], nameRect[2], 1) + 2, nameRect[1] + 122, 0),
-                    false);
+                    nameField.visible && hexField.visible && hexField.getY() == nameRect[1] + 214,
+                    "The name or the color's code is out of place");
+            Rect dye = ColorPick.dyeRect(nameRect[0] + 8, nameRect[1] + 79, 9);
+            controller.mouseClicked(left(dye.x() + 2, dye.y() + 2, 0), false);
             require(
                     (Integer) get(controller, "newAreaColor") == AreaPalette.COLORS[9]
                             && window(controller).equals("AREA_NAME")
                             && hexField.getValue().equals(AreaPalette.format(AreaPalette.COLORS[9])),
-                    "New-area palette did not pick the clicked color");
+                    "New-area dyes did not pick the clicked color");
             hexField.setValue("#12345");
             require(
                     (Integer) get(controller, "newAreaColor") == AreaPalette.COLORS[9],

@@ -237,38 +237,59 @@ final class WindowChecks {
             selection.enable();
             selection.set(new SelectionBounds(0, 0, 9, 9));
             call(controller, "openAreaNameDialog");
+            EditBox code = ((EditBox[]) get(controller, "dialogFields"))[10];
             int[] r = dialogRect(controller);
-            int preview = (Integer) call(controller, "swatchX", r[0], r[2], AreaPalette.COLUMNS - 1);
-            controller.mouseClicked(left(preview + 2, r[1] + 175, 0), false);
-            require(window(controller).equals("PICKER"), "The color preview did not open the picker");
-            r = dialogRect(controller);
-            int[] square = pickerRect("pickerSquare", r), hue = pickerRect("pickerHueBar", r);
-            // Hue: drag from the top (red) down a third (green); then the square's top-right is the full color.
-            controller.mouseClicked(left(hue[0] + 4, hue[1], 0), false);
-            controller.mouseReleased(left(hue[0] + 4, hue[1] + (hue[3] - 1) / 3, 0));
-            controller.mouseClicked(left(square[0] + square[2] - 1, square[1], 0), false);
-            controller.mouseReleased(left(square[0] + square[2] + 20, square[1] - 20, 0));
-            int picked = (Integer) call(controller, "pickerColor");
+            require(r[2] == 234 && r[3] == 295, "The new area window has another size");
+            checkLayout(controller);
+            // The picker lies in the window. A third along the hue bar is green; the square's top right is full.
+            controller.mouseClicked(left(r[0] + 10 + 71, r[1] + 199, 0), false);
+            controller.mouseReleased(left(r[0] + 10 + 71, r[1] + 199, 0));
+            controller.mouseClicked(left(r[0] + 223, r[1] + 124, 0), false);
+            controller.mouseReleased(left(r[0] + 250, r[1] + 100, 0));
             require(
-                    (picked >> 8 & 255) == 255 && (picked & 255) == 0 && (picked >> 16) < 16,
-                    "Picker did not give a full green: " + AreaPalette.format(picked));
+                    (Integer) get(controller, "newAreaColor") == 0x00FF00
+                            && code.getValue().equals("#00FF00"),
+                    "Picking in the window did not give a full green at once: "
+                            + AreaPalette.format((Integer) get(controller, "newAreaColor")));
+            // A low screen keeps the code and the recent colors; "+" opens the square over the dyes.
+            int height = controller.screen.height;
+            controller.screen.height = 240;
+            controller.init();
+            r = dialogRect(controller);
+            require(r[3] == 205, "A low screen did not drop the square and the hue bar");
+            checkLayout(controller);
+            controller.mouseClicked(left(r[0] + 70, r[1] + 127, 0), false);
+            controller.mouseReleased(left(r[0] + 70, r[1] + 127, 0));
+            controller.updateVisibility();
+            require(controller.colorPick.isOpen(), "\"+\" did not open the picker");
+            Rect popup = controller.colorPick.popup();
+            controller.mouseClicked(left(popup.x() + 8, popup.y() + 71, 0), false);
+            controller.mouseReleased(left(popup.x() + 8, popup.y() + 71, 0));
+            require(controller.newAreaWindow.previewColor() == 0, "The map does not show the popup's color");
             key(controller, InputConstants.KEY_ESCAPE, 0);
             require(
-                    window(controller).equals("AREA_NAME") && (Integer) get(controller, "newAreaColor") == previous,
+                    window(controller).equals("AREA_NAME") && (Integer) get(controller, "newAreaColor") == 0x00FF00,
                     "Esc in the picker changed the color or left the save window");
-            controller.mouseClicked(left(preview + 2, r[1] + 175, 0), false);
-            square = pickerRect("pickerSquare", dialogRect(controller));
-            controller.mouseClicked(left(square[0], square[1] + square[3] - 1, 0), false);
-            controller.mouseReleased(left(square[0], square[1] + square[3] - 1, 0));
-            press(controller, "modalApply");
+            controller.mouseClicked(left(r[0] + 70, r[1] + 127, 0), false);
+            controller.mouseReleased(left(r[0] + 70, r[1] + 127, 0));
+            controller.updateVisibility();
+            popup = controller.colorPick.popup();
+            controller.mouseClicked(left(popup.x() + 8, popup.y() + 71, 0), false);
+            controller.mouseReleased(left(popup.x() + 8, popup.y() + 71, 0));
+            key(controller, InputConstants.KEY_RETURN, 0);
+            controller.updateVisibility();
+            // The resize above made new fields.
+            code = ((EditBox[]) get(controller, "dialogFields"))[10];
             require(
                     window(controller).equals("AREA_NAME")
                             && (Integer) get(controller, "newAreaColor") == 0
-                            && ((EditBox[]) get(controller, "dialogFields"))
-                                    [10].getValue()
-                                    .equals("#000000"),
-                    "Apply in the picker did not hand black back to the save window");
+                            && code.getValue().equals("#000000"),
+                    "Enter in the picker did not hand black back to the save window");
+            controller.screen.height = height;
+            controller.init();
             key(controller, InputConstants.KEY_ESCAPE, 0);
+            require(!window(controller).equals("AREA_NAME"), "Esc did not close the save window");
+            set(controller, "dialog", dialog(controller, "NONE"));
             // The zone color window has a preview too; the picker's Apply recolors the zone at once.
             SavedAreaStore store = (SavedAreaStore) get(controller, "areaStore");
             SavedAreaStore.State savedAreas = store.state();
@@ -280,7 +301,7 @@ final class WindowChecks {
                 r = dialogRect(controller);
                 controller.mouseClicked(left(r[0] + r[2] - 146 + 2, r[1] + 115, 0), false);
                 require(window(controller).equals("PICKER"), "The zone color preview did not open the picker");
-                square = pickerRect("pickerSquare", dialogRect(controller));
+                int[] square = pickerRect("pickerSquare", dialogRect(controller));
                 controller.mouseClicked(left(square[0], square[1] + square[3] - 1, 0), false);
                 controller.mouseReleased(left(square[0], square[1] + square[3] - 1, 0));
                 press(controller, "modalApply");

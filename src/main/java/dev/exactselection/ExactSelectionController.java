@@ -118,7 +118,9 @@ public final class ExactSelectionController {
     final EditBox[] dialogFields = new EditBox[DialogField.values().length];
 
     Button confirm, cancel;
-    Button modalApply, modalCancel;
+    SkinButton modalApply;
+
+    Button modalCancel;
     ModSettings autosave;
     final ExportWindow exportWindow;
     Button managementClose, managementUndo, managementRedo;
@@ -822,7 +824,9 @@ public final class ExactSelectionController {
             g.nextStratum();
             mapOverlays.renderSavedAreas(g, frame, mapLabels);
             if (polygonTool.mode && !polygonTool.draft.isEmpty()) polygonTool.renderDraft(g, frame, mouseX, mouseY);
-            if (state.bounds() != null && polygonTool.draft.isEmpty())
+            // While a shape is being named it shows as it will be saved, without the selection's frame and handles.
+            if (dialog == Dialog.AREA_NAME) newAreaWindow.renderPreview(g, frame, mapLabels);
+            else if (state.bounds() != null && polygonTool.draft.isEmpty())
                 mapOverlays.renderBounds(g, frame, mouseX, mouseY);
         }
         if (!enabled() && areaStore.state().showOnMap()) {

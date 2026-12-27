@@ -143,10 +143,10 @@ final class Windows extends UiPart {
         ui.managementRedo.active = ui.history.canRedo();
         ui.managementClose.setMessage(ui.tr("back"));
         ui.modalCancel.setMessage(ui.tr("cancel"));
-        ui.modalApply.setMessage(ui.tr(
-                ui.dialog == Dialog.AREA_NAME
-                        ? ui.newAreaWindow.routeToSave != null ? "route_create_button" : "area_create_button"
-                        : "apply_short"));
+        ui.modalApply.setMessage(ui.tr(ui.dialog == Dialog.AREA_NAME ? "button_save" : "apply_short"));
+        boolean naming = ui.dialog == Dialog.AREA_NAME;
+        ui.modalApply.kind = naming ? Skin.Kind.PRIMARY : Skin.Kind.NORMAL;
+        ui.modalApply.item = naming ? Item.EMERALD : null;
         ui.modalApply.active = switch (ui.dialog) {
             case AREA_NAME -> !ui.field(DialogField.NEW_AREA).getValue().trim().isEmpty() && !ui.loadFailed;
             default -> true;

@@ -585,10 +585,21 @@ public class MapUiGameTest implements FabricClientGameTest {
         EditBox name = ui.field(ExactSelectionController.DialogField.NEW_AREA);
         check(name.visible && ui.screen.getFocused() == name, "the name field is shown and focused");
         shot("07_new_area");
-        press("newAreaOpacityButton");
-        clickSwatch(5, AreaPalette.COLORS.length);
-        check(ui.newAreaWindow.newAreaColor == AreaPalette.COLORS[5], "a swatch picks the color");
-        check(ui.dialog == Dialog.AREA_NAME, "a swatch keeps the window open");
+        Rect window = ui.windows.dialogRect();
+        click(ColorPick.dyeRect(window.x() + 8, window.y() + 79, 5));
+        check(ui.newAreaWindow.newAreaColor == AreaPalette.COLORS[5], "a dye picks the color");
+        check(ui.dialog == Dialog.AREA_NAME, "a dye keeps the window open");
+        // A third along the hue bar and the top right of the square: a color of one's own, at once on the map.
+        click(window.x() + 10 + 71, window.y() + 199);
+        click(window.x() + 222, window.y() + 125);
+        check(ui.newAreaWindow.newAreaColor != AreaPalette.COLORS[5], "the square picks any color");
+        click(window.x() + 129, window.y() + window.height() - 49);
+        check(ui.newAreaWindow.newAreaOpacity == 50, "the slider sets the fill");
+        shot("07a_own_color");
+        click(ColorPick.dyeRect(window.x() + 8, window.y() + 79, 5));
+        press("newAreaGroup");
+        check(ui.dropdown.isOpen(), "the group list opens");
+        key(InputConstants.KEY_ESCAPE);
         clickWidget(name);
         cmd(InputConstants.KEY_A);
         key(InputConstants.KEY_BACKSPACE);
@@ -1004,7 +1015,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         clickMods(740, 200, InputConstants.MOD_SUPER);
         key(InputConstants.KEY_RETURN);
         check(ui.dialog == Dialog.AREA_NAME && ui.newAreaWindow.routeToSave != null, "Save names the route");
-        check(!w("newAreaOpacityButton").visible, "a route has no fill");
+        check(ui.windows.dialogRect().height() % 90 == 88, "a route has no fill row");
         shot("41_route_name");
         key(InputConstants.KEY_RETURN);
         check(ui.areas().stream().anyMatch(a -> !a.geometry().closed()), "the route is saved");
@@ -1286,6 +1297,13 @@ public class MapUiGameTest implements FabricClientGameTest {
                             && tip.bottom() <= bar.y(),
                     "the tooltip fits " + gui + ": " + tip);
             shot("62_size_" + gui);
+            key(InputConstants.KEY_RETURN);
+            Rect window = ui.windows.dialogRect();
+            check(
+                    ui.dialog == Dialog.AREA_NAME && window.bottom() <= ui.screen.height && window.y() >= 0,
+                    "the new area window fits " + gui + ": " + window);
+            shot("63_new_" + gui);
+            key(InputConstants.KEY_ESCAPE);
         }
         in.resizeWindow(1600, 900);
         c.runOnClient(mc -> {

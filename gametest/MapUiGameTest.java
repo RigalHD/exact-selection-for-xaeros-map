@@ -373,6 +373,8 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "zone menu and snapping",
                 "waypoints",
                 "search",
+                "windows and plate",
+                "brush",
                 "export",
                 "close and reopen",
                 "resize",
@@ -1526,6 +1528,12 @@ public class MapUiGameTest implements FabricClientGameTest {
                     .runCommand("fill " + (-64 + i) + " " + (-60 + i) + " " + (-54 + i) + " " + (-16 - i) + " "
                             + (-60 + i) + " " + (-6 - i) + " minecraft:stone");
         world.getServer().runCommand("fill -56 -44 -44 -48 -44 -36 minecraft:oak_leaves");
+        // Xaero writes changed blocks into its map only while the map is closed.
+        in.pressKey(ControlsRegister.keyOpenMap);
+        c.waitTicks(200);
+        in.pressKey(ControlsRegister.keyOpenMap);
+        c.waitForScreen(GuiMap.class);
+        c.waitTicks(20);
         c.waitFor(
                 mc -> {
                     var processor = ui.bridge.exactselection$processor();
@@ -1568,10 +1576,14 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(brushArea() > 3000, "a click on level ground takes it: " + brushArea());
         shot("96_brush_level");
         AreaGeometry level = ui.state.geometry();
-        clickBlock(200, 40);
-        c.waitTicks(120);
+        for (int i = 0; i < 6; i++) in.scroll(-1);
+        c.waitTicks(60);
+        clickBlock(230, 0);
+        c.waitTicks(140);
         check(level.equals(ui.state.geometry()), "a click on unexplored map leaves the selection");
         shot("96_brush_nothing");
+        for (int i = 0; i < 6; i++) in.scroll(1);
+        c.waitTicks(60);
 
         clickBlock(30, -50);
         c.waitTicks(3);

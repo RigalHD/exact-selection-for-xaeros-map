@@ -180,10 +180,13 @@ final class BrushTool extends UiPart {
         if (frame == null || !supported) return;
         clickX = (int) Math.floor(frame.worldX(x));
         clickZ = (int) Math.floor(frame.worldZ(y));
-        x0 = Math.max((int) Math.floor(frame.worldX(0)), clickX - MOST / 2);
-        z0 = Math.max((int) Math.floor(frame.worldZ(0)), clickZ - MOST / 2);
-        width = Math.min((int) Math.floor(frame.worldX(ui.screen.width)), clickX + MOST / 2 - 1) - x0 + 1;
-        length = Math.min((int) Math.floor(frame.worldZ(ui.screen.height)), clickZ + MOST / 2 - 1) - z0 + 1;
+        // The square holds the clicked block whatever the point.
+        x0 = Math.min(clickX, Math.max((int) Math.floor(frame.worldX(0)), clickX - MOST / 2));
+        z0 = Math.min(clickZ, Math.max((int) Math.floor(frame.worldZ(0)), clickZ - MOST / 2));
+        int x1 = Math.max(clickX, Math.min((int) Math.floor(frame.worldX(ui.screen.width)), clickX + MOST / 2 - 1));
+        int z1 = Math.max(clickZ, Math.min((int) Math.floor(frame.worldZ(ui.screen.height)), clickZ + MOST / 2 - 1));
+        width = x1 - x0 + 1;
+        length = z1 - z0 + 1;
         map = null;
         fill = null;
         taken = null;

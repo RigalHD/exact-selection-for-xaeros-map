@@ -238,10 +238,8 @@ final class AreaChecks {
             require(
                     hints.stream().noneMatch(hint -> hint.action().getString().contains("hint_save")),
                     "The hints offer to save a shape that autosaves");
-            EditBox[] coordinates = (EditBox[]) get(controller, "fields");
-            coordinates[2].setValue("19");
-            coordinates[3].setValue("19");
-            call(controller, "applyFields");
+            exact(controller, ExactSelectionController.DialogField.CORNER_B, "19, 19");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             SavedAreaStore.Area reshaped = store.state().areas().get(0);
             require(
                     reshaped.bounds().equals(new SelectionBounds(0, 0, 19, 19)),
@@ -317,7 +315,6 @@ final class AreaChecks {
             ((Set<?>) get(controller, "selectedAreaIds")).clear();
             set(controller, "areaId", null);
             ((SelectionHistory) get(controller, "history")).clear();
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
         System.out.println(
@@ -704,7 +701,7 @@ final class AreaChecks {
                 "Undo group deletion failed");
         unselect(controller);
         press(controller, "saveSelectionButton");
-        enter(controller, map, 8, "Third area");
+        enter(controller, map, 7, "Third area");
         require(
                 store.state().areas().size() == 3 && ((Set<?>) get(controller, "selectedAreaIds")).size() == 1,
                 "Saved area was not selected");

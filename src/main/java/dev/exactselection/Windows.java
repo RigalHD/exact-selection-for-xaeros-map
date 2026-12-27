@@ -1,6 +1,5 @@
 package dev.exactselection;
 
-import static dev.exactselection.ModLog.LOG;
 import static dev.exactselection.Theme.ACCENT;
 
 import dev.exactselection.ExactSelectionController.Dialog;
@@ -23,38 +22,19 @@ final class Windows extends UiPart {
     }
 
     void openDialog(Dialog next) {
-        if (ui.dirty || !ui.polygonTool.draft.isEmpty() || ui.holding() || ui.waypointsWindow.pending != null) return;
+        if (!ui.polygonTool.draft.isEmpty() || ui.holding() || ui.waypointsWindow.pending != null) return;
         ui.polygonTool.forgetDraftHistory();
         ui.dialog = next;
-        if (next == Dialog.SIZE) {
-            SelectionBounds b = ui.state.bounds();
-            ui.setDialogValue(DialogField.WIDTH, b == null ? "1" : Long.toString(b.width()));
-            ui.setDialogValue(DialogField.LENGTH, b == null ? "1" : Long.toString(b.length()));
-        } else if (next == Dialog.MOVE) {
-            ui.setDialogValue(DialogField.OFFSET_X, "0");
-            ui.setDialogValue(DialogField.OFFSET_Z, "0");
-        } else if (next == Dialog.CENTER) {
-            ui.setDialogValue(
-                    DialogField.CENTER_NAME, ui.tr("center_waypoint_default").getString());
-        } else if (next == Dialog.AREAS) {
-            ui.areasWindow.resetForOpening();
-        }
-        if (next == Dialog.SIZE)
-            ui.selectionDialogs.anchorButton.setMessage(
-                    ui.tr(ui.selectionDialogs.sizeFromCenter ? "anchor_center" : "anchor_lower_left"));
-        if (next == Dialog.MOVE)
-            ui.selectionDialogs.moveUnitsButton.setMessage(
-                    ui.tr(ui.selectionDialogs.moveInChunks ? "units_chunks" : "units_blocks"));
+        if (next == Dialog.AREAS) ui.areasWindow.resetForOpening();
+        else if (next == Dialog.EXACT) ui.exactNumbers.reset();
         ui.focus(null);
     }
 
     /** The open window, or null when none is open. */
     Window window() {
         return switch (ui.dialog) {
-            case SIZE -> ui.selectionDialogs.sizeWindow;
+            case EXACT -> ui.exactNumbers.window;
             case AREAS -> ui.areasWindow.window;
-            case MOVE -> ui.selectionDialogs.moveWindow;
-            case CENTER -> ui.selectionDialogs.centerWindow;
             case AREA_NAME -> ui.newAreaWindow.window;
             case PICKER -> ui.colorWindows.pickerWindow;
             case COLOR -> ui.colorWindows.colorWindow;
@@ -136,9 +116,6 @@ final class Windows extends UiPart {
     void updateWindowWidgets() {
         ui.tip(ui.managementUndo, ui.hotbar.historyTooltip("undo_tooltip", ui.history.undoLabel()));
         ui.tip(ui.managementRedo, ui.hotbar.historyTooltip("redo_tooltip", ui.history.redoLabel()));
-        ui.selectionDialogs.centerCopy.active = ui.state.bounds() != null;
-        ui.selectionDialogs.centerCreate.active =
-                ui.state.phase() == SelectionState.Phase.SELECTED && ui.waypoints != null;
         ui.managementUndo.active = ui.history.canUndo();
         ui.managementRedo.active = ui.history.canRedo();
         ui.managementClose.setMessage(ui.tr("back"));
@@ -162,17 +139,6 @@ final class Windows extends UiPart {
             ui.colorWindows.applyPicker();
             return;
         }
-        try {
-            ui.selectionDialogs.applySizeOrMove();
-            ui.dialog = Dialog.NONE;
-            ui.focus(null);
-            ui.message = "";
-        } catch (IllegalArgumentException | ArithmeticException e) {
-            ui.sayError("invalid_dimensions");
-        } catch (Exception e) {
-            ui.sayError("invalid_dimensions");
-            LOG.error("Could not apply the size or move window", e);
-        }
     }
 
     void renderDialog(GuiGraphicsExtractor g) {
@@ -180,6 +146,10 @@ final class Windows extends UiPart {
         int x = r.x(), y = r.y(), w = r.width(), h = r.height();
         g.nextStratum();
         Window open = window();
+        if (open.mode() == Window.Mode.ON_MAP) {
+            open.render(g, r);
+            return;
+        }
         if (open.mode() == Window.Mode.DOCKED) {
             Skin.window(g, x, y, w, h);
             Font font = ui.mc.font;

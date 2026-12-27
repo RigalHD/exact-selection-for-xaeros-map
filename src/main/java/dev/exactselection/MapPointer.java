@@ -35,6 +35,8 @@ final class MapPointer extends UiPart {
         super(ui);
     }
 
+    private long labelClickAt;
+
     private void rememberClick(MouseButtonEvent event) {
         clickAt = Util.getMillis();
         clickX = event.x();
@@ -59,9 +61,8 @@ final class MapPointer extends UiPart {
 
     private void pressLeft(MapBridge.Frame frame, MouseButtonEvent event, boolean twice) {
         vertexOnClick = false;
-        // Typed coordinates hold the map back until they are applied or dropped, so a click says why.
-        if (ui.dirty) ui.say("coordinates_pending");
-        if (ui.dirty || ui.holding()) return;
+        if (ui.holding()) return;
+        if (pressSizeLabel(frame, event, twice)) return;
         pressX = event.x();
         pressY = event.y();
         dragMoved = false;
@@ -86,6 +87,17 @@ final class MapPointer extends UiPart {
         }
         vertexOnClick = ui.polygonTool.mode && !sidePress;
         pressSelection(frame, event);
+    }
+
+    /** A double click on a size beside the frame opens the exact numbers; one click there starts nothing. */
+    private boolean pressSizeLabel(MapBridge.Frame frame, MouseButtonEvent event, boolean twice) {
+        if (ui.dialog != Dialog.NONE || ui.rulerTool.mode || !ui.mapOverlays.overSizeLabel(frame, event.x(), event.y()))
+            return false;
+        if (twice || Util.getMillis() - labelClickAt < 500) {
+            labelClickAt = 0;
+            ui.exactNumbers.open(null);
+        } else labelClickAt = Util.getMillis();
+        return true;
     }
 
     /** A press on a vertex drags it, or with Ctrl/Cmd twice deletes it; true when that used up the press. */
@@ -212,7 +224,6 @@ final class MapPointer extends UiPart {
             if (finishing && !(ui.gesture instanceof MapGesture.Corners corners && corners.finish(ui.gestureHost)))
                 ui.commitSelection(before, ui.state.snapshot(), "select");
             ui.message = "";
-            ui.syncFields();
             ui.updateSelection();
         } catch (IllegalArgumentException e) {
             ui.sayError("invalid_coordinates");

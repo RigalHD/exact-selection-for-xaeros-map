@@ -18,8 +18,8 @@ class UiStateTest {
         before.chunks = true;
         before.newAreaColor = 0x33AA66;
         before.newAreaOpacity = 75;
-        before.sizeFromCenter = true;
-        before.moveInChunks = true;
+        before.exactStep = 2;
+        before.exactAnchor = 4;
         before.save();
 
         UiState after = UiState.load(config);
@@ -27,8 +27,8 @@ class UiStateTest {
         assertTrue(after.chunks);
         assertEquals(0x33AA66, after.newAreaColor);
         assertEquals(75, after.newAreaOpacity);
-        assertTrue(after.sizeFromCenter);
-        assertTrue(after.moveInChunks);
+        assertEquals(2, after.exactStep);
+        assertEquals(4, after.exactAnchor);
     }
 
     @Test

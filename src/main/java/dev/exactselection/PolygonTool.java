@@ -43,7 +43,6 @@ final class PolygonTool extends UiPart {
             if (ui.state.phase() == SelectionState.Phase.PREVIEW) {
                 if (!(ui.gesture instanceof MapGesture.Corners corners && corners.cancel(ui.gestureHost)))
                     ui.state.reset();
-                ui.syncFields();
             }
             mode = true;
             ui.rulerTool.setRulerMode(false);

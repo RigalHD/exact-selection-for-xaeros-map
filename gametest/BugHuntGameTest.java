@@ -234,7 +234,6 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         c.runOnClient(mc -> {
             ui.state.set(new SelectionBounds(100000, 100000, 100040, 100040));
-            ui.syncFields();
         });
         c.waitTick();
         press("selectionExportButton");

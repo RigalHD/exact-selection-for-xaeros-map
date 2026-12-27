@@ -137,7 +137,6 @@ final class Hotbar extends UiPart {
         if (ui.rulerTool.mode) return ui.rulerTool.routeReady();
         Area editing = ui.areasWindow.editedArea();
         return ui.state.phase() == SelectionState.Phase.SELECTED
-                && !ui.dirty
                 && ui.polygonTool.draft.isEmpty()
                 && !ui.holding()
                 && (editing == null || !editing.geometry().equals(ui.state.geometry()));
@@ -154,7 +153,7 @@ final class Hotbar extends UiPart {
     void update() {
         boolean free = !ui.windows.modal();
         // Beside a docked window the hotbar needs the width of its three groups; a narrower screen hides it.
-        boolean main = ui.enabled() && free && (ui.dialog == Dialog.NONE || ui.screen.width - DOCKED_END >= BESIDE);
+        boolean main = ui.enabled() && free && (!docked() || ui.screen.width - DOCKED_END >= BESIDE);
         layout(main);
         toggle.visible = free;
         // Off and without a map frame, there is nothing to turn the tool on for.
@@ -191,14 +190,11 @@ final class Hotbar extends UiPart {
 
     private void updateActions() {
         boolean contour = !ui.polygonTool.draft.isEmpty();
-        boolean idle = ui.enabled() && !ui.dirty && !ui.holding();
+        boolean idle = ui.enabled() && !ui.holding();
         boolean draftHistory = !ui.polygonTool.draftUndo.isEmpty() || !ui.polygonTool.draftRedo.isEmpty();
-        undo.active = (draftHistory ? !ui.polygonTool.draftUndo.isEmpty() : ui.history.canUndo())
-                || ui.dirty
-                || ui.gesture != null;
-        redo.active = (!ui.polygonTool.draftRedo.isEmpty() || !contour && ui.history.canRedo())
-                && !ui.dirty
-                && ui.gesture == null;
+        undo.active = (draftHistory ? !ui.polygonTool.draftUndo.isEmpty() : ui.history.canUndo()) || ui.gesture != null;
+
+        redo.active = (!ui.polygonTool.draftRedo.isEmpty() || !contour && ui.history.canRedo()) && ui.gesture == null;
         frameButton.active = idle;
         polygonModeButton.active = idle;
         rulerButton.active = idle && !contour;
@@ -227,10 +223,7 @@ final class Hotbar extends UiPart {
 
     private void updateTooltips() {
         // Name the stored action only when the button would apply it rather than discard a draft or gesture.
-        boolean step = ui.polygonTool.draftUndo.isEmpty()
-                && ui.polygonTool.draftRedo.isEmpty()
-                && !ui.dirty
-                && ui.gesture == null;
+        boolean step = ui.polygonTool.draftUndo.isEmpty() && ui.polygonTool.draftRedo.isEmpty() && ui.gesture == null;
         ui.tip(undo, historyTooltip("undo_tooltip", step ? ui.history.undoLabel() : ""));
         ui.tip(redo, historyTooltip("redo_tooltip", step && redo.active ? ui.history.redoLabel() : ""));
         for (SkinButton slot : slots) {
@@ -322,13 +315,18 @@ final class Hotbar extends UiPart {
         return fitted;
     }
 
+    /** Whether a window stands at the left edge; the exact numbers lie over the map and take no side of it. */
+    private boolean docked() {
+        return ui.dialog != Dialog.NONE && ui.dialog != Dialog.EXACT;
+    }
+
     /** The middle of the part of the screen that no docked window takes. */
     private int center() {
-        return ui.dialog == Dialog.NONE ? ui.screen.width / 2 : (DOCKED_END + ui.screen.width) / 2;
+        return docked() ? (DOCKED_END + ui.screen.width) / 2 : ui.screen.width / 2;
     }
 
     private int stripWidthLimit() {
-        return ui.screen.width - (ui.dialog == Dialog.NONE ? 60 : 270);
+        return ui.screen.width - (docked() ? 270 : 60);
     }
 
     /** The message in lines; through the splitter, which the checks can measure. */
@@ -353,13 +351,17 @@ final class Hotbar extends UiPart {
             width = lines.stream().mapToInt(font::width).max().orElse(0) + 14;
             height += (lines.size() - 1) * 10;
         } else {
+            // The plate of the exact numbers stands where the hints would.
+            if (ui.dialog == Dialog.EXACT) return null;
             // A low screen keeps the room for the map.
             if (ui.screen.height < SelectionTip.LOW_SCREEN) return null;
             Component name = toolName();
             width = Skin.hintsWidth(font, name, fitted(font, name, hints(), stripWidthLimit()));
         }
-        return new Rect(
-                center() - width / 2, ui.screen.height - HINTS_FROM_BOTTOM + HINT_HEIGHT - height, width, height);
+        int y = ui.dialog == Dialog.EXACT
+                ? ui.screen.height - ExactNumbers.PANEL_FROM_BOTTOM - height - 4
+                : ui.screen.height - HINTS_FROM_BOTTOM + HINT_HEIGHT - height;
+        return new Rect(center() - width / 2, y, width, height);
     }
 
     /** Every frame with the hotbar on screen: a new message starts its time, an old one goes away. */

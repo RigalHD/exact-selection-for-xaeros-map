@@ -224,7 +224,9 @@ final class MapOverlays extends UiPart {
         if (polygon) renderVertices(g, frame, geometry.vertices(), mouseX, mouseY);
         else {
             renderHandles(g, frame, b, mouseX, mouseY);
-            if (x1 < x2 && y1 < y2) renderSizes(g, b, x1, y1, x2, y2);
+            // The exact numbers put their fields where the sizes stand.
+            if (x1 < x2 && y1 < y2 && ui.dialog != ExactSelectionController.Dialog.EXACT)
+                renderSizes(g, b, x1, y1, x2, y2);
         }
         Area editing = ui.areasWindow.editedArea();
         // Above the frame and its size; with no room there, below them.
@@ -281,11 +283,42 @@ final class MapOverlays extends UiPart {
 
     /** The width above the top side and the length beside the right one; inside the frame with no room outside. */
     private void renderSizes(GuiGraphicsExtractor g, SelectionBounds b, int x1, int y1, int x2, int y2) {
-        String width = SelectionDialogs.formatNumber(b.width()), length = SelectionDialogs.formatNumber(b.length());
-        Skin.edgeLabel(g, ui.mc.font, width, (x1 + x2) / 2, y1 >= 21 ? y1 - 14 : y1 + 14);
-        int side = Skin.edgeLabelWidth(ui.mc.font, length);
+        Rect[] labels = sizeLabels(b, x1, y1, x2, y2);
+        long[] sizes = {b.width(), b.length()};
+        for (int i = 0; i < labels.length; i++)
+            Skin.edgeLabel(
+                    g,
+                    ui.mc.font,
+                    SelectionTip.formatNumber(sizes[i]),
+                    labels[i].x() + labels[i].width() / 2,
+                    labels[i].y() + 7);
+    }
+
+    /** Where the width and the length stand. */
+    private Rect[] sizeLabels(SelectionBounds b, int x1, int y1, int x2, int y2) {
+        int width = Skin.edgeLabelWidth(ui.mc.font, SelectionTip.formatNumber(b.width()));
+        int side = Skin.edgeLabelWidth(ui.mc.font, SelectionTip.formatNumber(b.length()));
         int x = x2 + 8 + side <= ui.screen.width ? x2 + 8 + side / 2 : x2 - 8 - (side + 1) / 2;
-        Skin.edgeLabel(g, ui.mc.font, length, x, (y1 + y2) / 2);
+        return new Rect[] {
+            new Rect((x1 + x2) / 2 - width / 2, (y1 >= 21 ? y1 - 14 : y1 + 14) - 7, width, 14),
+            new Rect(x - side / 2, (y1 + y2) / 2 - 7, side, 14)
+        };
+    }
+
+    /** Whether a size of the finished rectangle stands there. */
+    boolean overSizeLabel(MapBridge.Frame frame, double mouseX, double mouseY) {
+        SelectionBounds b = ui.state.bounds();
+        if (b == null
+                || ui.state.phase() != SelectionState.Phase.SELECTED
+                || ui.state.geometry() instanceof PolygonGeometry
+                || !ui.polygonTool.draft.isEmpty()) return false;
+        int x1 = clamp(frame.screenX(b.minX()), 0, ui.screen.width);
+        int y1 = clamp(frame.screenY(b.minZ()), 0, ui.screen.height);
+        int x2 = clamp(frame.screenX((long) b.maxX() + 1), 0, ui.screen.width);
+        int y2 = clamp(frame.screenY((long) b.maxZ() + 1), 0, ui.screen.height);
+        if (x1 >= x2 || y1 >= y2) return false;
+        for (Rect label : sizeLabels(b, x1, y1, x2, y2)) if (label.contains(mouseX, mouseY)) return true;
+        return false;
     }
 
     private void renderVertices(

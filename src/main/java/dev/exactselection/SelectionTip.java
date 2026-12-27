@@ -1,6 +1,7 @@
 package dev.exactselection;
 
 import dev.exactselection.ExactSelectionController.Dialog;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -102,10 +103,10 @@ final class SelectionTip extends UiPart {
             int split = ui.mc.font.width(text.substring(0, Math.max(0, text.indexOf('×'))));
             titleClick = x -> copy(x < split ? Metric.WIDTH : Metric.LENGTH);
         }
-        value("tip_area", shown(SelectionDialogs.formatNumber(geometry.area())), () -> copy(Metric.AREA));
+        value("tip_area", shown(SelectionTip.formatNumber(geometry.area())), () -> copy(Metric.AREA));
         value("tip_perimeter", shown(formatLength(geometry.perimeter())), () -> copy(Metric.PERIMETER));
         if (!polygon && !low) {
-            long across = (b.x2() >> 4) - (b.x1() >> 4) + 1, along = (b.z2() >> 4) - (b.z1() >> 4) + 1;
+            long across = (b.maxX() >> 4) - (b.minX() >> 4) + 1, along = (b.maxZ() >> 4) - (b.minZ() >> 4) + 1;
             value("tip_chunks", across + " × " + along, () -> copyToClipboard(across + " " + along));
         }
         rows.add(new Row(Skin.Tip.Line.GAP, null));
@@ -114,12 +115,15 @@ final class SelectionTip extends UiPart {
             corner(low ? Component.literal("B") : ui.tr("tip_corner_b"), b.x2(), b.z2(), Metric.CORNER_B);
         }
         if (!low) {
-            String x = SelectionDialogs.formatNumber(b.centerX()), z = SelectionDialogs.formatNumber(b.centerZ());
+            String x = SelectionTip.formatNumber(b.centerX()), z = SelectionTip.formatNumber(b.centerZ());
             value("tip_center", shown(x) + ", " + shown(z), () -> copyToClipboard(x + " " + z));
             inside();
         }
         return screenRect(
-                frame.screenX(b.x1()), frame.screenY(b.z1()), frame.screenX(b.x2() + 1.0), frame.screenY(b.z2() + 1.0));
+                frame.screenX(b.minX()),
+                frame.screenY(b.minZ()),
+                frame.screenX(b.maxX() + 1.0),
+                frame.screenY(b.maxZ() + 1.0));
     }
 
     /** The saved areas and waypoints inside a finished selection; a click opens their window. */
@@ -274,7 +278,7 @@ final class SelectionTip extends UiPart {
     }
 
     private SelectionBounds copyableBounds() {
-        return ui.enabled() && !ui.dirty && ui.waypointsWindow.pending == null ? ui.state.bounds() : null;
+        return ui.enabled() && ui.waypointsWindow.pending == null ? ui.state.bounds() : null;
     }
 
     private void copy(Metric metric) {
@@ -293,7 +297,7 @@ final class SelectionTip extends UiPart {
                                         .map(p -> p.x() + " " + p.z())
                                         .collect(Collectors.joining("; "));
                     case CORNER_B -> b.x2() + " " + b.z2();
-                    case AREA -> exact ? SelectionDialogs.formatNumber(geometry.area()) : rounded(geometry.area());
+                    case AREA -> exact ? SelectionTip.formatNumber(geometry.area()) : rounded(geometry.area());
                     case PERIMETER -> exact ? formatLength(geometry.perimeter()) : rounded(geometry.perimeter());
                     case LENGTH -> Long.toString(b.length());
                     case WIDTH -> Long.toString(b.width());
@@ -309,6 +313,13 @@ final class SelectionTip extends UiPart {
                 ui.autosave.rounding() == ModSettings.Rounding.UP
                         ? (long) Math.ceil(value - 1e-9)
                         : (long) Math.floor(value + 1e-9));
+    }
+
+    /** A whole number without the ".0", and never in the form with an exponent. */
+    static String formatNumber(double value) {
+        return value == Math.rint(value)
+                ? Long.toString((long) value)
+                : BigDecimal.valueOf(value).toPlainString();
     }
 
     static String formatLength(double value) {

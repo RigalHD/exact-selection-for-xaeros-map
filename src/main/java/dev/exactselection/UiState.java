@@ -27,8 +27,10 @@ final class UiState {
 
     int newAreaColor = AreaPalette.DEFAULT;
     int newAreaOpacity = 25;
-    boolean sizeFromCenter;
-    boolean moveInChunks;
+    /** The step of the exact numbers, as a place in their list of steps. */
+    int exactStep;
+    /** Which of the frame's nine points stays when its size is typed; 0 is corner A. */
+    int exactAnchor;
     /** The last colors of one's own, newest first. */
     final List<Integer> recentColors = new ArrayList<>();
 
@@ -55,10 +57,11 @@ final class UiState {
             if (json.has("newAreaOpacity"))
                 state.newAreaOpacity =
                         Math.max(0, Math.min(100, json.get("newAreaOpacity").getAsInt()));
-            if (json.has("sizeFromCenter"))
-                state.sizeFromCenter = json.get("sizeFromCenter").getAsBoolean();
-            if (json.has("moveInChunks"))
-                state.moveInChunks = json.get("moveInChunks").getAsBoolean();
+            if (json.has("exactStep"))
+                state.exactStep = Math.max(0, Math.min(2, json.get("exactStep").getAsInt()));
+            if (json.has("exactAnchor"))
+                state.exactAnchor =
+                        Math.max(0, Math.min(8, json.get("exactAnchor").getAsInt()));
             if (json.has("recentColors"))
                 for (JsonElement color : json.getAsJsonArray("recentColors"))
                     if (state.recentColors.size() < 4) state.recentColors.add(color.getAsInt() & 0xFFFFFF);
@@ -75,8 +78,8 @@ final class UiState {
         json.addProperty("snap", snap);
         json.addProperty("newAreaColor", newAreaColor);
         json.addProperty("newAreaOpacity", newAreaOpacity);
-        json.addProperty("sizeFromCenter", sizeFromCenter);
-        json.addProperty("moveInChunks", moveInChunks);
+        json.addProperty("exactStep", exactStep);
+        json.addProperty("exactAnchor", exactAnchor);
         JsonArray recent = new JsonArray();
         recentColors.forEach(recent::add);
         json.add("recentColors", recent);

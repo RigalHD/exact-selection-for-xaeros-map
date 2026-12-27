@@ -4,14 +4,12 @@ import static dev.exactselection.UiHarness.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
 import xaero.map.gui.GuiMap;
 
@@ -24,8 +22,6 @@ final class GestureChecks {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
         boolean initialChunks = (Boolean) get(controller, "chunks");
-        boolean initialAnchor = (Boolean) get(controller, "sizeFromCenter");
-        boolean initialMoveUnits = (Boolean) get(controller, "moveInChunks");
         selection.enable();
         set(controller, "chunks", false);
         selection.set(new SelectionBounds(80, 80, 239, 239));
@@ -159,33 +155,14 @@ final class GestureChecks {
                         && selection.source() == null,
                 "A click outside a loaded polygon did not start a new selection: " + selection.snapshot());
 
-        set(controller, "sizeFromCenter", true);
-        set(controller, "moveInChunks", true);
-        controller.init();
-        Button anchor = (Button) get(controller, "anchorButton");
-        Button units = (Button) get(controller, "moveUnitsButton");
-        Method translate = declared("tr", String.class, Object[].class);
-        translate.setAccessible(true);
-        Component expectedAnchor =
-                (Component) translate.invoke(controller, new Object[] {"anchor_center", new Object[0]});
-        Component expectedUnits =
-                (Component) translate.invoke(controller, new Object[] {"units_chunks", new Object[0]});
-        require(
-                anchor.getMessage().getString().equals(expectedAnchor.getString()),
-                "Resize anchor label did not follow its saved mode after rebuilding the screen");
-        require(
-                units.getMessage().getString().equals(expectedUnits.getString()),
-                "Move units label did not follow its saved mode after rebuilding the screen");
+        checkExactNumbers(controller, selection);
 
         selection.restore(initial);
         set(controller, "chunks", initialChunks);
-        set(controller, "sizeFromCenter", initialAnchor);
-        set(controller, "moveInChunks", initialMoveUnits);
         ((SelectionHistory) get(controller, "history")).clear();
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         System.out.println(
-                "PASS: stationary and offset handle drags, release coordinates, reverse chunk selection, polygon movement, and mode labels");
+                "PASS: stationary and offset handle drags, release coordinates, reverse chunk selection, polygon movement, and the exact numbers");
     }
 
     static void checkGestureEdgeCases(ExactSelectionController controller, MapBridge.Context context) throws Exception {
@@ -247,7 +224,6 @@ final class GestureChecks {
                 "Inserted vertex bent the side: " + inserted.vertices());
         ((SelectionHistory) get(controller, "history")).clear();
         selection.restore(initial);
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         System.out.println("PASS: edge crossing keeps sizes, release after context loss, and on-side vertex insertion");
     }
@@ -315,8 +291,8 @@ final class GestureChecks {
                     "Size and Center are not in the quick menu");
             press(controller, "moveButton");
             require(
-                    window(controller).equals("MOVE") && !(Boolean) get(controller, "quickMenu"),
-                    "Quick Move did not open its window");
+                    window(controller).equals("EXACT") && !(Boolean) get(controller, "quickMenu"),
+                    "Quick Move did not open the exact numbers");
             key(controller, InputConstants.KEY_ESCAPE, 0);
             require(!((Button) get(controller, "sizeButton")).visible, "Size is still shown outside the quick menu");
             selection.setGeometry(new PolygonGeometry(List.of(
@@ -377,10 +353,71 @@ final class GestureChecks {
             store.replace(saved);
             selection.restore(initial);
             ((SelectionHistory) get(controller, "history")).clear();
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
         System.out.println(
                 "PASS: right-click quick menu: pan does not open it, save/clear for new, fill/color/delete for an edited zone, Esc, undo");
+    }
+
+    /** Sizes around a chosen point, corners as text, arrows by a step, Tab and a refused value. */
+    private static void checkExactNumbers(ExactSelectionController controller, SelectionState selection)
+            throws Exception {
+        set(controller, "chunks", false);
+        selection.set(new SelectionBounds(80, 80, 119, 99));
+        controller.exactNumbers.open(ExactSelectionController.DialogField.WIDTH);
+        controller.updateVisibility();
+        require(window(controller).equals("EXACT"), "The exact numbers did not open");
+        require(
+                controller.screen.getFocused() == controller.field(ExactSelectionController.DialogField.WIDTH)
+                        && controller
+                                .field(ExactSelectionController.DialogField.WIDTH)
+                                .getValue()
+                                .equals("40")
+                        && controller
+                                .field(ExactSelectionController.DialogField.CORNER_B)
+                                .getValue()
+                                .equals("119, 99"),
+                "The fields do not show the selection");
+        Rect middle = controller.exactNumbers.anchorCell(4);
+        controller.mouseClicked(left(middle.x() + 2, middle.y() + 2, 0), false);
+        controller.mouseReleased(left(middle.x() + 2, middle.y() + 2, 0));
+        exact(controller, ExactSelectionController.DialogField.WIDTH, "20");
+        require(
+                selection.bounds().equals(new SelectionBounds(90, 80, 109, 99)),
+                "A width around the center moved the center: " + selection.bounds());
+        exact(controller, ExactSelectionController.DialogField.LENGTH, "-5");
+        require(
+                selection.bounds().equals(new SelectionBounds(90, 80, 109, 99))
+                        && get(controller, "message").toString().contains("invalid_dimensions"),
+                "A refused size changed the frame or went unsaid");
+        exact(controller, ExactSelectionController.DialogField.CORNER_A, "x 70 z 60");
+        require(
+                selection.bounds().equals(new SelectionBounds(70, 60, 109, 99)),
+                "Corner A did not move alone: " + selection.bounds());
+        press(controller, "step16");
+        controller.screen.setFocused(null);
+        key(controller, InputConstants.KEY_RIGHT, 0);
+        key(controller, InputConstants.KEY_UP, InputConstants.MOD_SHIFT);
+        require(
+                selection.bounds().equals(new SelectionBounds(86, -100, 125, -61)),
+                "The arrow keys did not move by the step: " + selection.bounds());
+        press(controller, "moveLeft");
+        require(selection.bounds().minX() == 70, "The arrow on the map did not move by the step");
+        key(controller, InputConstants.KEY_TAB, 0);
+        require(
+                controller.screen.getFocused() == controller.field(ExactSelectionController.DialogField.WIDTH),
+                "Tab did not reach the width");
+        key(controller, InputConstants.KEY_TAB, 0);
+        require(
+                controller.screen.getFocused() == controller.field(ExactSelectionController.DialogField.LENGTH),
+                "Tab did not move on to the length");
+        controller.init();
+        require(
+                controller.exactNumbers.step == 2 && controller.exactNumbers.anchor == 4,
+                "The step or the point that stays was forgotten");
+        controller.exactNumbers.anchor = controller.exactNumbers.step = 0;
+        controller.uiState.exactAnchor = controller.uiState.exactStep = 0;
+        key(controller, InputConstants.KEY_ESCAPE, 0);
+        require(window(controller).equals("NONE"), "Esc did not close the exact numbers");
     }
 }

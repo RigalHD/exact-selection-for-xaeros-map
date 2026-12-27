@@ -100,6 +100,9 @@ final class InputRouter extends UiPart {
             if (!ui.mapFree(event.x(), event.y())) clickWindow(event, twice);
             else if (!left) ui.mapPointer.pressMap(event, twice);
             else if (ui.dialog == Dialog.AREAS) ui.areasWindow.pickOnMap(event.x(), event.y(), event.modifiers());
+            // The frame whose numbers are open can still be dragged.
+            else if (ui.dialog == Dialog.EXACT && ui.hitHandle(ui.checkedFrame(), event.x(), event.y()) != null)
+                ui.mapPointer.pressMap(event, twice);
             return true;
         }
         ui.focus(null);
@@ -221,7 +224,8 @@ final class InputRouter extends UiPart {
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS
                 || ui.dialog == Dialog.GROUP
-                || ui.dialog == Dialog.WAYPOINTS;
+                || ui.dialog == Dialog.WAYPOINTS
+                || ui.dialog == Dialog.EXACT;
         if (!editing
                 && undoable
                 && (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) {
@@ -306,10 +310,6 @@ final class InputRouter extends UiPart {
             ui.polygonTool.turnOff();
             ui.say("polygon_cancelled");
             ui.updateSelection();
-        } else if (ui.dirty) {
-            ui.dirty = false;
-            ui.syncFields();
-            ui.focus(null);
         } else if (ui.gesture instanceof MapGesture.Corners && ui.state.phase() == SelectionState.Phase.PREVIEW)
             ui.cancelGesture();
         else if (ui.state.bounds() != null) ui.reset();
@@ -327,20 +327,17 @@ final class InputRouter extends UiPart {
 
     /** Enter in a text field does what its window is for. */
     private void enterInField(EditBox field) {
-        if ((ui.dialog == Dialog.SIZE || ui.dialog == Dialog.MOVE || ui.dialog == Dialog.AREA_NAME)
-                && ui.modalApply.active) ui.windows.applyDialog();
+        if ((ui.dialog == Dialog.AREA_NAME) && ui.modalApply.active) ui.windows.applyDialog();
         else if (ui.dialog == Dialog.AREAS && field == ui.field(DialogField.AREA_NAME))
             ui.areaEdits.commitDraft(
                     ui.autosave.covers(ModSettings.Field.NAME) ? f -> f == ModSettings.Field.NAME : f -> true);
         else if (ui.dialog == Dialog.GROUP) {
             ui.groupsWindow.commitName();
             ui.focus(null);
-        } else if (ui.dialog == Dialog.CENTER) ui.selectionDialogs.createCenterWaypoint();
-        else if (ui.dialog == Dialog.COLOR && field == ui.field(DialogField.HEX)) ui.colorWindows.applyHexColor();
+        } else if (ui.dialog == Dialog.COLOR && field == ui.field(DialogField.HEX)) ui.colorWindows.applyHexColor();
         else if (ui.dialog == Dialog.WAYPOINTS
                 && field == ui.field(DialogField.RENAME)
                 && ui.waypointsWindow.pointRename.active) ui.waypointsWindow.renamePoints();
-        else if (ui.dialog == Dialog.NONE) ui.applyFields();
     }
 
     boolean charTyped(CharacterEvent event) {

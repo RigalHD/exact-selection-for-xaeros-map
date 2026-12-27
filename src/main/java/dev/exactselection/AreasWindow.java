@@ -423,7 +423,6 @@ final class AreasWindow extends UiPart {
         AreaGeometry geometry = ui.state.geometry();
         if (area == null
                 || geometry == null
-                || ui.dirty
                 || !ui.polygonTool.draft.isEmpty()
                 || ui.holding()
                 || ui.loadFailed
@@ -1226,7 +1225,7 @@ final class AreasWindow extends UiPart {
         areaClearSelection.active = count > 0;
         areaSelectAll.active =
                 !ui.loadFailed && displayedAreas().stream().anyMatch(a -> !selectedAreaIds.contains(a.id()));
-        saveSelectionButton.active = ui.state.phase() == SelectionState.Phase.SELECTED && !ui.dirty && !ui.loadFailed;
+        saveSelectionButton.active = ui.state.phase() == SelectionState.Phase.SELECTED && !ui.loadFailed;
         ui.field(DialogField.AREA_NAME).active = count == 1 && !ui.loadFailed;
         ui.transferWindow.areaExportFile.active = !ui.loadFailed && !ui.areas().isEmpty();
         ui.transferWindow.areaExportFile.setMessage(ui.tr(count > 0 ? "button_to_file" : "areas_export"));
@@ -1475,7 +1474,7 @@ final class AreasWindow extends UiPart {
                 line(
                         g,
                         "tip_area",
-                        shown(SelectionDialogs.formatNumber(primary.geometry().area())),
+                        shown(SelectionTip.formatNumber(primary.geometry().area())),
                         metricRect(0));
                 line(g, "tip_perimeter", shown(formatLength(primary.geometry().perimeter())), metricRect(1));
             } else
@@ -1487,7 +1486,7 @@ final class AreasWindow extends UiPart {
                 shape(g, checked.get(i), slot, 5);
             }
             g.text(font, ui.tr("chosen", checked.size()), r.x() + 86, c + 3, Skin.TITLE, true);
-            line(g, "tip_area", shown(SelectionDialogs.formatNumber(totalArea())), metricRect(0));
+            line(g, "tip_area", shown(SelectionTip.formatNumber(totalArea())), metricRect(0));
             line(g, "tip_perimeter", shown(formatLength(totalPerimeter())), metricRect(1));
             double shared = overlap();
             if (shared >= 0) line(g, "overlap", shown(formatLength(shared)), metricRect(2));

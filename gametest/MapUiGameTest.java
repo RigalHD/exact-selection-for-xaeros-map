@@ -427,7 +427,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(
                 w("areasButton").visible && w("undo").visible && w("polygonModeButton").visible,
                 "the hotbar's buttons show");
-        check(ui.hotbar.strip != null && !ui.fields[0].visible, "the hints show and no coordinate fields do");
+        check(
+                ui.hotbar.strip != null && !ui.field(ExactSelectionController.DialogField.WIDTH).visible,
+                "the hints show and no coordinate fields do");
         shot("01_tool_on");
         key(InputConstants.KEY_N);
         check(ui.chunks, "N switches to chunks");
@@ -446,6 +448,43 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(!ui.chunks, "N switches back to blocks");
     }
 
+    /** Exact numbers on the map: opened by a double click on a size, typed, stepped and dragged. */
+    void exactNumbers() throws Exception {
+        ExactSelectionController ui = ui();
+        SelectionBounds b = ui.state.bounds();
+        double top = sy(b.minZ()) - 14, middle = (sx(b.minX()) + sx(b.maxX() + 1L)) / 2;
+        doubleClick(middle, top);
+        check(ui.dialog == Dialog.EXACT, "a double click on the width opens the exact numbers");
+        check(b.equals(ui.state.bounds()), "the clicks on the label start no selection");
+        shot("04b_exact");
+        EditBox width = ui.field(ExactSelectionController.DialogField.WIDTH);
+        clickWidget(width);
+        cmd(InputConstants.KEY_A);
+        in.typeChars("40");
+        key(InputConstants.KEY_RETURN);
+        check(ui.state.bounds().width() == 40 && ui.state.bounds().minX() == b.minX(), "Enter applies the width");
+        EditBox corner = ui.field(ExactSelectionController.DialogField.CORNER_B);
+        clickWidget(corner);
+        cmd(InputConstants.KEY_A);
+        in.typeChars("nonsense");
+        key(InputConstants.KEY_RETURN);
+        check(ui.state.bounds().width() == 40, "a refused corner leaves the frame");
+        shot("04c_refused");
+        click(ui.exactNumbers.anchorCell(0));
+        clickWidget(ui.exactNumbers.moveRight);
+        check(ui.state.bounds().minX() == b.minX() + 1, "an arrow on the map moves by the step");
+        double cx = (sx(ui.state.bounds().minX()) + sx(ui.state.bounds().maxX() + 1L)) / 2;
+        double cy = (sy(ui.state.bounds().minZ()) + sy(ui.state.bounds().maxZ() + 1L)) / 2;
+        click(cx, cy);
+        check(
+                c.computeOnClient(mc -> mc.keyboardHandler.getClipboard()).split(" ").length == 2,
+                "a click on the center copies it");
+        key(InputConstants.KEY_ESCAPE);
+        cmd(InputConstants.KEY_Z);
+        cmd(InputConstants.KEY_Z);
+        check(b.equals(ui.state.bounds()), "undo takes both changes back");
+    }
+
     void selection() throws Exception {
         ExactSelectionController ui = ui();
         click(400, 120);
@@ -455,7 +494,6 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTicks(2);
         SelectionBounds hover = ui.state.bounds();
         check(hover.x2() != first.x2() && hover.z2() != first.z2(), "the second corner follows the pointer");
-        check(ui.fields[2].getValue().equals(Integer.toString(hover.x2())), "the fields follow the preview");
         shot("02_preview");
         key(InputConstants.KEY_ESCAPE);
         check(ui.state.phase() == Phase.READY && ui.state.bounds() == null, "Esc drops the preview");
@@ -513,6 +551,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "a click on a line copies its value");
         check(b.equals(ui.state.bounds()), "the tooltip keeps the click from the map");
         shot("05_copied");
+        exactNumbers();
         key(InputConstants.KEY_2);
         check(ui.polygonTool.mode, "2 picks the contour");
         key(InputConstants.KEY_3);
@@ -568,17 +607,19 @@ public class MapUiGameTest implements FabricClientGameTest {
         // The zoom moved the map: find the selection again.
         rightClick((sx(b.minX()) + sx(b.maxX() + 1L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
         press("sizeButton");
-        check(ui.dialog == Dialog.SIZE, "Size opens its window");
+        check(
+                ui.dialog == Dialog.EXACT
+                        && ui.screen.getFocused() == ui.field(ExactSelectionController.DialogField.WIDTH),
+                "Size opens the exact numbers on the width");
         shot("06b_size");
-        press("modalCancel");
-        check(ui.dialog == Dialog.NONE, "Cancel closes it");
+        key(InputConstants.KEY_ESCAPE);
+        check(ui.dialog == Dialog.NONE, "Esc closes them");
         rightClick((sx(b.minX()) + sx(b.maxX() + 1L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
         press("moveButton");
-        check(ui.dialog == Dialog.MOVE, "Move opens its window");
-        clickWidget(ui.field(ExactSelectionController.DialogField.OFFSET_X));
-        typeInto(ui.field(ExactSelectionController.DialogField.OFFSET_X), "7");
-        key(InputConstants.KEY_RETURN);
-        check(ui.dialog == Dialog.NONE && ui.state.bounds().minX() == b.minX() + 7, "Enter moves the selection");
+        check(ui.dialog == Dialog.EXACT, "Move opens the exact numbers");
+        for (int i = 0; i < 7; i++) key(InputConstants.KEY_RIGHT);
+        check(ui.state.bounds().minX() == b.minX() + 7, "the arrow keys move the selection");
+        key(InputConstants.KEY_ESCAPE);
         rightClick((sx(b.minX() + 7L) + sx(b.maxX() + 8L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
         press("quickMenuSave");
         check(ui.dialog == Dialog.AREA_NAME, "Save opens the name window");
@@ -1082,11 +1123,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         double cx = 660, cy = 340;
         rightClick(cx, cy);
         press("centerButton");
-        check(ui.dialog == Dialog.CENTER, "Center opens");
+        check(ui.dialog == Dialog.EXACT, "Center opens the exact numbers");
         shot("47_center");
-        EditBox name = ui.field(ExactSelectionController.DialogField.CENTER_NAME);
-        clickWidget(name);
-        typeInto(name, "E2E point");
         press("centerCreate");
         System.out.println("E2E: after create window=" + ui.dialog + " message=" + ui.message);
         check(points().size() == before + 1, "Create makes a real waypoint");

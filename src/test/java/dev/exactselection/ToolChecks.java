@@ -290,7 +290,7 @@ final class ToolChecks {
             require(
                     window(routes).equals("AREA_NAME") && dialogRect(routes)[3] % 90 == 88,
                     "The route's name window is wrong");
-            text(routes, 8).setValue("Road");
+            text(routes, 7).setValue("Road");
             press(routes, "modalApply");
             require(
                     window(routes).equals("NONE")
@@ -396,7 +396,7 @@ final class ToolChecks {
             require(!(boolean) get(ruler(keys), "mode"), "A key acted behind a window");
             call(keys, "cancelDialog");
             call(keys, "updateVisibility");
-            map.setFocused(((EditBox[]) get(keys, "fields"))[0]);
+            map.setFocused(((EditBox[]) get(keys, "dialogFields"))[0]);
             key(keys, InputConstants.KEY_O, 0);
             require(!(boolean) get(polygon(keys), "mode"), "A key acted while typing");
             // An unavailable action stays unavailable from its key: a held contour blocks the ruler.

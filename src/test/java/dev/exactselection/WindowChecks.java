@@ -100,7 +100,7 @@ final class WindowChecks {
                     "Entire set can be deleted without explicit selection");
             int[] rect = dialogRect(controller);
             controller.mouseClicked(left(rect[0] + 20, rect[1] + 85, 0), false);
-            enter(controller, map, 9, "Renamed");
+            enter(controller, map, 8, "Renamed");
             require(
                     access.points.get(0).name().equals("Renamed")
                             && access.points.get(1).name().equals("Second")
@@ -119,7 +119,7 @@ final class WindowChecks {
                             && window(controller).equals("WAYPOINTS"),
                     "Waypoint palette did not edit only checked rows");
             access.points.set(0, access.points.get(0).with("External", 2));
-            enter(controller, map, 9, "Stale attempt");
+            enter(controller, map, 8, "Stale attempt");
             require(
                     access.points.get(0).name().equals("External")
                             && get(controller, "message").toString().contains("changed"),
@@ -149,8 +149,8 @@ final class WindowChecks {
             require(
                     ((Set<?>) get(controller, "chosenPoints")).size() == 2,
                     "Selection scope did not select the contained points");
-            text(controller, 7).setValue("Second");
-            enter(controller, map, 9, "Filtered");
+            text(controller, 6).setValue("Second");
+            enter(controller, map, 8, "Filtered");
             require(
                     access.points.stream()
                                             .filter(p -> p.name().equals("Filtered"))
@@ -158,7 +158,7 @@ final class WindowChecks {
                                     == 1
                             && access.points.stream().anyMatch(p -> p.name().equals("External")),
                     "Waypoint rename ignored the name filter");
-            text(controller, 7).setValue("");
+            text(controller, 6).setValue("");
             call(controller, "updateVisibility");
             for (int[] size : List.of(new int[] {320, 240}, new int[] {480, 270}, new int[] {960, 540})) {
                 map.width = size[0];
@@ -237,7 +237,7 @@ final class WindowChecks {
             selection.enable();
             selection.set(new SelectionBounds(0, 0, 9, 9));
             call(controller, "openAreaNameDialog");
-            EditBox code = ((EditBox[]) get(controller, "dialogFields"))[10];
+            EditBox code = ((EditBox[]) get(controller, "dialogFields"))[9];
             int[] r = dialogRect(controller);
             require(r[2] == 234 && r[3] == 295, "The new area window has another size");
             checkLayout(controller);
@@ -279,7 +279,7 @@ final class WindowChecks {
             key(controller, InputConstants.KEY_RETURN, 0);
             controller.updateVisibility();
             // The resize above made new fields.
-            code = ((EditBox[]) get(controller, "dialogFields"))[10];
+            code = ((EditBox[]) get(controller, "dialogFields"))[9];
             require(
                     window(controller).equals("AREA_NAME")
                             && (Integer) get(controller, "newAreaColor") == 0
@@ -319,7 +319,6 @@ final class WindowChecks {
             set(controller, "dialog", dialog(controller, "NONE"));
             set(controller, "newAreaColor", previous);
             selection.restore(initial);
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
         System.out.println(
@@ -437,7 +436,6 @@ final class WindowChecks {
         } finally {
             set(controller, "dialog", dialog(controller, "NONE"));
             selection.restore(initial);
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
         System.out.println(

@@ -3,6 +3,7 @@ package dev.exactselection;
 import static dev.exactselection.ExactSelectionController.place;
 
 import dev.exactselection.ExactSelectionController.Dialog;
+import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
 import dev.exactselection.SelectionTip.Metric;
@@ -49,11 +50,8 @@ final class RightClickMenu extends UiPart {
      * saved area.
      */
     boolean openQuickMenu(MapBridge.Frame frame, double x, double y) {
-        if (frame == null
-                || ui.dialog != Dialog.NONE
-                || ui.gesture != null
-                || ui.dirty
-                || !ui.polygonTool.draft.isEmpty()) return false;
+        if (frame == null || ui.dialog != Dialog.NONE || ui.gesture != null || !ui.polygonTool.draft.isEmpty())
+            return false;
         boolean onSelection = ui.insideBounds(frame, x, y);
         Area zone = onSelection ? null : ui.areasWindow.areaAt(frame, x, y);
         if (!onSelection && zone == null) return false;
@@ -138,7 +136,7 @@ final class RightClickMenu extends UiPart {
     void update() {
         boolean contour = !ui.polygonTool.draft.isEmpty();
         boolean finished = ui.state.phase() == SelectionState.Phase.SELECTED && ui.state.bounds() != null;
-        boolean editable = finished && !ui.dirty && !contour && !ui.holding();
+        boolean editable = finished && !contour && !ui.holding();
         sizeButton.active = editable && !(ui.state.geometry() instanceof PolygonGeometry);
         moveButton.active = centerButton.active = editable;
         placeQuickMenu(ui.enabled() && ui.dialog == Dialog.NONE);
@@ -181,7 +179,7 @@ final class RightClickMenu extends UiPart {
         AreaGeometry shape = area.geometry();
         quickInfoSize.setMessage(
                 shape.closed()
-                        ? ui.tr("area", SelectionDialogs.formatNumber(shape.area()))
+                        ? ui.tr("area", SelectionTip.formatNumber(shape.area()))
                         : ui.tr("route_length", SelectionTip.formatLength(shape.perimeter())));
     }
 
@@ -191,9 +189,9 @@ final class RightClickMenu extends UiPart {
     }
 
     void createMenuWidgets() {
-        sizeButton = ui.button("size", () -> ui.windows.openDialog(Dialog.SIZE));
-        moveButton = ui.button("move", () -> ui.windows.openDialog(Dialog.MOVE));
-        centerButton = ui.button("center", () -> ui.windows.openDialog(Dialog.CENTER));
+        sizeButton = ui.button("size", () -> ui.exactNumbers.open(DialogField.WIDTH));
+        moveButton = ui.button("move", () -> ui.exactNumbers.open(null));
+        centerButton = ui.button("center", () -> ui.exactNumbers.open(null));
         quickInfoName = ui.button("quick_menu_title", () -> {
             Area area = menuArea();
             if (area != null) ui.selectionTip.copyToClipboard(area.name());

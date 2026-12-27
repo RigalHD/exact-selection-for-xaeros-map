@@ -35,7 +35,7 @@ final class PanelChecks {
         call(controller, "updateVisibility");
         Button export = (Button) get(controller, "selectionExportButton");
         require(export.visible && export.active, "Finished unsaved selection cannot be exported");
-        for (String name : List.of("dirty", "dragging", "loadFailed")) {
+        for (String name : List.of("dragging", "loadFailed")) {
             set(controller, name, true);
             call(controller, "updateVisibility");
             require(!export.active, "Export enabled while " + name);
@@ -89,7 +89,7 @@ final class PanelChecks {
 
     static void checkFramedAreasAndMetrics(ExactSelectionController controller, SavedAreaStore store) throws Exception {
         require(
-                SelectionDialogs.formatNumber(10004500.5).equals("10004500.5"),
+                SelectionTip.formatNumber(10004500.5).equals("10004500.5"),
                 "A large value with a fraction was shown in scientific notation");
         require(
                 SelectionTip.shown("-1234567.5").equals("−1 234 567.5"),
@@ -125,7 +125,6 @@ final class PanelChecks {
             store.replace(saved);
             selection.restore(initial);
             ((Set<?>) get(controller, "selectedAreaIds")).clear();
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
         System.out.println("PASS: the tooltip counts the areas in the selection by overlap and opens them");
@@ -147,7 +146,6 @@ final class PanelChecks {
         try {
             SelectionBounds bounds = new SelectionBounds(-120, 340, 56, -78);
             selection.set(bounds);
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
             clickTip(controller, "tip_corner_a");
             require("-120 340".equals(keyboard.copied), "Corner A clipboard format is wrong");
@@ -251,7 +249,6 @@ final class PanelChecks {
             set(controller, "areaId", null);
             set(controller, "dialog", dialog(controller, "NONE"));
             set(controller, "message", "");
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
     }

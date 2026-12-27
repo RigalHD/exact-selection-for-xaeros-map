@@ -88,7 +88,7 @@ final class AreaWindowChecks {
             ColorPick pick = (ColorPick) get(controller, "colorPick");
             for (int i = 1; i <= 5; i++) {
                 ownColor(controller, 0);
-                text(controller, 10).setValue("#00000" + i);
+                text(controller, 9).setValue("#00000" + i);
                 key(controller, InputConstants.KEY_RETURN, 0);
                 controller.updateVisibility();
                 require(!pick.isOpen(), "Enter did not close the color popup");

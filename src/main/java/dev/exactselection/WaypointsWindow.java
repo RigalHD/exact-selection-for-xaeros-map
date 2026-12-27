@@ -211,8 +211,7 @@ final class WaypointsWindow extends UiPart {
             ui.say("minimap_missing");
             return;
         }
-        if (ui.dirty || ui.holding() || !ui.polygonTool.draft.isEmpty() || ui.checkedFrame() == null || !ui.enabled())
-            return;
+        if (ui.holding() || !ui.polygonTool.draft.isEmpty() || ui.checkedFrame() == null || !ui.enabled()) return;
         pointsInSelection = ui.state.phase() == SelectionState.Phase.SELECTED;
         pending = ui.waypoints.captureSet(scopeSnapshot());
         if (pending == null) {

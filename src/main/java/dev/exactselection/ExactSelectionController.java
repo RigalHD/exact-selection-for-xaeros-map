@@ -43,7 +43,7 @@ public final class ExactSelectionController {
     final Dropdown dropdown = new Dropdown(this);
     final ColorPick colorPick = new ColorPick(this);
     final MapPointer mapPointer = new MapPointer(this);
-    final SelectionDialogs selectionDialogs = new SelectionDialogs(this);
+    final ExactNumbers exactNumbers = new ExactNumbers(this);
     final RightClickMenu rightClickMenu = new RightClickMenu(this);
     final ZoneSnap zoneSnap = new ZoneSnap(this);
     final AreaEdits areaEdits = new AreaEdits(this);
@@ -55,12 +55,12 @@ public final class ExactSelectionController {
     enum DialogField {
         WIDTH(10),
         LENGTH(10),
-        OFFSET_X(10),
-        OFFSET_Z(10),
+        /** The corners in the exact numbers: "x, z". */
+        CORNER_A(32),
+        CORNER_B(32),
         /** The name of the area checked in the Areas window. */
         AREA_NAME(128),
         GROUP_NAME(128),
-        CENTER_NAME(128),
         POINT_SEARCH(128),
         /** The name of the area or route being saved. */
         NEW_AREA(128),
@@ -78,9 +78,8 @@ public final class ExactSelectionController {
 
     enum Dialog {
         NONE,
-        SIZE,
-        MOVE,
-        CENTER,
+        /** Exact numbers over the map. */
+        EXACT,
         AREAS,
         /** The window of one group. */
         GROUP,
@@ -110,10 +109,7 @@ public final class ExactSelectionController {
     final SavedAreaStore areaStore;
     final UiState uiState;
     final List<AbstractWidget> widgets = new ArrayList<>();
-    /** Corner A and B of the selection as X and Z; not shown anywhere yet. */
-    final EditBox[] fields = new EditBox[4];
 
-    Button apply;
     /** One field for each {@link DialogField}, in its order. */
     final EditBox[] dialogFields = new EditBox[DialogField.values().length];
 
@@ -129,7 +125,7 @@ public final class ExactSelectionController {
 
     MapBridge.Context context;
     WaypointAccess.Snapshot selected;
-    boolean syncing, dirty, dragging, chunks, loadFailed;
+    boolean syncing, dragging, chunks, loadFailed;
     double lastMouseX, lastMouseY;
     /** Whether the left button is held after a press on the open window, which then follows the pointer. */
     boolean windowPressed;
@@ -179,7 +175,6 @@ public final class ExactSelectionController {
 
         @Override
         public void selectionMoved() {
-            syncFields();
             updateSelection();
         }
 
@@ -243,8 +238,6 @@ public final class ExactSelectionController {
         chunks = uiState.chunks;
         newAreaWindow.newAreaColor = uiState.newAreaColor;
         newAreaWindow.newAreaOpacity = uiState.newAreaOpacity;
-        selectionDialogs.sizeFromCenter = uiState.sizeFromCenter;
-        selectionDialogs.moveInChunks = uiState.moveInChunks;
         this.screen = screen;
         this.bridge = bridge;
         this.mc = mc;
@@ -324,16 +317,12 @@ public final class ExactSelectionController {
 
     public void init() {
         // Xaero rebuilds its widgets on resize and when changing dimensions/settings.
-        String[] draft = fields[0] == null
-                ? null
-                : Arrays.stream(fields).map(EditBox::getValue).toArray(String[]::new);
         String[] dialogDraft = dialogFields[0] == null
                 ? null
                 : Arrays.stream(dialogFields).map(EditBox::getValue).toArray(String[]::new);
         widgets.clear();
         tooltips.clear();
         hotbar.createWidgets();
-        createCoordinateWidgets();
         windows.createWindowWidgets();
         areasWindow.createAreaWidgets();
         newAreaWindow.createNewAreaWidgets();
@@ -344,34 +333,12 @@ public final class ExactSelectionController {
         colorWindows.createColorWidgets();
         rightClickMenu.createMenuWidgets();
         mapExport.createExportWidgets();
-        selectionDialogs.createDialogWidgets();
+        exactNumbers.createWidgets();
         for (AbstractWidget widget : widgets) screen.addWidget(widget);
-        if (dirty && draft != null) {
-            syncing = true;
-            for (int i = 0; i < 4; i++) fields[i].setValue(draft[i]);
-            syncing = false;
-        } else syncFields();
         if (dialogDraft != null) {
             for (DialogField field : DialogField.values()) setDialogValue(field, dialogDraft[field.ordinal()]);
         }
         updateVisibility();
-    }
-
-    private void createCoordinateWidgets() {
-        for (int i = 0; i < 4; i++) {
-            EditBox field =
-                    new EditBox(mc.font, 0, 0, 100, 18, tr("coordinate", i < 2 ? "A" : "B", i % 2 == 0 ? "X" : "Z"));
-            field.setMaxLength(10);
-            field.setResponder(value -> {
-                if (!syncing) {
-                    dirty = true;
-                    message = "";
-                }
-            });
-            fields[i] = field;
-            widgets.add(field);
-        }
-        apply = button("apply_short", "apply", this::applyFields);
     }
 
     /** The position and size of every button come from its window's layout. */
@@ -464,7 +431,6 @@ public final class ExactSelectionController {
         state.enable();
         context = frame.context();
         message = "";
-        syncFields();
     }
 
     /** Cancels the current gesture and resyncs the panel; false when there was none. */
@@ -511,7 +477,7 @@ public final class ExactSelectionController {
         selected = null;
         waypointsWindow.dropPending();
         context = null;
-        dragging = dirty = false;
+        dragging = false;
         gesture = null;
         polygonTool.discardDraft();
         polygonTool.turnOff();
@@ -529,10 +495,9 @@ public final class ExactSelectionController {
         waypointsWindow.dropPending();
         polygonTool.discardDraft();
         gesture = null;
-        dirty = dragging = false;
+        dragging = false;
         message = "";
         focus(null);
-        syncFields();
     }
 
     MapBridge.Frame checkedFrame() {
@@ -583,11 +548,9 @@ public final class ExactSelectionController {
     }
 
     private void refreshSelectionState() {
-        dirty = false;
         // History may have replaced the preview a two-click selection was waiting on.
         if (holding() || state.phase() != SelectionState.Phase.PREVIEW) gesture = null;
         dragging = false;
-        syncFields();
         updateSelection();
     }
 
@@ -622,13 +585,6 @@ public final class ExactSelectionController {
             say("draft_cancelled");
             return;
         }
-        if (dialog == Dialog.NONE && dirty) {
-            dirty = false;
-            syncFields();
-            focus(null);
-            say("draft_cancelled");
-            return;
-        }
         if (dialog == Dialog.NONE
                 && gesture instanceof MapGesture.Corners
                 && state.phase() == SelectionState.Phase.PREVIEW) {
@@ -648,9 +604,8 @@ public final class ExactSelectionController {
     }
 
     void redo() {
-        if (dialog == Dialog.NONE && polygonTool.mode && !holding() && !dirty && polygonTool.redoDraft()) return;
-        if (!history.canRedo() || dialog == Dialog.NONE && (dirty || !polygonTool.draft.isEmpty() || gesture != null))
-            return;
+        if (dialog == Dialog.NONE && polygonTool.mode && !holding() && polygonTool.redoDraft()) return;
+        if (!history.canRedo() || dialog == Dialog.NONE && (!polygonTool.draft.isEmpty() || gesture != null)) return;
         try {
             history.redo();
             say("history_redone");
@@ -668,7 +623,6 @@ public final class ExactSelectionController {
         say(chunks ? "units_now_chunks" : "units_now_blocks");
         if (chunks && state.phase() == SelectionState.Phase.PREVIEW && gesture instanceof MapGesture.Corners corners) {
             corners.cancel(gestureHost);
-            syncFields();
         }
         // A saved area being edited keeps its shape until the user changes it; only new edits snap.
         if (state.phase() == SelectionState.Phase.SELECTED
@@ -739,7 +693,6 @@ public final class ExactSelectionController {
         if (frame != null
                 && state.phase() == SelectionState.Phase.PREVIEW
                 && dialog == Dialog.NONE
-                && !dirty
                 && !rulerTool.mode
                 && !overInterface(mouseX, mouseY)
                 && !overNativeWidget(mouseX, mouseY)) {
@@ -752,7 +705,6 @@ public final class ExactSelectionController {
                     int ex = ChunkSelection.endpoint(wx, originX), ez = ChunkSelection.endpoint(wz, originZ);
                     state.hover(ax, az, ex, ez);
                 } else state.hover(wx, wz);
-                syncFields();
             } catch (IllegalArgumentException ignored) {
                 /* Cursor outside world bounds. */
             }
@@ -823,6 +775,12 @@ public final class ExactSelectionController {
             // With the tool on, saved areas always show: the Map switch is for the overlay outside it.
             g.nextStratum();
             mapOverlays.renderSavedAreas(g, frame, mapLabels);
+            if (dialog == Dialog.EXACT) {
+                // The map steps back behind the frame whose numbers are being edited.
+                g.nextStratum();
+                g.fill(0, 0, screen.width, screen.height, 0x2E08080A);
+                g.nextStratum();
+            }
             if (polygonTool.mode && !polygonTool.draft.isEmpty()) polygonTool.renderDraft(g, frame, mouseX, mouseY);
             // While a shape is being named it shows as it will be saved, without the selection's frame and handles.
             if (dialog == Dialog.AREA_NAME) newAreaWindow.renderPreview(g, frame, mapLabels);
@@ -906,25 +864,20 @@ public final class ExactSelectionController {
         if (!dropdown.isOpen()) dropdown.close();
         hotbar.update();
         rightClickMenu.update();
+        // Exact numbers are a selection's; without one there is nothing to edit.
+        if (dialog == Dialog.EXACT && state.phase() != SelectionState.Phase.SELECTED) dialog = Dialog.NONE;
         windows.showWindowWidgets();
-        updateCoordinateActions();
         waypointsWindow.updateWaypointWidgets();
         windows.updateWindowWidgets();
         if (dialog == Dialog.AREA_NAME) newAreaWindow.updateNewAreaWidgets();
         if (dialog == Dialog.AREAS) areasWindow.updateAreaWidgets();
         if (dialog == Dialog.GROUP) groupsWindow.updateGroupWidgets();
+        if (dialog == Dialog.EXACT) exactNumbers.updateWidgets();
         windows.layoutDialog();
         selectionTip.update(bridge.exactselection$frame());
         // A hidden field would keep taking the keys meant for the map, such as undo and the tool keys.
         if (screen.getFocused() instanceof AbstractWidget widget && widgets.contains(widget) && !widget.visible)
             focus(null);
-    }
-
-    private void updateCoordinateActions() {
-        boolean contour = !polygonTool.draft.isEmpty();
-        boolean polygon = state.geometry() instanceof PolygonGeometry;
-        for (EditBox field : fields) field.active = !polygon && !contour && !holding();
-        apply.active = enabled() && !polygon && !contour && !holding() && (dirty || state.bounds() != null);
     }
 
     void show(boolean visible, AbstractWidget... targets) {
@@ -974,33 +927,5 @@ public final class ExactSelectionController {
     void focus(AbstractWidget target) {
         for (AbstractWidget widget : widgets) widget.setFocused(widget == target);
         screen.setFocused(target);
-    }
-
-    void syncFields() {
-        if (fields[0] == null) return;
-        SelectionBounds b = state.bounds();
-        int[] values = b == null ? null : new int[] {b.x1(), b.z1(), b.x2(), b.z2()};
-        syncing = true;
-        for (int i = 0; i < 4; i++) fields[i].setValue(values == null ? "" : Integer.toString(values[i]));
-        syncing = false;
-        dirty = false;
-    }
-
-    void applyFields() {
-        if (state.geometry() instanceof PolygonGeometry || !polygonTool.draft.isEmpty() || holding()) return;
-        try {
-            SelectionState.Snapshot before = historyBase();
-            int[] c = new int[4];
-            for (int i = 0; i < 4; i++)
-                c[i] = SelectionBounds.block(
-                        Integer.parseInt(fields[i].getValue().trim()));
-            state.set(new SelectionBounds(c[0], c[1], c[2], c[3]));
-            gesture = null;
-            commitSelection(before, state.snapshot(), "coordinates");
-            focus(null);
-            message = "";
-        } catch (IllegalArgumentException e) {
-            sayError("invalid_coordinates");
-        }
     }
 }

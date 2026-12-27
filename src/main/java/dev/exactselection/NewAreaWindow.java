@@ -204,7 +204,7 @@ final class NewAreaWindow extends UiPart {
     }
 
     void openAreaNameDialog() {
-        if (ui.state.phase() != SelectionState.Phase.SELECTED || ui.dirty || ui.loadFailed) return;
+        if (ui.state.phase() != SelectionState.Phase.SELECTED || ui.loadFailed) return;
         routeToSave = null;
         showNameDialog("area_default_name");
     }
@@ -245,7 +245,7 @@ final class NewAreaWindow extends UiPart {
     void saveArea() {
         boolean route = routeToSave != null;
         SelectionBounds b = ui.state.bounds();
-        if (!route && (b == null || ui.dirty || ui.state.phase() != SelectionState.Phase.SELECTED)) return;
+        if (!route && (b == null || ui.state.phase() != SelectionState.Phase.SELECTED)) return;
         ui.areaEdits.flushDraft();
         String name = ui.field(DialogField.NEW_AREA).getValue().trim();
         if (name.isEmpty()) name = defaultName(route ? "route_default_name" : "area_default_name");

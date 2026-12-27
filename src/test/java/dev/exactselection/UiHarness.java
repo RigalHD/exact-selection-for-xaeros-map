@@ -269,6 +269,19 @@ final class UiHarness {
         if (!condition) throw new AssertionError(message);
     }
 
+    /** Types into a field of the exact numbers and presses Enter; the numbers stay open. */
+    static void exact(ExactSelectionController controller, ExactSelectionController.DialogField field, String value)
+            throws Exception {
+        if (!window(controller).equals("EXACT")) controller.exactNumbers.open(null);
+        controller.updateVisibility();
+        require(window(controller).equals("EXACT"), "The exact numbers did not open");
+        EditBox box = controller.field(field);
+        controller.screen.setFocused(box);
+        box.setValue(value);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        controller.updateVisibility();
+    }
+
     static EditBox text(ExactSelectionController controller, int index) throws Exception {
         return ((EditBox[]) get(controller, "dialogFields"))[index];
     }

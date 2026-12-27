@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
@@ -33,7 +32,6 @@ final class PolygonChecks {
         SelectionState.Snapshot initial = selection.snapshot();
         SavedAreaStore.State saved = store.state();
         selection.reset();
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         clickMap(controller, 390, 50, 0);
         require(selection.phase() == SelectionState.Phase.PREVIEW, "Rectangle preview did not start");
@@ -293,7 +291,7 @@ final class PolygonChecks {
                 "Cancelling the next path lost the completed area");
         press(controller, "areasButton");
         press(controller, "saveSelectionButton");
-        enter(controller, map, 8, "Polygon editing check");
+        enter(controller, map, 7, "Polygon editing check");
         SavedAreaStore.Area area =
                 store.state().areas().get(store.state().areas().size() - 1);
         require(
@@ -324,7 +322,6 @@ final class PolygonChecks {
         set(controller, "areaId", null);
         set(polygon(controller), "mode", false);
         set(controller, "message", "");
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         System.out.println(
                 "PASS: polygon click-to-close, Ctrl/Cmd vertex drags, draft/closed undo, Esc, invalid moves, filled saved geometry, and persistence");
@@ -358,12 +355,17 @@ final class PolygonChecks {
         require(
                 selection.geometry().equals(polygon) && selection.phase() == SelectionState.Phase.SELECTED,
                 "Clicks on a vertex or inside replaced a saved polygon with a small rectangle");
-        call(controller, "applyFields");
-        require(
-                selection.geometry().equals(polygon) && !((Button) get(controller, "apply")).active,
-                "Applying rectangle coordinates destroyed a polygon");
-        for (EditBox field : (EditBox[]) get(controller, "fields"))
-            require(!field.active, "Polygon bounds are editable as rectangle coordinates");
+        // The exact numbers move a polygon, but have no size or corner to type for it.
+        controller.exactNumbers.open(null);
+        controller.updateVisibility();
+        for (ExactSelectionController.DialogField field : List.of(
+                ExactSelectionController.DialogField.WIDTH,
+                ExactSelectionController.DialogField.LENGTH,
+                ExactSelectionController.DialogField.CORNER_A,
+                ExactSelectionController.DialogField.CORNER_B))
+            require(!controller.field(field).active, "Polygon bounds are editable as rectangle coordinates");
+        require(selection.geometry().equals(polygon), "Opening the exact numbers destroyed a polygon");
+        key(controller, InputConstants.KEY_ESCAPE, 0);
         clickMap(controller, 480, 65, InputConstants.MOD_SHIFT);
         require(
                 selection.geometry().equals(polygon) && ((List<?>) get(polygon(controller), "draft")).isEmpty(),
@@ -455,7 +457,6 @@ final class PolygonChecks {
         set(controller, "areaId", null);
         set(polygon(controller), "mode", false);
         set(controller, "shiftDown", false);
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         System.out.println(
                 "PASS: edge double clicks, insertion undo/redo, Shift point preview/placement, safe saved polygon editing and geometry update persistence");
@@ -576,7 +577,6 @@ final class PolygonChecks {
         }
         store.replace(saved);
         selection.restore(initial);
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         System.out.println(
                 "PASS: saved polygon and rectangle names above active selection and overlapping areas, selection preserved");
@@ -613,7 +613,6 @@ final class PolygonChecks {
             store.replace(saved);
             selection.restore(initial);
             ((SelectionHistory) get(controller, "history")).clear();
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
         System.out.println("PASS: a new contour over a loaded area is a new selection and never edits that area");

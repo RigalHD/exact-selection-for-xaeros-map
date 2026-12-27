@@ -137,7 +137,7 @@ final class GroupsWindow extends UiPart {
 
     /** Opens the window of one group. */
     void openGroup(String id) {
-        if (ui.dirty || ui.waypointsWindow.pending != null || !ui.polygonTool.draft.isEmpty() || ui.holding()) return;
+        if (ui.waypointsWindow.pending != null || !ui.polygonTool.draft.isEmpty() || ui.holding()) return;
         if (findGroup(id) == null) return;
         ui.areaEdits.flushDraft();
         ui.dropdown.close();

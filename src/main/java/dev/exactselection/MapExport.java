@@ -94,7 +94,6 @@ final class MapExport extends UiPart {
                 && ui.dialog == Dialog.NONE
                 && ui.state.phase() == SelectionState.Phase.SELECTED
                 && ui.state.geometry() != null
-                && !ui.dirty
                 && !ui.dragging
                 && ui.gesture == null
                 && ui.polygonTool.draft.isEmpty()

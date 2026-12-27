@@ -38,7 +38,6 @@ final class RulerTool extends UiPart {
             if (ui.state.phase() == SelectionState.Phase.PREVIEW) {
                 if (!(ui.gesture instanceof MapGesture.Corners corners && corners.cancel(ui.gestureHost)))
                     ui.state.reset();
-                ui.syncFields();
             }
             ui.polygonTool.turnOff();
             ui.polygonTool.clearDraft();

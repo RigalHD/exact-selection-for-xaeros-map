@@ -10,6 +10,7 @@
 - The panel beside the map gave way to a hotbar at the bottom (tools on the number keys 1–9, undo and redo, blocks or chunks, snapping), a strip above it that says what the keys do now, and a tooltip beside the selection, the contour or the ruler with their numbers; click a line to copy it. Saving, exporting, importing and deleting are reported by messages at the top right, where an exported file can be opened and a deletion undone.
 - The import window opens at the left edge instead of the middle, and the map beside it can still be moved with the right button and zoomed with the wheel.
 - The Areas window is a chest at the left edge of the map: tabs for all areas, each group and the areas in no group; a list with each area's shape, size and an eye; a card for the chosen area with its group, the dyes, a fill slider, Borders, To PNG and Delete. Several areas show their totals (and, for two, the overlap) and are hidden, saved to a file or deleted together.
+- Exact numbers are edited on the map itself (Size, Move or Center in the right-click menu, or a double click on a size): width, length and both corners beside the frame, arrows that move it by 1, 8 or 16, nine points that can stay in place while the size changes, and a waypoint in the center. The three separate windows are gone.
 - Naming a new area or route happens beside the map, which shows it in the chosen color and fill at once: the dyes, any color of your own and the fill slider are in the same window.
 - A group has a window of its own at the left edge (double or right click on its tab): its name, one of twelve pictures for the tab, separate switches for the map and the Minimap, saving to a file and deletion, which can be undone. "+" makes a new group at once.
 - Areas are chosen on the map beside the window too, and dragged onto a tab to change their group; dragging onto "+" puts them into a new group.
@@ -19,7 +20,7 @@
 
 ### Removed
 
-- The side panel with its compact and expanded views. Typing exact coordinates returns in a window of its own before 2.0.0 is released.
+- The side panel with its compact and expanded views.
 
 ## 1.4.0.1+26.3
 

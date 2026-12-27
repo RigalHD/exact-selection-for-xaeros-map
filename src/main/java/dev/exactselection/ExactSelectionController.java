@@ -920,6 +920,7 @@ public final class ExactSelectionController {
         else groupsWindow.dropDraft();
         if (dialog == Dialog.EXACT) exactNumbers.updateWidgets();
         if (dialog == Dialog.BRUSH) brushTool.updateWidgets();
+        else brushTool.finishSlide();
         windows.layoutDialog();
         selectionTip.update(bridge.exactselection$frame());
         // A hidden field would keep taking the keys meant for the map, such as undo and the tool keys.

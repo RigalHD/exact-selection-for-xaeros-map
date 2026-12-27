@@ -111,9 +111,7 @@ final class BrushTool extends UiPart {
             if (!sliding) return;
             slide(x, ui.windows.dialogRect());
             tick();
-            sliding = false;
-            ui.commitSelection(before, ui.state.snapshot(), "brush");
-            ui.uiState.save();
+            finishSlide();
         }
 
         @Override
@@ -151,6 +149,14 @@ final class BrushTool extends UiPart {
                 && !(ui.gesture instanceof MapGesture.Corners corners && corners.cancel(ui.gestureHost)))
             ui.state.reset();
         ui.windows.openDialog(Dialog.BRUSH);
+    }
+
+    /** The slider was let go, or its window closed under it: the drag becomes one step of undo. */
+    void finishSlide() {
+        if (!sliding) return;
+        sliding = false;
+        ui.commitSelection(before, ui.state.snapshot(), "brush");
+        ui.uiState.save();
     }
 
     /** Forgets the last click. */

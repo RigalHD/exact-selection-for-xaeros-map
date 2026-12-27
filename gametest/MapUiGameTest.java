@@ -319,7 +319,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.runOnClient(mc -> {
             ExactSelectionController ui = ui();
             if (!ui.enabled()) return;
-            ui.actionWheel.closeMenu();
+            ui.actionMenu.close();
             ui.rulerTool.setRulerMode(false);
             ui.polygonTool.discardDraft();
             ui.polygonTool.mode = false;
@@ -404,6 +404,8 @@ public class MapUiGameTest implements FabricClientGameTest {
             section("zone menu and snapping", this::zones);
             section("waypoints", this::waypoints);
             section("search", this::search);
+            section("windows and plate", this::windowsAndPlate);
+            section("brush", () -> brush(world));
             section("export", this::export);
             section("close and reopen", this::reopen);
             section("resize", this::resize);
@@ -468,12 +470,11 @@ public class MapUiGameTest implements FabricClientGameTest {
         click(ui.exactNumbers.anchorCell(0));
         clickWidget(ui.exactNumbers.moveRight);
         check(ui.state.bounds().minX() == b.minX() + 1, "an arrow on the map moves by the step");
-        double cx = (sx(ui.state.bounds().minX()) + sx(ui.state.bounds().maxX() + 1L)) / 2;
-        double cy = (sy(ui.state.bounds().minZ()) + sy(ui.state.bounds().maxZ() + 1L)) / 2;
-        click(cx, cy);
+        Rect numbers = ui.windows.dialogRect();
+        click(numbers.x() + 20, ui.exactNumbers.centerCreate.getY() + 9);
         check(
                 c.computeOnClient(mc -> mc.keyboardHandler.getClipboard()).split(" ").length == 2,
-                "a click on the center copies it");
+                "a click on the line with the center copies it");
         key(InputConstants.KEY_ESCAPE);
         cmd(InputConstants.KEY_Z);
         cmd(InputConstants.KEY_Z);
@@ -584,61 +585,52 @@ public class MapUiGameTest implements FabricClientGameTest {
         selectRect(400, 120, 560, 300);
         SelectionBounds b = ui.state.bounds();
         rightClick(480, 210);
-        check(ui.actionWheel.quickMenu && w("quickMenuSave").visible, "a right click opens the menu");
+        check(ui.actionMenu.open && w("menuSave").visible, "a right click opens the menu");
         check(
-                w("sizeButton").visible && w("moveButton").visible && w("centerButton").visible,
-                "the menu has Size, Move, Center");
+                w("menuPlace").visible && w("menuPicture").visible && w("menuCenter").visible,
+                "the menu lists the actions");
         shot("06_menu");
         key(InputConstants.KEY_ESCAPE);
-        at(480, 210);
-        in.holdMouse(InputConstants.MOUSE_BUTTON_RIGHT);
-        c.waitTick();
-        pause();
-        // The game draws a frame only while the test waits for ticks.
-        c.waitTicks(3);
-        check(ui.actionWheel.quickMenu, "a held right button opens the wheel");
-        AbstractWidget save = w("quickMenuSave");
-        at(save.getX() + save.getWidth() / 2.0, save.getY() + save.getHeight() / 2.0);
+        rightClick(480, 210);
+        key(InputConstants.KEY_DOWN);
+        key(InputConstants.KEY_DOWN);
         c.waitTicks(2);
-        shot("06b_wheel_held");
-        in.releaseMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        shot("06b_menu_keys");
+        key(InputConstants.KEY_RETURN);
+        check(ui.dialog == Dialog.EXACT, "the arrows light a row and Enter runs it: " + ui.dialog);
+        key(InputConstants.KEY_ESCAPE);
+        rightClick(480, 210);
+        key(InputConstants.KEY_4);
         pause();
-        check(ui.dialog == Dialog.AREA_NAME, "letting go over a slot does its action: " + ui.dialog);
-        key(InputConstants.KEY_ESCAPE);
-        rightClick(480, 210);
-        key(InputConstants.KEY_3);
-        pause();
-        check(ui.dialog == Dialog.EXACT, "a digit does what its slot does");
+        check(ui.dialog == Dialog.AREAS && !ui.actionMenu.open, "a digit is the hotbar's and closes the menu");
         key(InputConstants.KEY_ESCAPE);
         rightClick(480, 210);
         key(InputConstants.KEY_ESCAPE);
-        check(!ui.actionWheel.quickMenu && b.equals(ui.state.bounds()), "Esc closes only the menu");
-        check(!w("quickMenuSave").visible, "the menu's buttons went away with it");
+        check(!ui.actionMenu.open && b.equals(ui.state.bounds()), "Esc closes only the menu");
+        check(!w("menuSave").visible, "the menu's rows went away with it");
         rightClick(480, 210);
-        click(700, 400);
-        check(!ui.actionWheel.quickMenu && b.equals(ui.state.bounds()), "a click elsewhere closes only the menu");
+        click(750, 400);
+        check(!ui.actionMenu.open && b.equals(ui.state.bounds()), "a click elsewhere closes only the menu");
         rightClick(480, 210);
         in.scroll(1);
         c.waitTicks(40);
-        check(!ui.actionWheel.quickMenu, "zooming closes the menu");
+        check(!ui.actionMenu.open, "zooming closes the menu");
         // The zoom moved the map: find the selection again.
         rightClick((sx(b.minX()) + sx(b.maxX() + 1L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
-        press("sizeButton");
+        press("menuPlace");
         check(
                 ui.dialog == Dialog.EXACT
                         && ui.screen.getFocused() == ui.field(ExactSelectionController.DialogField.WIDTH),
-                "Size opens the exact numbers on the width");
+                "Size and position opens the exact numbers on the width");
         shot("06b_size");
-        key(InputConstants.KEY_ESCAPE);
-        check(ui.dialog == Dialog.NONE, "Esc closes them");
-        rightClick((sx(b.minX()) + sx(b.maxX() + 1L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
-        press("moveButton");
-        check(ui.dialog == Dialog.EXACT, "Move opens the exact numbers");
+        // With no field focused the arrows move the selection.
+        c.runOnClient(mc -> ui.focus(null));
         for (int i = 0; i < 7; i++) key(InputConstants.KEY_RIGHT);
         check(ui.state.bounds().minX() == b.minX() + 7, "the arrow keys move the selection");
         key(InputConstants.KEY_ESCAPE);
+        check(ui.dialog == Dialog.NONE, "Esc closes them");
         rightClick((sx(b.minX() + 7L) + sx(b.maxX() + 8L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
-        press("quickMenuSave");
+        press("menuSave");
         check(ui.dialog == Dialog.AREA_NAME, "Save opens the name window");
         EditBox name = ui.field(ExactSelectionController.DialogField.NEW_AREA);
         check(name.visible && ui.screen.getFocused() == name, "the name field is shown and focused");
@@ -807,14 +799,26 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("areasButton");
         row(0);
         press("newGroupTab");
-        check(ui.dialog == Dialog.GROUP && ui.groups().size() == 1, "\"+\" makes a group and opens its window");
+        check(ui.dialog == Dialog.GROUP && ui.groups().isEmpty(), "\"+\" opens a draft of a group");
+        shot("19_group_draft");
+        key(InputConstants.KEY_ESCAPE);
+        check(ui.dialog == Dialog.AREAS && ui.groups().isEmpty(), "cancelling it changes nothing");
+        press("newGroupTab");
         EditBox name = ui.field(ExactSelectionController.DialogField.GROUP_NAME);
         check(name.visible && ui.screen.getFocused() == name, "the group's name is focused");
         shot("20_groups");
         in.typeChars("Town");
         c.waitTick();
         key(InputConstants.KEY_RETURN);
-        check(ui.groups().get(0).name().equals("Town"), "typing replaces the name and Enter saves it");
+        check(
+                ui.dialog == Dialog.AREAS
+                        && ui.groups().size() == 1
+                        && ui.groups().get(0).name().equals("Town"),
+                "typing replaces the name and Enter saves the group");
+        check(ui.areasWindow.tab.equals(ui.groups().get(0).id()), "and opens its tab");
+        shot("20b_group_made");
+        press("editGroupButton");
+        check(ui.dialog == Dialog.GROUP, "the tab's button opens the group");
         clickWidget(name);
         typeInto(name, "City");
         shot("21_group_name");
@@ -831,6 +835,15 @@ public class MapUiGameTest implements FabricClientGameTest {
         key(InputConstants.KEY_ESCAPE);
         check(ui.dialog == Dialog.AREAS, "Esc returns to Areas");
         check(ui.groups().get(0).name().equals("City"), "leaving the window saved the typed name");
+        click(ui.areasWindow.tabRect(0));
+        press("groupAssign");
+        Rect feather = ui.dropdown.editRect(0);
+        at(feather.x() + 9, feather.y() + 9);
+        c.waitTicks(3);
+        shot("23b_feather");
+        click(feather);
+        check(ui.dialog == Dialog.GROUP, "the feather in the list opens the group");
+        key(InputConstants.KEY_ESCAPE);
         press("groupAssign");
         shot("23_assign");
         choose(0);
@@ -841,6 +854,10 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.areas().get(0).groupId() == null, "dragging onto the tab without a group takes the area out");
         dragToTab(0, ui.groups().get(0).id(), "24c_drag_in");
         check(ui.groups().get(0).id().equals(ui.areas().get(0).groupId()), "dragging onto a group's tab adds it");
+        dragToTab(0, AreasWindow.NEW_GROUP, null);
+        check(ui.dialog == Dialog.GROUP && ui.groups().size() == 1, "dragging onto \"+\" opens a draft");
+        shot("24c_draft_areas");
+        key(InputConstants.KEY_ESCAPE);
         click(ui.areasWindow.tabRect(1));
         check(ui.areasWindow.displayedAreas().size() == 1, "the group's tab lists its area");
         shot("24d_group_tab");
@@ -888,7 +905,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTick();
         pause();
         check(sx(0) > origin + 20, "the right button moves the map beside the window");
-        check(ui.dialog == Dialog.IMPORT && !ui.actionWheel.quickMenu, "the window stays open");
+        check(ui.dialog == Dialog.IMPORT && !ui.actionMenu.open, "the window stays open");
         shot("27b_map_moved");
         at(600, 200);
         in.scroll(-1);
@@ -1047,9 +1064,9 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "the polygon is still there or back: " + ui.state.geometry());
         AreaGeometry shape = ui.state.geometry();
         rightClick(500, 190);
-        check(ui.actionWheel.quickMenu, "a right click on the polygon opens the menu");
+        check(ui.actionMenu.open, "a right click on the polygon opens the menu");
         shot("35_polygon_menu");
-        press("quickMenuSave");
+        press("menuSave");
         EditBox name = ui.field(ExactSelectionController.DialogField.NEW_AREA);
         typeInto(name, "Poly");
         key(InputConstants.KEY_RETURN);
@@ -1126,9 +1143,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         double px = (sx(poly.bounds().minX()) + sx(poly.bounds().maxX())) / 2,
                 py = (sy(poly.bounds().minZ()) + sy(poly.bounds().maxZ())) / 2;
         rightClick(px, py);
-        check(ui.actionWheel.quickMenu && w("quickMenuEdit").visible, "a right click on a zone opens its menu");
+        check(ui.actionMenu.open && w("menuBorders").visible, "a right click on a zone opens its menu");
         shot("44_zone_menu");
-        press("quickMenuHide");
+        press("menuHide");
         check(!ui.areasWindow.area(poly.id()).visible(), "Hide hides the zone");
         cmd(InputConstants.KEY_Z);
         check(ui.areasWindow.area(poly.id()).visible(), "undo shows it again");
@@ -1148,7 +1165,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.state.phase() == Phase.PREVIEW, "a press on a zone starts a selection");
         key(InputConstants.KEY_ESCAPE);
         rightClick(px, py);
-        press("quickMenuEdit");
+        press("menuBorders");
         check(
                 ui.state.source() != null && poly.geometry().equals(ui.state.geometry()),
                 "Edit from the menu loads the zone");
@@ -1163,14 +1180,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         selectRect(600, 280, 720, 400);
         double cx = 660, cy = 340;
         rightClick(cx, cy);
-        press("centerButton");
-        check(ui.dialog == Dialog.EXACT, "Center opens the exact numbers");
-        shot("47_center");
-        press("centerCreate");
-        System.out.println("E2E: after create window=" + ui.dialog + " message=" + ui.message);
-        check(points().size() == before + 1, "Create makes a real waypoint");
+        press("menuCenter");
+        check(ui.dialog == Dialog.NONE && points().size() == before + 1, "the menu makes a real waypoint at once");
         shot("48_created");
-        if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
         cmd(InputConstants.KEY_Z);
         check(points().size() == before, "undo removes it (removeCreated)");
         cmdShift(InputConstants.KEY_Z);
@@ -1180,9 +1192,13 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("49_points_button");
         press("pointsButton");
         check(ui.dialog == Dialog.WAYPOINTS, "the waypoint window opens");
+        check(ui.waypointsWindow.chosenPoints.isEmpty(), "the slot opens the whole set, nothing chosen");
+        key(InputConstants.KEY_ESCAPE);
+        rightClick(cx, cy);
+        press("menuWaypoints");
         check(
                 ui.waypointsWindow.chosenPoints.size() == 1 && w("pointDelete").active,
-                "a waypoint in the selection opens chosen");
+                "from the menu a waypoint in the selection opens chosen");
         shot("50_points");
         WaypointsWindow window = ui.waypointsWindow;
         cmd(InputConstants.KEY_A);
@@ -1399,6 +1415,214 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.enabled(), "and on again");
     }
 
+    /** Windows move by their titles and are remembered, the hotbar stays, the plate leaves the shape. */
+    void windowsAndPlate() throws Exception {
+        ExactSelectionController ui = ui();
+        // A shape drawn where the plate stands sends it to the other corner.
+        click(30, 45);
+        at(260, 220);
+        click(260, 220);
+        c.waitTicks(5);
+        SelectionBounds b = ui.state.bounds();
+        Rect shape = new Rect(30, 45, 230, 175);
+        Rect plate = ui.selectionTip.rect;
+        check(b != null && plate != null && !plate.overlaps(shape), "the plate leaves the shape: " + plate);
+        shot("95_plate_away");
+        c.runOnClient(mc -> ui.reset());
+
+        int bar = ui.hotbar.slots.get(0).getX();
+        press("exchangeButton");
+        check(ui.hotbar.slots.get(0).getX() == bar, "the hotbar stays put beside a window on a wide screen");
+        Rect first = ui.windows.dialogRect();
+        drag(first.x() + 40, first.y() + 10, first.x() + 140, first.y() + 40);
+        Rect moved = ui.windows.dialogRect();
+        check(
+                moved.x() == first.x() + 100 && moved.y() == first.y() + 30,
+                "a window is dragged by its title: " + first + " to " + moved);
+        key(InputConstants.KEY_ESCAPE);
+        press("exchangeButton");
+        check(ui.windows.dialogRect().equals(moved), "and opens where it was left");
+        shot("95_window_moved");
+
+        // A file put into the folder while the window is open appears in the list.
+        int listed = ui.transferWindow.importFiles.size();
+        c.runOnClient(mc -> {
+            try {
+                var folder = AreaTransfer.folder(ui.areaStore.root());
+                java.nio.file.Files.createDirectories(folder);
+                var area = SavedAreaStore.create("Из папки", new SelectionBounds(0, 0, 9, 9), 0x123456, 25, null);
+                AreaTransfer.export(folder, "Новый-файл", List.of(area), List.of());
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        pause();
+        pause();
+        c.waitTicks(3);
+        check(ui.transferWindow.importFiles.size() == listed + 1, "a new file appears in the open window");
+        clickWidget(ui.windows.close);
+        check(ui.dialog == Dialog.NONE, "the cross closes the window");
+        c.runOnClient(mc -> ui.uiState.places.clear());
+
+        // The waypoint window says where it looks.
+        c.runOnClient(mc -> ui.reset());
+        selectRect(400, 120, 560, 300);
+        SelectionBounds inside = ui.state.bounds();
+        c.runOnClient(mc -> {
+            ui.exactNumbers.createWaypoint(inside.x1() - 200, 70, inside.z1(), "Дальний двор");
+            ui.toasts.shown.clear();
+            ui.waypointsWindow.openWaypointsInside();
+        });
+        c.waitTicks(2);
+        c.runOnClient(mc -> ui.setDialogValue(ExactSelectionController.DialogField.POINT_SEARCH, "Дальний"));
+        c.waitTicks(3);
+        check(w("searchEverywhere").visible && w("showOutside").visible, "a search inside says what is outside");
+        shot("95_search_inside");
+        press("showOutside");
+        check(!w("showOutside").visible && !w("searchEverywhere").visible, "and takes it there");
+        check(
+                ui.field(ExactSelectionController.DialogField.POINT_SEARCH)
+                        .getValue()
+                        .equals("Дальний"),
+                "keeping the searched text");
+        shot("95_search_everywhere");
+        key(InputConstants.KEY_ESCAPE);
+        cmd(InputConstants.KEY_Z);
+
+        // On a narrow screen the hotbar makes way for a window.
+        in.resizeWindow(854, 480);
+        c.waitTicks(10);
+        ExactSelectionController small = ui();
+        int centred = small.hotbar.slots.get(0).getX();
+        press("exchangeButton");
+        Rect window = small.windows.dialogRect();
+        check(
+                small.hotbar.slots.get(0).getX() != centred || !small.hotbar.slots.get(0).visible,
+                "the hotbar makes way on a narrow screen: " + window);
+        shot("95_narrow");
+        key(InputConstants.KEY_ESCAPE);
+        in.resizeWindow(1600, 900);
+        c.waitTicks(10);
+    }
+
+    /** The block clicked in the middle of its square. */
+    private void clickBlock(int x, int z) {
+        click(sx(x) + (sx(x + 1L) - sx(x)) / 2, sy(z) + (sy(z + 1L) - sy(z)) / 2);
+    }
+
+    private double brushArea() {
+        ExactSelectionController ui = ui();
+        return ui.brushTool.current() ? ui.state.geometry().area() : -1;
+    }
+
+    /** The magic brush on a lake with an island, a steep hill under trees and level ground, built for it. */
+    void brush(TestSingleplayerContext world) throws Exception {
+        ExactSelectionController ui = ui();
+        // The grass of the flat world is at y -61.
+        world.getServer().runCommand("fill 20 -61 -64 64 -61 -28 minecraft:water");
+        world.getServer().runCommand("fill 38 -61 -52 46 -61 -44 minecraft:grass_block");
+        for (int i = 0; i < 20; i++)
+            world.getServer()
+                    .runCommand("fill " + (-64 + i) + " " + (-60 + i) + " " + (-54 + i) + " " + (-16 - i) + " "
+                            + (-60 + i) + " " + (-6 - i) + " minecraft:stone");
+        world.getServer().runCommand("fill -56 -44 -44 -48 -44 -36 minecraft:oak_leaves");
+        c.waitFor(
+                mc -> {
+                    var processor = ui.bridge.exactselection$processor();
+                    BrushMap lake = BrushReader.read(processor, 30, -50, 1, 1);
+                    BrushMap hill = BrushReader.read(processor, -40, -30, 1, 1);
+                    return lake.kind[0] == BrushMap.WATER && hill.kind[0] == BrushMap.LAND && hill.height[0] > -50;
+                },
+                1200);
+        c.waitTicks(40);
+        key(InputConstants.KEY_0);
+        check(ui.dialog == Dialog.BRUSH, "0 opens the brush");
+        shot("96_brush_empty");
+
+        clickBlock(30, -50);
+        c.waitTicks(3);
+        check(Math.abs(brushArea() - 45 * 37) < 60, "a click on water takes the lake with its island: " + brushArea());
+        shot("96_brush_lake");
+        int reach = ui.uiState.brushReach;
+        click(numbersTrack().x() + 5, numbersTrack().y() + 6);
+        check(ui.uiState.brushReach == reach, "the slider rests after water");
+
+        clickBlock(-40, -10);
+        c.waitTicks(3);
+        double slope = brushArea();
+        check(Math.abs(slope - 49 * 49) < 49 * 49 * .15, "a click on a slope takes the whole hill: " + slope);
+        shot("96_brush_hill");
+        Rect track = numbersTrack();
+        drag(track.x() + track.width() / 2.0, track.y() + 6, track.right() + 20, track.y() + 6);
+        check(ui.uiState.brushReach == BrushFill.UP_TO_WATER, "the slider reaches its end");
+        check(brushArea() > slope * 1.5, "up to the water takes more: " + brushArea());
+        shot("96_brush_to_water");
+        cmd(InputConstants.KEY_Z);
+        check(
+                Math.abs(ui.state.geometry().area() - slope) < 1,
+                "one undo takes back the whole drag: " + ui.state.geometry().area());
+        drag(track.right() - 5, track.y() + 6, track.x() + track.width() / 2.0, track.y() + 6);
+
+        clickBlock(0, 40);
+        c.waitTicks(3);
+        check(brushArea() > 3000, "a click on level ground takes it: " + brushArea());
+        shot("96_brush_level");
+        AreaGeometry level = ui.state.geometry();
+        clickBlock(200, 40);
+        c.waitTicks(120);
+        check(level.equals(ui.state.geometry()), "a click on unexplored map leaves the selection");
+        shot("96_brush_nothing");
+
+        clickBlock(30, -50);
+        c.waitTicks(3);
+        AreaGeometry lake = ui.state.geometry();
+        key(InputConstants.KEY_RETURN);
+        check(ui.dialog == Dialog.AREA_NAME, "Enter saves what the brush took");
+        typeInto(ui.field(ExactSelectionController.DialogField.NEW_AREA), "Озеро");
+        key(InputConstants.KEY_RETURN);
+        check(
+                ui.areas().stream()
+                        .anyMatch(area ->
+                                area.name().equals("Озеро") && area.geometry().equals(lake)),
+                "the lake is saved as an area");
+        cmd(InputConstants.KEY_Z);
+
+        c.runOnClient(mc -> ui.reset());
+        press("brushButton");
+        clickBlock(30, -50);
+        c.waitTicks(3);
+        press("brushEdit");
+        check(ui.dialog == Dialog.NONE && ui.polygonTool.mode, "Edit points goes to the contour tool");
+        check(lake.equals(ui.state.geometry()), "with the brush's contour");
+        key(InputConstants.KEY_ESCAPE);
+        if (ui.polygonTool.mode) key(InputConstants.KEY_ESCAPE);
+
+        // Close up the lake runs past the screen; far out its region may have to be read again.
+        c.runOnClient(mc -> ui.reset());
+        press("brushButton");
+        for (int i = 0; i < 12; i++) in.scroll(1);
+        c.waitTicks(60);
+        click(ui.screen.width - 200, ui.screen.height / 2.0);
+        c.waitTicks(5);
+        shot("96_brush_close_up");
+        for (int i = 0; i < 24; i++) in.scroll(-1);
+        c.waitTicks(100);
+        clickBlock(30, -50);
+        c.waitTicks(140);
+        check(brushArea() > 1500, "far out the lake is still found: " + brushArea());
+        shot("96_brush_far");
+        for (int i = 0; i < 12; i++) in.scroll(1);
+        c.waitTicks(60);
+        key(InputConstants.KEY_ESCAPE);
+    }
+
+    /** The slider of the brush's window. */
+    private Rect numbersTrack() {
+        ExactSelectionController ui = ui();
+        Rect r = ui.windows.dialogRect();
+        return c.computeOnClient(mc -> ui.brushTool.track(r));
+    }
+
     void resize() throws Exception {
         ExactSelectionController ui = ui();
         selectRect(400, 120, 560, 300);
@@ -1514,7 +1738,7 @@ public class MapUiGameTest implements FabricClientGameTest {
     private void clearScreen() {
         ExactSelectionController ui = ui();
         c.runOnClient(mc -> {
-            ui.actionWheel.closeMenu();
+            ui.actionMenu.close();
             ui.dropdown.close();
             ui.colorPick.close();
             for (int i = 0; i < 5 && ui.dialog != Dialog.NONE; i++) ui.windows.cancelDialog();
@@ -1534,8 +1758,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         selectRect(w * .42, h * .2, w * .68, h * .55);
         fits(at + " frame");
         rightClick(w * .55, h * .38);
-        fits(at + " wheel");
-        key(InputConstants.KEY_3);
+        fits(at + " menu");
+        press("menuPlace");
         pause();
         fits(at + " exact");
         List<String> plates = c.computeOnClient(mc -> {
@@ -1572,6 +1796,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.runOnClient(mc -> ui.groupsWindow.openGroup(port.groupId()));
         c.waitTicks(2);
         fits(at + " group");
+        c.runOnClient(mc -> ui.groupsWindow.openNew(Set.of(port.id())));
+        c.waitTicks(2);
+        fits(at + " group_new");
         clearScreen();
         press("pointsButton");
         fits(at + " waypoints");
@@ -1589,6 +1816,12 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("exchangeButton");
         fits(at + " exchange");
         clearScreen();
+        press("brushButton");
+        fits(at + " brush");
+        click(w * .7, h * .4);
+        c.waitTicks(5);
+        fits(at + " brush_taken");
+        clearScreen();
         press("settingsButton");
         fits(at + " settings");
         clearScreen();
@@ -1600,7 +1833,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         if (found != null) {
             rightClick(found.x() + 40, found.y() + 8);
             c.waitTicks(20);
-            fits(at + " area_wheel");
+            fits(at + " area_menu");
         }
         clearScreen();
         key(InputConstants.KEY_O);
@@ -1626,14 +1859,14 @@ public class MapUiGameTest implements FabricClientGameTest {
         List<String> wrong = c.computeOnClient(mc -> {
             ExactSelectionController ui = ui();
             List<String> found = new ArrayList<>();
-            boolean wheel = ui.actionWheel.quickMenu;
+            boolean menu = ui.actionMenu.open;
             List<AbstractWidget> shown = ui.widgets.stream()
-                    .filter(widget -> widget.visible && (!wheel || ui.actionWheel.owns(widget)))
+                    .filter(widget -> widget.visible && (!menu || ui.actionMenu.owns(widget)))
                     .toList();
             Rect window = ui.dialog == Dialog.NONE ? null : ui.windows.dialogRect();
             if (window != null && !inside(window, ui)) found.add("window outside " + window);
             Rect tip = ui.selectionTip.rect;
-            if (!wheel && window == null && tip != null && !inside(tip, ui)) found.add("tip outside " + tip);
+            if (!menu && window == null && tip != null && !inside(tip, ui)) found.add("tip outside " + tip);
             for (int i = 0; i < shown.size(); i++) {
                 AbstractWidget a = shown.get(i);
                 Rect r = new Rect(a.getX(), a.getY(), a.getWidth(), a.getHeight());
@@ -1750,9 +1983,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         rightClick(found.x() + 40, found.y() + 8);
         c.waitTicks(20);
         check(
-                ui.dialog == Dialog.NONE && ui.actionWheel.quickMenu && w("quickMenuEdit").visible,
-                "a right click on a found area opens its wheel");
-        shot("90c_search_wheel");
+                ui.dialog == Dialog.NONE && ui.actionMenu.open && w("menuBorders").visible,
+                "a right click on a found area opens its menu");
+        shot("90c_search_menu");
         key(InputConstants.KEY_ESCAPE);
 
         press("searchButton");
@@ -1826,7 +2059,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("71_ru_selected");
         rightClick(480, 210);
         shot("72_ru_menu");
-        press("quickMenuSave");
+        press("menuSave");
         shot("73_ru_new_area");
         key(InputConstants.KEY_ESCAPE);
         press("areasButton");

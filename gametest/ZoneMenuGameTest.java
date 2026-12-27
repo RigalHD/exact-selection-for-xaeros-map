@@ -65,50 +65,46 @@ public class ZoneMenuGameTest extends MapUiGameTest {
         shot("z0_hover");
         rightClick(480, 190);
         check(
-                ui.actionWheel.quickMenu
-                        && w("quickMenuEdit").visible
-                        && w("quickMenuName").visible
-                        && w("quickInfoSize").visible,
-                "a right click on a zone opens its wheel");
+                ui.actionMenu.open && w("menuBorders").visible && w("menuName").visible && w("menuSize").visible,
+                "a right click on a zone opens its menu");
         shot("z1_menu");
-        press("quickInfoSize");
+        press("menuSize");
         check(
-                Long.toString((long) zone.geometry().area()).equals(clipboard()) && ui.actionWheel.quickMenu,
-                "a click in the middle copies the area and keeps the wheel: " + clipboard());
+                Long.toString((long) zone.geometry().area()).equals(clipboard()) && ui.actionMenu.open,
+                "a click on the number copies the area and keeps the menu: " + clipboard());
         shot("z2_copied");
-        press("quickMenuName");
+        press("menuName");
         check(
                 ui.dialog == Dialog.AREAS
                         && ui.screen.getFocused() == ui.field(ExactSelectionController.DialogField.AREA_NAME),
                 "Name opens the Areas window at the zone's name");
         key(InputConstants.KEY_ESCAPE);
         rightClick(480, 190);
-        press("quickMenuGroup");
+        press("menuGroup");
         check(ui.dialog == Dialog.AREAS && ui.dropdown.isOpen(), "Group opens the list of groups");
         shot("z2b_group");
         key(InputConstants.KEY_ESCAPE);
         key(InputConstants.KEY_ESCAPE);
         rightClick(480, 190);
-        press("quickMenuColor");
-        check(ui.dialog == Dialog.AREAS && ui.colorPick.isOpen(), "Color opens the popup for a color of one's own");
+        press("menuOwnColor");
+        check(
+                ui.dialog == Dialog.AREAS && ui.colorPick.isOpen(),
+                "the other color opens the popup for a color of one's own");
         shot("z2c_color");
         key(InputConstants.KEY_ESCAPE);
         key(InputConstants.KEY_ESCAPE);
         rightClick(480, 190);
         key(InputConstants.KEY_ESCAPE);
-        check(!ui.actionWheel.quickMenu, "Esc closes the wheel");
+        check(!ui.actionMenu.open, "Esc closes the menu");
         SavedAreaStore.Area route = ui.areas().get(1);
         GridPoint a = route.geometry().vertices().get(0),
                 b = route.geometry().vertices().get(1);
         rightClick((sx(a.x()) + sx(b.x())) / 2, (sy(a.z()) + sy(b.z())) / 2);
         check(
-                ui.actionWheel.quickMenu
-                        && w("quickInfoSize").visible
-                        && !w("quickMenuEdit").active
-                        && !w("quickMenuPicture").active,
+                ui.actionMenu.open && w("menuSize").visible && !w("menuBorders").active && !w("menuPicture").active,
                 "a route's borders and picture are not offered");
         shot("z3_route");
-        press("quickInfoSize");
+        press("menuSize");
         check(
                 clipboard().equals(String.valueOf((long) route.geometry().perimeter())),
                 "a click copies the route's length: " + clipboard());
@@ -142,9 +138,9 @@ public class ZoneMenuGameTest extends MapUiGameTest {
             ui.areaEdits.changeAreas(ui.areaEdits.areaState(all, ui.groups()), "area_save");
         });
         rightClick(ui.screen.width - 50, ui.screen.height - 40);
-        var d = w("quickMenuDelete");
+        var d = w("menuDelete");
         check(
-                ui.actionWheel.quickMenu
+                ui.actionMenu.open
                         && d.getY() + d.getHeight() <= ui.screen.height
                         && d.getX() + d.getWidth() <= ui.screen.width,
                 "the menu stays on screen in a corner");

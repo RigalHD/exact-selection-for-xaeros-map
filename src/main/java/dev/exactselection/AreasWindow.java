@@ -1150,6 +1150,9 @@ final class AreasWindow extends UiPart {
         if (stateShown()) {
             Rect plus = tabRect(tabs().size() - 1);
             if (plus != null) place(newGroupTab, plus.x(), plus.y(), plus.width(), plus.height());
+            // With no list to stand above, a group's button stands beside the title.
+            int edit = Math.min(130, editGroupButton.fittingWidth(ui.mc.font));
+            place(editGroupButton, x + w - 8 - edit, y + 7, edit, 18);
             int buttons = Skin.stateButtonY(stateTop(r), stateLines().size());
             Skin.stateButtons(
                     ui.mc.font, r, buttons, areaRestore, brokenFolder, saveSelectionButton, emptyOutline, emptyImport);
@@ -1200,6 +1203,7 @@ final class AreasWindow extends UiPart {
     void showAreaWidgets() {
         if (stateShown()) {
             ui.show(tabRect(tabs().size() - 1) != null, newGroupTab);
+            ui.show(groupTab() && !ui.loadFailed, editGroupButton);
             if (ui.loadFailed) {
                 ui.show(ui.areaStore.canRestore(), areaRestore);
                 ui.show(true, brokenFolder);

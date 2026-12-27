@@ -51,7 +51,7 @@ public class BugHuntGameTest extends MapUiGameTest {
     private void saveZone(String name, double x1, double y1, double x2, double y2) throws Exception {
         selectRect(x1, y1, x2, y2);
         rightClick((x1 + x2) / 2, (y1 + y2) / 2);
-        press("quickMenuSave");
+        press("menuSave");
         typeInto(ui().field(ExactSelectionController.DialogField.NEW_AREA), name);
         key(InputConstants.KEY_RETURN);
         check(hasZone(name), "the zone was saved: " + name);
@@ -282,8 +282,8 @@ public class BugHuntGameTest extends MapUiGameTest {
         shot("b10_broken_panel");
         check(!ui.hotbar.canSave(), "nothing can be saved over a broken file");
         rightClick(440, 290);
-        check(ui.actionWheel.quickMenu, "the menu still opens");
-        check(!w("quickMenuSave").active, "the menu cannot save either: its slot is faded");
+        check(ui.actionMenu.open, "the menu still opens");
+        check(!w("menuSave").active, "the menu cannot save either: its row is grey");
         key(InputConstants.KEY_ESCAPE);
         if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> ui.reset());
@@ -345,8 +345,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         key(InputConstants.KEY_ESCAPE);
         selectRect(500, 240, 620, 340);
         rightClick(560, 290);
-        press("centerButton");
-        press("centerCreate");
+        press("menuCenter");
         c.waitTick();
         double scale = c.computeOnClient(mc -> ui.waypoints.dimensionScale());
         int inside = c.computeOnClient(mc ->
@@ -460,7 +459,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         Object focused = ui.screen == null ? null : ui.screen.getFocused();
         if (focused instanceof AbstractWidget x && ui.widgets.contains(x) && !x.visible)
             problem("focus stays on hidden " + nameOf(x) + " in window " + ui.dialog + " after " + op.split(" ")[0]);
-        if (ui.actionWheel.quickMenu && ui.dialog != Dialog.NONE) problem("menu open behind window " + ui.dialog);
+        if (ui.actionMenu.open && ui.dialog != Dialog.NONE) problem("menu open behind window " + ui.dialog);
         if (!ui.polygonTool.draft.isEmpty() && !ui.polygonTool.mode)
             problem("contour without the Polygon tool after " + op.split(" ")[0]);
         if (ui.gesture instanceof MapGesture.Held && ui.dialog != Dialog.NONE)

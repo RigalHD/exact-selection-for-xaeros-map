@@ -163,6 +163,13 @@ final class AreaWindowChecks {
             controller.updateVisibility();
             key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(names(store).equals(names), "Undo did not bring the deleted areas back");
+
+            // With no area at all, a group's tab still has the button for its window.
+            var alone = new SavedAreaStore.Group("alone", "Alone", true);
+            store.replace(new SavedAreaStore.State(List.of(), List.of(alone), true, true));
+            window.chooseTab(alone.id());
+            controller.updateVisibility();
+            require(((Button) get(controller, "editGroupButton")).visible, "An empty map hides the group's button");
         } finally {
             store.replace(saved);
             ((UiState) get(controller, "uiState")).recentColors.clear();

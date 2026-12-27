@@ -245,10 +245,10 @@ final class UiHarness {
     }
 
     static void press(ExactSelectionController controller, String name) throws Exception {
-        if (areasOpen(controller) && name.equals("managementClose")) {
+        if (dockedOpen(controller) && name.equals("managementClose")) {
             key(controller, InputConstants.KEY_ESCAPE, 0);
             controller.updateVisibility();
-        } else if (areasOpen(controller) && (name.equals("managementUndo") || name.equals("managementRedo"))) {
+        } else if (dockedOpen(controller) && (name.equals("managementUndo") || name.equals("managementRedo"))) {
             int shift = name.equals("managementRedo") ? InputConstants.MOD_SHIFT : 0;
             key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL | shift);
             controller.updateVisibility();
@@ -291,10 +291,17 @@ final class UiHarness {
         set(controller, "lastRowId", null);
     }
 
-    /** A click on a row of the Groups window's list; {@code toggle} hits its visibility box. */
-    static void groupRow(ExactSelectionController controller, int index, boolean toggle) throws Exception {
-        int[] rect = dialogRect(controller);
-        click(controller, rect[0] + (toggle ? 17 : 54), rect[1] + 54 + index * 20, 0);
+    /** Opens a group's window by a right click on its tab. */
+    static void groupWindow(ExactSelectionController controller, String id) throws Exception {
+        controller.updateVisibility();
+        AreasWindow window = areas(controller);
+        Rect tab = window.tabRect(window.tabs().indexOf(id));
+        MouseButtonEvent event = new MouseButtonEvent(
+                tab.x() + 15, tab.y() + 12, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
+        controller.mouseClicked(event, false);
+        controller.mouseReleased(event);
+        controller.updateVisibility();
+        require(window(controller).equals("GROUP"), "The group's window did not open");
     }
 
     /** A right click on a dye of the card, which opens the popup with a color of one's own. */
@@ -768,9 +775,10 @@ final class UiHarness {
         throw new AssertionError("No choice " + text + " in " + dropdown.choices());
     }
 
-    /** Whether the Areas window is open, which has no close button and whose undo is the hotbar's. */
-    private static boolean areasOpen(ExactSelectionController controller) throws Exception {
-        return get(controller, "dialog").toString().equals("AREAS");
+    /** Whether the Areas or a group's window is open: they have no close button, and their undo is the hotbar's. */
+    private static boolean dockedOpen(ExactSelectionController controller) throws Exception {
+        String dialog = get(controller, "dialog").toString();
+        return dialog.equals("AREAS") || dialog.equals("GROUP");
     }
 
     static Set<String> checkedNames(ExactSelectionController controller, SavedAreaStore store) throws Exception {

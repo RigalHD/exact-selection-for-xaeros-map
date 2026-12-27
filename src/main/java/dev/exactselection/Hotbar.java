@@ -216,6 +216,7 @@ final class Hotbar extends UiPart {
     private void updateCurrent() {
         SkinButton current = switch (ui.dialog) {
             case AREAS -> ui.areasWindow.autosaveOpen ? settingsButton : areasButton;
+            case GROUP -> areasButton;
             case WAYPOINTS -> pointsButton;
             case EXPORT -> selectionExportButton;
             case IMPORT -> exchangeButton;
@@ -259,6 +260,7 @@ final class Hotbar extends UiPart {
     Component toolName() {
         if (ui.dialog == Dialog.IMPORT) return ui.tr("tool_exchange");
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
+        if (ui.dialog == Dialog.GROUP) return ui.tr("group_title");
         if (ui.rulerTool.mode) return ui.tr("tool_ruler");
         if (ui.polygonTool.mode) return ui.tr("tool_contour");
         Area editing = ui.areasWindow.editedArea();

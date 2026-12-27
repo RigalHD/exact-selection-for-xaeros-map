@@ -22,7 +22,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -50,7 +49,12 @@ final class AreasWindow extends UiPart {
     /** A screen lower than this shows the list and the card as two pages. */
     private static final int PAGED_HEIGHT = 330;
 
-    private SkinButton saveSelectionButton, editShapeButton, areaExportButton, deleteButton, areaSaveChanges;
+    private SkinButton newGroupTab,
+            saveSelectionButton,
+            editShapeButton,
+            areaExportButton,
+            deleteButton,
+            areaSaveChanges;
     private SkinButton areaRevert, areaVisibility, areaSelectAll, areaClearSelection, openCard, cardBack;
     private SkinButton areaRestore, areaSortButton, groupAssign, areaMapVisibility, areaMinimapVisibility, areaNames;
     SkinButton autosaveButton;
@@ -134,6 +138,8 @@ final class AreasWindow extends UiPart {
     /** The last row clicked without Shift; Shift+click checks the range from it. */
     String areaAnchorId;
     /** The row last clicked plainly and when, to catch the second click of a double click. */
+    private long lastTabAt;
+
     private String lastRowId;
 
     private long lastRowAt;
@@ -228,6 +234,7 @@ final class AreasWindow extends UiPart {
 
         @Override
         void rightClick(MouseButtonEvent event, Rect r) {
+            if (openTabAt(event.x(), event.y())) return;
             if (!cardShown()) return;
             int dye = ColorPick.dyeAt(r.x() + 8, dyesTop(r), event.x(), event.y());
             if (dye >= 0 && !ui.loadFailed)
@@ -318,7 +325,6 @@ final class AreasWindow extends UiPart {
         for (Area area : areas) existing.add(area.id());
         selectedAreaIds.retainAll(existing);
         if (!selectedAreaIds.contains(areaId)) areaId = lastOf(selectedAreaIds);
-        ui.groupsWindow.dropMissingGroup();
         ui.detachMissingSource();
         // History replaced the stored areas; a draft based on the old values no longer applies.
         ui.areaEdits.areaDraft.clear();
@@ -722,7 +728,7 @@ final class AreasWindow extends UiPart {
             Set<String> ids = dragged;
             if (target >= 0) {
                 String to = tabs().get(target);
-                if (to.equals(NEW_GROUP)) newGroup(ids);
+                if (to.equals(NEW_GROUP)) ui.groupsWindow.create(ids);
                 else moveTo(ids, to.equals(UNGROUPED) ? null : to);
             }
         } else {
@@ -749,31 +755,6 @@ final class AreasWindow extends UiPart {
                     "group_assigned",
                     ids.size(),
                     group == null ? ui.tr("group_none").getString() : group.name());
-    }
-
-    private String freeGroupName() {
-        String first = ui.tr("group_default_name", 1).getString();
-        for (int i = 1; ; i++) {
-            String name = ui.tr("group_default_name", i).getString();
-            // A translation without the number would give the same name for ever.
-            if (i > 1 && name.equals(first)) name += " " + i;
-            String next = name;
-            if (ui.groups().stream().noneMatch(g -> g.name().equalsIgnoreCase(next))) return next;
-        }
-    }
-
-    /** A group under the first free default name, holding the areas, as one undo step. */
-    private void newGroup(Set<String> ids) {
-        if (ui.loadFailed) return;
-        String name = freeGroupName();
-        Group group = new Group(UUID.randomUUID().toString(), name, true);
-        List<Group> groups = new ArrayList<>(ui.groups());
-        groups.add(group);
-        List<Area> areas = ui.areas().stream()
-                .map(a -> ids.contains(a.id()) ? a.withGroup(group.id()) : a)
-                .toList();
-        if (ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, groups), "group_create"))
-            ui.say("group_created", group.name());
     }
 
     /** The group chosen in the card: an unsaved change until autosave or Save writes it. */
@@ -814,13 +795,14 @@ final class AreasWindow extends UiPart {
         int current = -1;
         for (Group group : ui.groups()) {
             if (group.id().equals(shownGroup())) current = choices.size();
-            choices.add(new Dropdown.Choice(Item.CHEST, Component.literal(group.name()), () -> setGroup(group.id())));
+            choices.add(new Dropdown.Choice(
+                    GroupsWindow.icon(group), Component.literal(group.name()), () -> setGroup(group.id())));
         }
         // With mixed groups nothing is chosen; otherwise "no group" is what an area in none shows.
         if (current < 0 && shownGroupName().equals(ui.tr("group_none").getString())) current = choices.size();
         choices.add(new Dropdown.Choice(Item.PAPER, ui.tr("group_none"), () -> setGroup(null)));
-        choices.add(
-                new Dropdown.Choice(Item.EMERALD, ui.tr("tab_new_group"), () -> newGroup(Set.copyOf(selectedAreaIds))));
+        choices.add(new Dropdown.Choice(
+                Item.EMERALD, ui.tr("tab_new_group"), () -> openNewGroup(Set.copyOf(selectedAreaIds))));
         ui.dropdown.open(bounds(groupAssign), choices, current);
     }
 
@@ -961,6 +943,33 @@ final class AreasWindow extends UiPart {
             areaScroll = InputRouter.scrolled(areaScroll, step, displayedAreas().size(), rows());
     }
 
+    /** Opens the window of the group whose tab is there; false with none there. */
+    private boolean openTabAt(double x, double y) {
+        if (autosaveOpen || onCardPage()) return false;
+        List<String> tabs = tabs();
+        for (int i = 0; i < tabs.size(); i++) {
+            Rect t = tabRect(i);
+            if (t != null && t.contains(x, y) && ui.groupsWindow.findGroup(tabs.get(i)) != null) {
+                ui.groupsWindow.openGroup(tabs.get(i));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A new group, holding the areas, with its window open to name it. */
+    private void openNewGroup(Set<String> ids) {
+        Group group = ui.groupsWindow.create(ids);
+        if (group != null) ui.groupsWindow.openNew(group);
+    }
+
+    void createTabWidgets() {
+        // The "+" tab makes a group.
+        newGroupTab =
+                ui.add(new SkinButton(SkinButton.Look.TAB, null, Component.empty(), button -> openNewGroup(Set.of())));
+        newGroupTab.glyph = PixelIcons.PLUS;
+    }
+
     private void clickAreas(MouseButtonEvent event, Rect r) {
         if (autosaveOpen) return;
         double x = event.x(), y = event.y();
@@ -971,8 +980,10 @@ final class AreasWindow extends UiPart {
                 if (t == null || !t.contains(x, y) || tabs.get(i).equals(NEW_GROUP)) continue;
                 boolean again = tabs.get(i).equals(tab);
                 chooseTab(tabs.get(i));
-                // A second click on a group's tab opens its window.
-                if (again && !tab.equals(ALL) && !tab.equals(UNGROUPED)) ui.groupsWindow.openGroup(tab);
+                // A double click on a group's tab opens its window.
+                boolean twice = again && Util.getMillis() - lastTabAt < 500;
+                lastTabAt = Util.getMillis();
+                if (twice && !tab.equals(ALL) && !tab.equals(UNGROUPED)) ui.groupsWindow.openGroup(tab);
                 return;
             }
             List<Area> areas = displayedAreas();
@@ -1123,7 +1134,7 @@ final class AreasWindow extends UiPart {
             place(areaNames, x + 150, lamps, w - 158, 18);
             place(openCard, x + 8, lamps + 20, w - 16, 18);
             Rect plus = tabRect(tabs().size() - 1);
-            if (plus != null) place(ui.groupsWindow.manageGroups, plus.x(), plus.y(), plus.width(), plus.height());
+            if (plus != null) place(newGroupTab, plus.x(), plus.y(), plus.width(), plus.height());
         }
         place(areaRestore, x + 8, y + LIST_TOP + 30, w - 16, 20);
         int c = cardTop(r), half = 107;
@@ -1167,7 +1178,7 @@ final class AreasWindow extends UiPart {
                     areaMapVisibility,
                     areaMinimapVisibility,
                     areaNames);
-            ui.show(tabRect(tabs().size() - 1) != null, ui.groupsWindow.manageGroups);
+            ui.show(tabRect(tabs().size() - 1) != null, newGroupTab);
             ui.show(paged() && !selectedAreaIds.isEmpty(), openCard);
         }
         areaRestore.visible = !onCardPage() && ui.areaStore.canRestore();
@@ -1209,7 +1220,8 @@ final class AreasWindow extends UiPart {
         areaVisibility.setMessage(ui.tr(hide ? "button_hide" : "button_show"));
         areaVisibility.item = hide ? Item.EYE : Item.EYEOFF;
         groupAssign.active = count > 0 && !ui.loadFailed;
-        groupAssign.item = ui.groupsWindow.findGroup(shownGroup()) == null ? Item.PAPER : Item.CHEST;
+        Group shown = ui.groupsWindow.findGroup(shownGroup());
+        groupAssign.item = shown == null ? Item.PAPER : GroupsWindow.icon(shown);
         groupAssign.setMessage(Component.literal(shownGroupName() + (ui.areaEdits.areaDraft.groupSet ? " *" : "")));
         areaClearSelection.active = count > 0;
         areaSelectAll.active =
@@ -1342,7 +1354,7 @@ final class AreasWindow extends UiPart {
     private void renderTabs(GuiGraphicsExtractor g) {
         List<String> tabs = tabs();
         int drop = dropTab();
-        ui.groupsWindow.manageGroups.on = drop == tabs.size() - 1;
+        newGroupTab.on = drop == tabs.size() - 1;
         // The last one makes a group: it is a button, which draws itself.
         for (int i = 0; i < tabs.size() - 1; i++) {
             Rect t = tabRect(i);
@@ -1350,8 +1362,11 @@ final class AreasWindow extends UiPart {
             boolean current = tabs.get(i).equals(tab);
             Skin.Tab kind = i == drop ? Skin.Tab.DROP : current ? Skin.Tab.CURRENT : Skin.Tab.OTHER;
             Skin.tab(g, kind, t.x(), t.y(), t.width(), t.height());
-            Item icon =
-                    tabs.get(i).equals(ALL) ? Item.COMPASS : tabs.get(i).equals(UNGROUPED) ? Item.PAPER : Item.CHEST;
+            Item icon = tabs.get(i).equals(ALL)
+                    ? Item.COMPASS
+                    : tabs.get(i).equals(UNGROUPED)
+                            ? Item.PAPER
+                            : GroupsWindow.icon(ui.groupsWindow.findGroup(tabs.get(i)));
             icon.draw(g, t.x() + 7, t.y() + (current ? 4 : 5));
         }
     }

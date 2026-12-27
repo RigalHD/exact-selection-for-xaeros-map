@@ -3,7 +3,6 @@ package dev.exactselection;
 import static dev.exactselection.UiHarness.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -539,8 +538,7 @@ final class AreaChecks {
             require(store.state().areas().size() == 1, "Import was not one undo step");
             press(controller, "managementRedo");
 
-            press(controller, "manageGroups");
-            groupRow(controller, 0, false);
+            groupWindow(controller, store.state().groups().get(0).id());
             press(controller, "groupExport");
             checkLayout(controller);
             Path groupFile = AreaTransfer.list(folder).get(0);
@@ -577,38 +575,52 @@ final class AreaChecks {
             MapBridge.Context context)
             throws Exception {
         controller.init();
-        // Groups left the panel; they open from the Areas window (checked there), here directly.
-        Object none = dialog(controller, "NONE");
-        Method openGroups = declared("openGroupsWindow", none.getClass());
-        openGroups.setAccessible(true);
-        openGroups.invoke(receiver(controller, openGroups), none);
-        controller.updateVisibility();
-        call(controller, "layoutDialog");
-        require(window(controller).equals("GROUPS"), "Groups did not open separately");
-        checkLayout(controller);
-        press(controller, "groupCreate");
-        require(window(controller).equals("GROUP_NAME"), "Group name dialog did not open");
-        require(!((Button) get(controller, "modalApply")).active, "An empty group name can be submitted");
-        enter(controller, map, 5, "Buildings");
-        require(
-                store.state().groups().size() == 1 && window(controller).equals("GROUPS"),
-                "First group was not created");
-        String firstGroup = store.state().groups().get(0).id();
-        press(controller, "groupCreate");
-        enter(controller, map, 5, "Shops");
-        require(store.state().groups().size() == 2, "Creating while a group is selected renamed it instead");
-        String secondGroup = store.state().groups().get(1).id();
-        press(controller, "groupRename");
-        enter(controller, map, 5, "Stores");
-        require(
-                store.state().groups().get(1).name().equals("Stores")
-                        && store.state().groups().get(1).id().equals(secondGroup),
-                "Group rename changed identity");
-        press(controller, "managementClose");
         press(controller, "areasButton");
         require(
                 ((Set<?>) get(controller, "selectedAreaIds")).isEmpty(),
                 "Areas window opened with an area already checked");
+        checkLayout(controller);
+        // "+" makes a group at once, under a default name, and opens its window.
+        press(controller, "newGroupTab");
+        require(
+                window(controller).equals("GROUP")
+                        && store.state().groups().size() == 1
+                        && store.state().groups().get(0).name().equals("exactselection.group_default_name"),
+                "The new tab did not make a group and open it");
+        checkLayout(controller);
+        String firstGroup = store.state().groups().get(0).id();
+        enter(controller, map, 5, "   ");
+        require(
+                store.state().groups().get(0).name().equals("exactselection.group_default_name"),
+                "An empty group name was saved");
+        enter(controller, map, 5, "Buildings");
+        require(
+                store.state().groups().get(0).name().equals("Buildings")
+                        && store.state().groups().get(0).id().equals(firstGroup),
+                "Enter did not rename the group in place");
+        press(controller, "managementClose");
+        require(window(controller).equals("AREAS"), "Closing the group window left the Areas window");
+        press(controller, "newGroupTab");
+        String secondGroup = store.state().groups().get(1).id();
+        enter(controller, map, 5, "Shops");
+        require(
+                store.state().groups().size() == 2
+                        && store.state().groups().get(1).name().equals("Shops"),
+                "The second group was not made or named");
+        enter(controller, map, 5, "buildings");
+        require(
+                store.state().groups().get(1).name().equals("Shops")
+                        && get(controller, "message").toString().contains("group_name_taken"),
+                "A second group took the name of the first");
+        // A typed name survives a resize and is saved on the way out.
+        text(controller, 5).setValue("Stores");
+        controller.init();
+        require(text(controller, 5).getValue().equals("Stores"), "Resize lost the group name draft");
+        press(controller, "managementClose");
+        require(
+                store.state().groups().get(1).name().equals("Stores")
+                        && store.state().groups().get(1).id().equals(secondGroup),
+                "Leaving the window did not save the typed name");
         checkLayout(controller);
         row(controller, 0, false);
         enter(controller, map, 4, "Renamed first");
@@ -638,15 +650,18 @@ final class AreaChecks {
         require(
                 store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId())),
                 "Bulk assignment missed an area");
-        press(controller, "manageGroups");
-        groupRow(controller, 0, false);
+        groupWindow(controller, firstGroup);
         press(controller, "groupVisibility");
         require(!store.state().groups().get(0).visible(), "Group hide did not persist");
         require(
                 store.state().areas().stream().allMatch(SavedAreaStore.Area::visible),
                 "Group hiding destroyed individual visibility");
+        press(controller, "groupMinimapVisibility");
+        require(!store.state().groups().get(0).minimap(), "The group's Minimap switch did not persist");
         minimapStore.useContext(context);
         require(minimapStore.state().equals(store.state()), "Minimap store did not refresh after hiding a group");
+        click(controller, controller.groupsWindow.iconRect(3));
+        require(store.state().groups().get(0).icon().equals("anvil"), "A click on a picture did not take it");
         press(controller, "managementClose");
         press(controller, "areaVisibility");
         require(
@@ -656,16 +671,10 @@ final class AreaChecks {
         require(
                 store.state().areas().stream().allMatch(SavedAreaStore.Area::visible),
                 "Bulk area show did not persist");
-        press(controller, "manageGroups");
-        press(controller, "groupCreate");
-        text(controller, 5).setValue("Created from chooser");
-        controller.init();
-        require(text(controller, 5).getValue().equals("Created from chooser"), "Resize lost the group name draft");
-        press(controller, "modalApply");
+        // Several areas go into a new group by dragging them onto "+".
+        dragToTab(controller, 0, "+");
+        require(window(controller).equals("AREAS"), "Dragging onto the new tab left the Areas window");
         String thirdGroup = store.state().groups().get(2).id();
-        press(controller, "managementClose");
-        require(window(controller).equals("AREAS"), "Returning from group creation lost the Areas window");
-        dragToTab(controller, 0, thirdGroup);
         require(
                 store.state().areas().stream().allMatch(area -> thirdGroup.equals(area.groupId())),
                 "New group assignment failed");
@@ -680,23 +689,19 @@ final class AreaChecks {
                 store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId())),
                 "Undo did not restore group assignment");
         press(controller, "managementRedo");
-        press(controller, "manageGroups");
+        groupWindow(controller, thirdGroup);
         press(controller, "groupDelete");
-        checkLayout(controller);
-        press(controller, "cancel");
-        require(store.state().groups().size() == 3, "Cancel removed a group");
-        press(controller, "groupDelete");
-        press(controller, "confirm");
         require(
-                store.state().groups().size() == 2
+                window(controller).equals("AREAS")
+                        && store.state().groups().size() == 2
                         && store.state().areas().stream().allMatch(area -> area.groupId() == null),
                 "Deleting a group failed to preserve and ungroup its areas");
+        require(!((Toasts) get(controller, "toasts")).shown.isEmpty(), "Deleting a group offers no Undo");
         press(controller, "managementUndo");
         require(
                 store.state().groups().size() == 3
                         && store.state().areas().stream().allMatch(area -> thirdGroup.equals(area.groupId())),
                 "Undo group deletion failed");
-        press(controller, "managementClose");
         unselect(controller);
         press(controller, "saveSelectionButton");
         enter(controller, map, 8, "Third area");
@@ -725,11 +730,8 @@ final class AreaChecks {
             press(controller, "saveSelectionButton");
             checkLayout(controller);
             press(controller, "modalCancel");
-            press(controller, "manageGroups");
+            groupWindow(controller, firstGroup);
             checkLayout(controller);
-            press(controller, "groupCreate");
-            checkLayout(controller);
-            press(controller, "modalCancel");
             press(controller, "managementClose");
         }
     }

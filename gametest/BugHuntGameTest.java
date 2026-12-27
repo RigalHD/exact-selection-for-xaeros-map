@@ -472,7 +472,7 @@ public class BugHuntGameTest extends MapUiGameTest {
     private void monkey(long seed, int steps) {
         Random r = new Random(seed);
         Set<String> messages = new TreeSet<>();
-        Set<String> skip = Set.of("pick", "openFolder", "importOpenFolder", "transferFolderButton");
+        Set<String> skip = Set.of("pick", "openFolder", "importOpenFolder");
         int[][] sizes = {{1600, 900}, {1024, 640}, {854, 480}, {1280, 720}};
         int[] keys = {
             InputConstants.KEY_ESCAPE,

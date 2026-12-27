@@ -724,38 +724,31 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         key(InputConstants.KEY_J);
         row(0);
-        press("manageGroups");
-        check(ui.dialog == Dialog.GROUPS, "Groups opens");
-        shot("20_groups");
-        press("groupCreate");
-        check(ui.dialog == Dialog.GROUP_NAME, "New group asks for a name");
+        press("newGroupTab");
+        check(ui.dialog == Dialog.GROUP && ui.groups().size() == 1, "\"+\" makes a group and opens its window");
         EditBox name = ui.field(ExactSelectionController.DialogField.GROUP_NAME);
-        check(name.visible, "the group name field shows");
-        check(!w("modalApply").active, "an empty group name cannot be created");
-        shot("21_group_name");
-        clickWidget(name);
+        check(name.visible && ui.screen.getFocused() == name, "the group's name is focused");
+        shot("20_groups");
         in.typeChars("Town");
         c.waitTick();
-        check(w("modalApply").active, "a typed name enables Create");
         key(InputConstants.KEY_RETURN);
-        check(
-                ui.dialog == Dialog.GROUPS
-                        && ui.groups().size() == 1
-                        && ui.groups().get(0).name().equals("Town"),
-                "Enter creates the group");
-        press("groupRename");
-        check(ui.dialog == Dialog.GROUP_NAME, "Rename asks for a name");
+        check(ui.groups().get(0).name().equals("Town"), "typing replaces the name and Enter saves it");
         clickWidget(name);
         typeInto(name, "City");
-        key(InputConstants.KEY_RETURN);
-        check(ui.groups().get(0).name().equals("City"), "Rename renames");
+        shot("21_group_name");
+        click(ui.groupsWindow.iconRect(2));
+        check(ui.groups().get(0).icon().equals("piston"), "a click on a picture takes it");
         press("groupVisibility");
-        check(!ui.groups().get(0).visible(), "Hide hides the group");
+        check(!ui.groups().get(0).visible(), "the lamp hides the group on the map");
+        press("groupMinimapVisibility");
+        check(!ui.groups().get(0).minimap(), "and on the minimap");
         shot("22_group_hidden");
         press("groupVisibility");
-        check(ui.groups().get(0).visible(), "Show shows it");
-        press("managementClose");
-        check(ui.dialog == Dialog.AREAS, "Back returns to Areas");
+        press("groupMinimapVisibility");
+        check(ui.groups().get(0).visible() && ui.groups().get(0).minimap(), "both switch back on");
+        key(InputConstants.KEY_ESCAPE);
+        check(ui.dialog == Dialog.AREAS, "Esc returns to Areas");
+        check(ui.groups().get(0).name().equals("City"), "leaving the window saved the typed name");
         press("groupAssign");
         shot("23_assign");
         choose(0);
@@ -770,17 +763,21 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.areasWindow.displayedAreas().size() == 1, "the group's tab lists its area");
         shot("24d_group_tab");
         click(ui.areasWindow.tabRect(0));
-        press("manageGroups");
+        Rect tab = ui.areasWindow.tabRect(1);
+        rightClick(tab.x() + 15, tab.y() + 12);
+        check(ui.dialog == Dialog.GROUP, "a right click on the tab opens the group's window");
+        press("groupExport");
+        check(fileToast(ui), "exporting the group reports it");
+        shot("25_group_file");
         press("groupDelete");
-        check(ui.groupsWindow.groupDeleteConfirmation && w("confirm").visible, "Delete asks");
-        shot("25_group_delete");
-        press("cancel");
-        check(!ui.groupsWindow.groupDeleteConfirmation && ui.groups().size() == 1, "Cancel keeps the group");
-        press("groupDelete");
-        press("confirm");
-        check(ui.groups().isEmpty() && ui.areas().get(0).groupId() == null, "Confirm deletes the group, not the area");
+        check(
+                ui.dialog == Dialog.AREAS
+                        && ui.groups().isEmpty()
+                        && ui.areas().get(0).groupId() == null,
+                "Delete removes the group, not the area");
         cmd(InputConstants.KEY_Z);
         check(ui.groups().size() == 1, "undo restores the group");
+        c.runOnClient(mc -> ui.toasts.shown.clear());
     }
 
     void transfer() throws Exception {
@@ -1321,9 +1318,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("autosaveButton");
         shot("75_ru_autosave");
         press("autosaveClose");
-        press("manageGroups");
+        press("newGroupTab");
         shot("76_ru_groups");
-        press("managementClose");
+        key(InputConstants.KEY_ESCAPE);
         key(InputConstants.KEY_ESCAPE);
         key(InputConstants.KEY_R);
         click(600, 60);

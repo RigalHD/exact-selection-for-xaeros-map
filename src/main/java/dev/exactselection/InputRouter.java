@@ -220,7 +220,7 @@ final class InputRouter extends UiPart {
         // Other windows work on what they opened with; an undo would change it behind them.
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS
-                || ui.dialog == Dialog.GROUPS
+                || ui.dialog == Dialog.GROUP
                 || ui.dialog == Dialog.WAYPOINTS;
         if (!editing
                 && undoable
@@ -327,15 +327,15 @@ final class InputRouter extends UiPart {
 
     /** Enter in a text field does what its window is for. */
     private void enterInField(EditBox field) {
-        if ((ui.dialog == Dialog.SIZE
-                        || ui.dialog == Dialog.MOVE
-                        || ui.dialog == Dialog.AREA_NAME
-                        || ui.dialog == Dialog.GROUP_NAME)
+        if ((ui.dialog == Dialog.SIZE || ui.dialog == Dialog.MOVE || ui.dialog == Dialog.AREA_NAME)
                 && ui.modalApply.active) ui.windows.applyDialog();
         else if (ui.dialog == Dialog.AREAS && field == ui.field(DialogField.AREA_NAME))
             ui.areaEdits.commitDraft(
                     ui.autosave.covers(ModSettings.Field.NAME) ? f -> f == ModSettings.Field.NAME : f -> true);
-        else if (ui.dialog == Dialog.CENTER) ui.selectionDialogs.createCenterWaypoint();
+        else if (ui.dialog == Dialog.GROUP) {
+            ui.groupsWindow.commitName();
+            ui.focus(null);
+        } else if (ui.dialog == Dialog.CENTER) ui.selectionDialogs.createCenterWaypoint();
         else if (ui.dialog == Dialog.COLOR && field == ui.field(DialogField.HEX)) ui.colorWindows.applyHexColor();
         else if (ui.dialog == Dialog.WAYPOINTS
                 && field == ui.field(DialogField.RENAME)

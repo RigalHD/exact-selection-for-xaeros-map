@@ -120,6 +120,20 @@ final class AreaWindowChecks {
                             && group.equals(store.state().areas().get(0).groupId()),
                     "The keys did not choose the group from the list");
 
+            // "New group" in the list makes it with the chosen area and opens its window.
+            press(controller, "groupAssign");
+            choose(controller, "exactselection.tab_new_group");
+            require(
+                    window(controller).equals("GROUP")
+                            && store.state().groups().size() == 2
+                            && store.state()
+                                    .groups()
+                                    .get(1)
+                                    .id()
+                                    .equals(store.state().areas().get(0).groupId()),
+                    "The list's new group was not made with the area and opened");
+            press(controller, "managementClose");
+
             // Del removes the chosen areas at once and one Undo brings them back.
             controller.updateVisibility();
             key(controller, InputConstants.KEY_A, InputConstants.MOD_CONTROL);

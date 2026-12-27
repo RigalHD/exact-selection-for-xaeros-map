@@ -82,9 +82,9 @@ public final class ExactSelectionController {
         MOVE,
         CENTER,
         AREAS,
-        GROUPS,
+        /** The window of one group. */
+        GROUP,
         AREA_NAME,
-        GROUP_NAME,
         WAYPOINTS,
         COLOR,
         IMPORT,
@@ -336,6 +336,7 @@ public final class ExactSelectionController {
         areasWindow.createAreaWidgets();
         newAreaWindow.createNewAreaWidgets();
         groupsWindow.createGroupWidgets();
+        areasWindow.createTabWidgets();
         transferWindow.createTransferWidgets();
         waypointsWindow.createWaypointWidgets();
         colorWindows.createColorWidgets();
@@ -865,8 +866,6 @@ public final class ExactSelectionController {
         }
         g.nextStratum();
         hotbar.renderCurrent(g);
-        if (transferWindow.transferFolderButton.visible)
-            PixelIcons.renderIcon(g, PixelIcons.FOLDER, transferWindow.transferFolderButton, Theme.ICON);
         exportWindow.renderPlaceholder(g, screen.getFocused() == exportWindow.folder);
         if (rightClickMenu.quickMenu) rightClickMenu.renderQuickMenu(g, menu, mouseX, mouseY);
         if (dialog != Dialog.NONE && !windows.modal()) {
@@ -909,7 +908,7 @@ public final class ExactSelectionController {
         windows.updateWindowWidgets();
         if (dialog == Dialog.AREA_NAME) newAreaWindow.updateNewAreaWidgets();
         if (dialog == Dialog.AREAS) areasWindow.updateAreaWidgets();
-        if (dialog == Dialog.GROUPS) groupsWindow.updateGroupWidgets();
+        if (dialog == Dialog.GROUP) groupsWindow.updateGroupWidgets();
         windows.layoutDialog();
         selectionTip.update(bridge.exactselection$frame());
         // A hidden field would keep taking the keys meant for the map, such as undo and the tool keys.

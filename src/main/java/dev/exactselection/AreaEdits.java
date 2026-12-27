@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.ModLog.LOG;
 
+import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
@@ -129,6 +130,8 @@ final class AreaEdits extends UiPart {
 
     /** Before the checked areas change or the window closes: autosaved fields are written, the rest dropped. */
     void flushDraft() {
+        // A typed group name is saved on the way out of its window, like an area's properties out of theirs.
+        if (ui.dialog == Dialog.GROUP) ui.groupsWindow.commitName();
         if (areaDraft.isEmpty()) return;
         commitDraft(ui.autosave::covers);
         if (!areaDraft.isEmpty()) {

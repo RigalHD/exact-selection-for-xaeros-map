@@ -23,7 +23,7 @@ import net.minecraft.network.chat.Component;
 
 /** Area exchange files: exporting areas and groups, and the import window. */
 final class TransferWindow extends UiPart {
-    Button areaExportFile, areaImport, groupExport, importOpenFolder, transferFolderButton;
+    Button areaExportFile, areaImport, groupExport, importOpenFolder;
     /** Exchange files listed by the import window, newest first; refreshed each time it opens. */
     List<Path> importFiles = List.of();
     /** Each listed file's date, read when the window opens instead of from disk every frame. */
@@ -224,9 +224,9 @@ final class TransferWindow extends UiPart {
         areaImport = ui.add(
                 new SkinButton(SkinButton.Look.SLOT, Item.BOOK, Component.empty(), button -> openImport(Dialog.AREAS)));
         ui.tip(areaImport, ui.tr("areas_import_tooltip"));
-        groupExport = ui.button("group_export", "group_export_tooltip", this::exportGroupFile);
+        groupExport = ui.add(
+                SkinButton.of(Skin.Kind.NORMAL, Item.PAPER, ui.tr("button_to_file"), button -> exportGroupFile()));
+        ui.tip(groupExport, ui.tr("group_export_tooltip"));
         importOpenFolder = ui.button("import_open_folder", this::openTransferFolder);
-        // Folder icon beside the area and group export buttons: the exchange files, like Open folder in map export.
-        transferFolderButton = ui.iconButton("transfer_folder_tooltip", this::openTransferFolder);
     }
 }

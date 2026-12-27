@@ -55,12 +55,11 @@ final class Windows extends UiPart {
             case AREAS -> ui.areasWindow.window;
             case MOVE -> ui.selectionDialogs.moveWindow;
             case CENTER -> ui.selectionDialogs.centerWindow;
-            case GROUP_NAME -> ui.groupsWindow.nameWindow;
             case AREA_NAME -> ui.newAreaWindow.window;
             case PICKER -> ui.colorWindows.pickerWindow;
             case COLOR -> ui.colorWindows.colorWindow;
             case IMPORT -> ui.transferWindow.importWindow;
-            case GROUPS -> ui.groupsWindow.window;
+            case GROUP -> ui.groupsWindow.window;
             case WAYPOINTS -> ui.waypointsWindow.window;
             case EXPORT -> ui.mapExport.window;
             case NONE -> null;
@@ -68,13 +67,8 @@ final class Windows extends UiPart {
     }
 
     void cancelDialog() {
-        if (ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupDeleteConfirmation) {
-            ui.groupsWindow.cancelGroupDelete();
-            ui.focus(null);
-            return;
-        }
         if (ui.dialog == Dialog.WAYPOINTS) ui.waypointsWindow.dropPending();
-        if (ui.dialog == Dialog.AREAS) ui.areaEdits.flushDraft();
+        ui.areaEdits.flushDraft();
         Window open = window();
         ui.dialog = open == null ? Dialog.NONE : open.returnTo();
         ui.focus(null);
@@ -140,11 +134,6 @@ final class Windows extends UiPart {
 
     /** The shared buttons' labels and states for the open window. */
     void updateWindowWidgets() {
-        if (ui.groupsWindow.groupDeleteConfirmation && ui.dialog == Dialog.GROUPS) {
-            ui.confirm.setMessage(ui.tr("group_delete_confirm_button"));
-            ui.cancel.setMessage(ui.tr("cancel"));
-            ui.confirm.active = ui.groupsWindow.selectedGroup() != null && !ui.loadFailed;
-        }
         ui.tip(ui.managementUndo, ui.hotbar.historyTooltip("undo_tooltip", ui.history.undoLabel()));
         ui.tip(ui.managementRedo, ui.hotbar.historyTooltip("redo_tooltip", ui.history.redoLabel()));
         ui.selectionDialogs.centerCopy.active = ui.state.bounds() != null;
@@ -152,21 +141,14 @@ final class Windows extends UiPart {
                 ui.state.phase() == SelectionState.Phase.SELECTED && ui.waypoints != null;
         ui.managementUndo.active = ui.history.canUndo();
         ui.managementRedo.active = ui.history.canRedo();
-        ui.managementClose.setMessage(ui.tr(
-                ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupsReturnDialog == Dialog.NONE
-                        ? "back_to_map"
-                        : "back"));
+        ui.managementClose.setMessage(ui.tr("back"));
         ui.modalCancel.setMessage(ui.tr("cancel"));
         ui.modalApply.setMessage(ui.tr(
                 ui.dialog == Dialog.AREA_NAME
                         ? ui.newAreaWindow.routeToSave != null ? "route_create_button" : "area_create_button"
-                        : ui.dialog == Dialog.GROUP_NAME
-                                ? ui.groupsWindow.renamingGroup ? "save_name" : "group_create"
-                                : "apply_short"));
+                        : "apply_short"));
         ui.modalApply.active = switch (ui.dialog) {
             case AREA_NAME -> !ui.field(DialogField.NEW_AREA).getValue().trim().isEmpty() && !ui.loadFailed;
-            case GROUP_NAME ->
-                !ui.field(DialogField.GROUP_NAME).getValue().trim().isEmpty() && !ui.loadFailed;
             default -> true;
         };
     }
@@ -178,11 +160,6 @@ final class Windows extends UiPart {
         }
         if (ui.dialog == Dialog.PICKER) {
             ui.colorWindows.applyPicker();
-            return;
-        }
-        if (ui.dialog == Dialog.GROUP_NAME) {
-            if (ui.groupsWindow.renamingGroup) ui.groupsWindow.renameGroup();
-            else ui.groupsWindow.createGroup();
             return;
         }
         try {
@@ -220,10 +197,6 @@ final class Windows extends UiPart {
     }
 
     private void confirmDelete() {
-        if (ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupDeleteConfirmation) {
-            ui.groupsWindow.confirmGroupDelete();
-            return;
-        }
         if (ui.dialog == Dialog.WAYPOINTS) ui.waypointsWindow.confirmPointDelete();
     }
 }

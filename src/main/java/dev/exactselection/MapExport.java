@@ -538,7 +538,15 @@ final class MapExport extends UiPart {
 
     /** The folder's line under the frame, the other folder under it. */
     private int pathY() {
-        return Math.max(4, Math.min(shownView().bottom() + 12, ui.screen.height - 96));
+        int y = Math.max(4, Math.min(shownView().bottom() + 12, ui.screen.height - 96));
+        Rect options = optionsRect();
+        // The choices keep their place; the folder's two lines go under them when they would cross.
+        boolean crosses =
+                y + 30 > options.y() && y < options.bottom() && pathX() + ui.mc.font.width(pathText()) > options.x();
+        if (!crosses) return y;
+        // A low screen has no strip of keys there.
+        int lowest = ui.screen.height - (ui.screen.height < SelectionTip.LOW_SCREEN ? 68 : 96);
+        return Math.max(y, Math.min(options.bottom() + 4, lowest));
     }
 
     private int pathX() {

@@ -17,6 +17,11 @@ final class SelectionDialogs extends UiPart {
 
     final Window sizeWindow = new Window() {
         @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
+        @Override
         int width() {
             return 560;
         }
@@ -74,6 +79,11 @@ final class SelectionDialogs extends UiPart {
 
     final Window moveWindow = new Window() {
         @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
+        @Override
         int width() {
             return 560;
         }
@@ -119,6 +129,11 @@ final class SelectionDialogs extends UiPart {
     };
 
     final Window centerWindow = new Window() {
+        @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
         @Override
         int width() {
             return 560;

@@ -21,6 +21,11 @@ final class MapExport extends UiPart {
 
     final Window window = new Window() {
         @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
+        @Override
         int width() {
             return 560;
         }

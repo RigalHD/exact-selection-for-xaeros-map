@@ -8,6 +8,8 @@
 
 - A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.
 - The panel beside the map gave way to a hotbar at the bottom (tools on the number keys 1–9, undo and redo, blocks or chunks, snapping), a strip above it that says what the keys do now, and a tooltip beside the selection, the contour or the ruler with their numbers; click a line to copy it. Saving, exporting, importing and deleting are reported by messages at the top right, where an exported file can be opened and a deletion undone.
+- The import window opens at the left edge instead of the middle, and the map beside it can still be moved with the right button and zoomed with the wheel.
+- Buttons and text fields in every window have the new dark look.
 
 ### Removed
 

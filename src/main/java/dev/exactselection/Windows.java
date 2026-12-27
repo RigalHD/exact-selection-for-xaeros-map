@@ -5,6 +5,7 @@ import static dev.exactselection.Theme.ACCENT;
 
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
@@ -14,6 +15,11 @@ import net.minecraft.network.chat.Component;
  * describes itself in a {@link Window}; {@link #window()} is the one place that lists them.
  */
 final class Windows extends UiPart {
+    /** A docked window's place: at the left edge, right of the tool's switch. */
+    static final int DOCKED_X = 26, DOCKED_WIDTH = 234;
+
+    private static final int DOCKED_TOP = 75;
+
     Windows(ExactSelectionController ui) {
         super(ui);
     }
@@ -83,9 +89,22 @@ final class Windows extends UiPart {
         ui.focus(null);
     }
 
-    /** Where the open window sits: centred, and never larger than the screen allows. */
+    /** Whether a window in the middle of the screen makes the map wait. */
+    boolean modal() {
+        Window open = window();
+        return open != null && open.mode() == Window.Mode.MODAL;
+    }
+
+    /** Where the open window sits, never larger than the screen allows: docked at the left, or else centred. */
     Rect dialogRect() {
         Window open = window();
+        if (open != null && open.mode() == Window.Mode.DOCKED) {
+            // The hotbar stands to the right of a docked window or is hidden, so the window may reach the bottom.
+            int bottom = ui.screen.height - 4;
+            int height = Math.min(open.height(), bottom - 4);
+            int y = Math.max(4, Math.min(DOCKED_TOP, bottom - height));
+            return new Rect(DOCKED_X, y, Math.min(open.width(), ui.screen.width - DOCKED_X - 4), height);
+        }
         int width = Math.min(open == null ? 560 : open.width(), ui.screen.width - 20);
         int height = open == null ? 0 : Math.min(open.height(), ui.screen.height - 16);
         return new Rect((ui.screen.width - width) / 2, (ui.screen.height - height) / 2, width, height);
@@ -103,7 +122,7 @@ final class Windows extends UiPart {
         ui.confirm = ui.button("confirm", this::confirmDelete);
         ui.cancel = ui.button("cancel", this::cancelDialog);
         for (DialogField kind : DialogField.values()) {
-            EditBox field = new EditBox(ui.mc.font, 0, 0, 100, 18, Component.empty());
+            EditBox field = new SkinField(ui.mc.font, Component.empty());
             field.setMaxLength(kind.maxLength);
             if (kind == DialogField.HEX) field.setHint(Component.literal("#RRGGBB"));
             ui.dialogFields[kind.ordinal()] = field;
@@ -194,10 +213,17 @@ final class Windows extends UiPart {
         Rect r = dialogRect();
         int x = r.x(), y = r.y(), w = r.width(), h = r.height();
         g.nextStratum();
+        Window open = window();
+        if (open.mode() == Window.Mode.DOCKED) {
+            Skin.window(g, x, y, w, h);
+            Font font = ui.mc.font;
+            g.text(font, ui.tr(open.title()), x + 8, y + 9, Skin.TITLE, true);
+            open.render(g, r);
+            return;
+        }
         g.fill(0, 0, ui.screen.width, ui.screen.height, 0xC0080D12);
         g.fill(x, y, x + w, y + h, 0xFF141E29);
         g.outline(x, y, w, h, Theme.BORDER);
-        Window open = window();
         if (open.titleOnLeft()) g.text(ui.mc.font, ui.tr(open.title()), x + 12, y + 12, ACCENT);
         else g.centeredText(ui.mc.font, ui.tr(open.title()), x + w / 2, y + 10, ACCENT);
         open.render(g, r);

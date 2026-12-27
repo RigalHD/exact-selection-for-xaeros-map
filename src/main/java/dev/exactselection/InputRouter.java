@@ -33,6 +33,20 @@ final class InputRouter extends UiPart {
         super(ui);
     }
 
+    /** A press on the open window: on one of its widgets, else on the window itself. */
+    private void clickWindow(MouseButtonEvent event, boolean twice) {
+        for (AbstractWidget widget : ui.widgets) {
+            if (widget.visible && widget.mouseClicked(event, twice)) {
+                // The click may have closed the widget's own window.
+                ui.updateVisibility();
+                if (widget.visible) ui.focus(widget);
+                return;
+            }
+        }
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT)
+            ui.windows.window().click(event, ui.windows.dialogRect());
+    }
+
     boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         ui.shiftDown = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
         ui.altDown = (event.modifiers() & InputConstants.MOD_ALT) != 0;
@@ -40,19 +54,8 @@ final class InputRouter extends UiPart {
         boolean left = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
         // Messages lie over everything, windows included.
         if (ui.toasts.click(event.x(), event.y(), left)) return true;
-        if (ui.dialog != Dialog.NONE) {
-            for (AbstractWidget widget : ui.widgets) {
-                if (widget.visible && widget.mouseClicked(event, twice)) {
-                    // The click may have closed the widget's own window.
-                    ui.updateVisibility();
-                    if (widget.visible) ui.focus(widget);
-                    return true;
-                }
-            }
-            if (left) {
-                Rect r = ui.windows.dialogRect();
-                ui.windows.window().click(event, r);
-            }
+        if (ui.windows.modal()) {
+            clickWindow(event, twice);
             return true;
         }
         if (ui.hotbar.toggle.mouseClicked(event, twice)) return true;
@@ -73,6 +76,12 @@ final class InputRouter extends UiPart {
             }
             return true;
         }
+        if (ui.dialog != Dialog.NONE) {
+            // Beside a docked window the right button still moves the map; the left one starts nothing on it.
+            if (!ui.mapFree(event.x(), event.y())) clickWindow(event, twice);
+            else if (!left) ui.mapPointer.pressMap(event, twice);
+            return true;
+        }
         ui.focus(null);
         if (ui.overNativeWidget(event.x(), event.y())) return false;
         return ui.mapPointer.pressMap(event, twice);
@@ -84,6 +93,7 @@ final class InputRouter extends UiPart {
             // A right click that did not pan the map opens the quick actions of the selection or saved area under it.
             if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) < 4
                     && ui.enabled()
+                    && ui.dialog == Dialog.NONE
                     && ui.rightClickMenu.openQuickMenu(ui.checkedFrame(), event.x(), event.y())) return true;
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
@@ -115,7 +125,9 @@ final class InputRouter extends UiPart {
         ui.rightClickMenu.closeMenu();
         int step = vertical > 0 ? 1 : vertical < 0 ? -1 : 0;
         if (ui.dialog != Dialog.NONE) {
-            scrollWindow(step);
+            // Beside a docked window the wheel zooms the map, which Xaero does with what is not taken here.
+            if (ui.mapFree(x, y)) return false;
+            if (!ui.overInterface(x, y)) scrollWindow(step);
             return true;
         }
         // The wheel over the interface must not zoom the map under it.
@@ -175,7 +187,7 @@ final class InputRouter extends UiPart {
             } else if (!ui.rightClickMenu.quickMenu && ui.hotbar.canSave()) ui.hotbar.quickSave();
             return true;
         }
-        if (ui.dialog == Dialog.NONE && !editing && !ui.rightClickMenu.quickMenu && pressSlot(event)) return true;
+        if (!ui.windows.modal() && !editing && !ui.rightClickMenu.quickMenu && pressSlot(event)) return true;
         // Other windows work on what they opened with; an undo would change it behind them.
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS

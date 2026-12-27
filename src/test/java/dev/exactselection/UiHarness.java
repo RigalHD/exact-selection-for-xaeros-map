@@ -311,8 +311,16 @@ final class UiHarness {
     static void checkLayout(ExactSelectionController controller) throws Exception {
         call(controller, "layoutDialog");
         int[] rect = dialogRect(controller);
+        // The hotbar and the tool's switch stand outside the window, which only a docked one leaves shown.
+        Hotbar hotbar = (Hotbar) get(controller, "hotbar");
+        Rect bar = hotbar.bar;
         List<AbstractWidget> visible = ((List<?>) get(controller, "widgets"))
-                .stream().map(AbstractWidget.class::cast).filter(w -> w.visible).toList();
+                .stream()
+                        .map(AbstractWidget.class::cast)
+                        .filter(w -> w.visible && w != hotbar.toggle)
+                        .filter(w -> bar == null || !bar.contains(w.getX(), w.getY()))
+                        .toList();
+        if (bar != null) require(bar.x() >= rect[0] + rect[2], "The window lies over the hotbar: " + bar);
         for (AbstractWidget widget : visible) {
             require(
                     widget.getX() >= rect[0]

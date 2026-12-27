@@ -368,6 +368,7 @@
   "exactselection.hint_save": "save",
   "exactselection.hint_actions": "actions",
   "exactselection.hint_cancel": "cancel",
+  "exactselection.hint_close": "close",
   "exactselection.hint_first_knot": "first point",
   "exactselection.hint_right_angle": "right angle",
   "exactselection.hint_remove_knot": "remove point",

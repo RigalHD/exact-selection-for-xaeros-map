@@ -366,10 +366,8 @@ public final class ExactSelectionController {
     }
 
     /** The position and size of every button come from its window's layout. */
-    private Button addButton(Component label, String tooltipKey, Runnable action) {
-        Button result = Button.builder(label, button -> action.run())
-                .bounds(0, 0, 100, 18)
-                .build();
+    private SkinButton addButton(Component label, String tooltipKey, Runnable action) {
+        SkinButton result = new SkinButton(SkinButton.Look.BUTTON, null, label, button -> action.run());
         if (tooltipKey != null) result.setTooltip(Tooltip.create(tr(tooltipKey)));
         widgets.add(result);
         return result;
@@ -385,19 +383,19 @@ public final class ExactSelectionController {
         widget.setTooltip(Tooltip.create(text));
     }
 
-    Button button(String key, Runnable action) {
+    SkinButton button(String key, Runnable action) {
         return addButton(tr(key), null, action);
     }
 
-    Button button(String key, String tooltipKey, Runnable action) {
+    SkinButton button(String key, String tooltipKey, Runnable action) {
         return addButton(tr(key), tooltipKey, action);
     }
 
-    Button iconButton(String tooltipKey, Runnable action) {
+    SkinButton iconButton(String tooltipKey, Runnable action) {
         return addButton(Component.empty(), tooltipKey, action);
     }
 
-    Button arrowButton(String arrow, Runnable action) {
+    SkinButton arrowButton(String arrow, Runnable action) {
         return addButton(Component.literal(arrow), null, action);
     }
 
@@ -423,8 +421,15 @@ public final class ExactSelectionController {
         return state.enabled();
     }
 
+    /** Whether the map must not zoom: a window waits in the middle, or the pointer is over a window. */
     public boolean confirmationOpen() {
-        return dialog != Dialog.NONE;
+        return dialog != Dialog.NONE && !mapFree(lastMouseX, lastMouseY);
+    }
+
+    /** Whether the pointer is on the map itself: no window covers it or makes it wait. */
+    boolean mapFree(double x, double y) {
+        return dialog == Dialog.NONE
+                || !windows.modal() && !windows.dialogRect().contains(x, y) && !overInterface(x, y);
     }
 
     public boolean coordinateFieldFocused() {
@@ -702,9 +707,9 @@ public final class ExactSelectionController {
         }
         MapBridge.Frame frame = checkedFrame();
         toasts.tick(mouseX, mouseY);
-        if (frame != null && enabled() && dragging && waypointsWindow.pending == null && dialog == Dialog.NONE)
+        if (frame != null && dragging && waypointsWindow.pending == null && !windows.modal())
             bridge.exactselection$pan(mouseX - lastMouseX, mouseY - lastMouseY);
-        if (frame != null && dialog == Dialog.NONE) hotbar.expireMessage();
+        if (frame != null && !windows.modal()) hotbar.expireMessage();
         mapPointer.followPointer(frame, mouseX, mouseY);
         if (frame != null) {
             polygonTool.trackPolygonCursor(frame, mouseX, mouseY);
@@ -828,8 +833,7 @@ public final class ExactSelectionController {
     private void drawInterface(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         MapBridge.Frame frame = checkedFrame();
         updateVisibility();
-        boolean main = enabled() && frame != null && dialog == Dialog.NONE;
-        if (main) {
+        if (enabled() && frame != null && !windows.modal()) {
             g.nextStratum();
             hotbar.render(g);
             selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));

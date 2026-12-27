@@ -758,6 +758,27 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("areaImport");
         check(ui.dialog == Dialog.IMPORT, "Import opens");
         shot("27_import");
+        // The window is docked: the wheel and the right button still work on the map beside it.
+        double wide = sx(100) - sx(0);
+        at(600, 200);
+        in.scroll(1);
+        c.waitTicks(40);
+        check(sx(100) - sx(0) > wide, "the wheel zooms the map beside the window");
+        double origin = sx(0);
+        at(600, 200);
+        in.holdMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        c.waitTick();
+        at(650, 200);
+        c.waitTicks(2);
+        in.releaseMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        c.waitTick();
+        pause();
+        check(sx(0) > origin + 20, "the right button moves the map beside the window");
+        check(ui.dialog == Dialog.IMPORT && !ui.rightClickMenu.quickMenu, "the window stays open");
+        shot("27b_map_moved");
+        at(600, 200);
+        in.scroll(-1);
+        c.waitTicks(40);
         int areasBefore = ui.areas().size();
         click(rect()[0] + 60, rect()[1] + 58);
         c.waitTick();

@@ -30,6 +30,11 @@ final class ColorWindows extends UiPart {
 
     final Window pickerWindow = new Window() {
         @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
+        @Override
         int width() {
             return 420;
         }
@@ -73,6 +78,11 @@ final class ColorWindows extends UiPart {
     };
 
     final Window colorWindow = new Window() {
+        @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
         @Override
         int width() {
             return 420;

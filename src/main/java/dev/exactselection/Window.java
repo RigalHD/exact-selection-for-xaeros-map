@@ -9,6 +9,20 @@ import net.minecraft.client.input.MouseButtonEvent;
  * places, draws and does with a click or the wheel. Each part of the interface describes its own windows.
  */
 abstract class Window {
+    /** How the window shares the screen with the map. */
+    enum Mode {
+        /** At the left edge; the map beside it can be moved and zoomed. */
+        DOCKED,
+        /** Drawn over the map itself, without a frame of its own. */
+        ON_MAP,
+        /** In the middle; the map is dimmed and waits. */
+        MODAL
+    }
+
+    Mode mode() {
+        return Mode.DOCKED;
+    }
+
     /** The size the window wants; {@link Windows#dialogRect} fits it to the screen. */
     abstract int width();
 

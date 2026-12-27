@@ -29,6 +29,11 @@ final class NewAreaWindow extends UiPart {
 
     final Window window = new Window() {
         @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
+        @Override
         int width() {
             return 420;
         }

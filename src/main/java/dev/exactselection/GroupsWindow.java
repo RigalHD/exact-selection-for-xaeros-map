@@ -41,6 +41,11 @@ final class GroupsWindow extends UiPart {
 
     final Window nameWindow = new Window() {
         @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
+        @Override
         int width() {
             return 420;
         }
@@ -83,6 +88,11 @@ final class GroupsWindow extends UiPart {
     };
 
     final Window chooserWindow = new Window() {
+        @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
         @Override
         int width() {
             return 420;
@@ -141,6 +151,11 @@ final class GroupsWindow extends UiPart {
     };
 
     final Window window = new Window() {
+        @Override
+        Mode mode() {
+            return Mode.MODAL;
+        }
+
         @Override
         int width() {
             return 760;

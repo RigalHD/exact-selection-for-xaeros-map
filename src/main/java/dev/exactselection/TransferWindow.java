@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -35,7 +36,7 @@ final class TransferWindow extends UiPart {
     final Window importWindow = new Window() {
         @Override
         int width() {
-            return 560;
+            return Windows.DOCKED_WIDTH;
         }
 
         @Override
@@ -46,11 +47,6 @@ final class TransferWindow extends UiPart {
         @Override
         String title() {
             return "import_title";
-        }
-
-        @Override
-        boolean titleOnLeft() {
-            return true;
         }
 
         @Override
@@ -67,8 +63,8 @@ final class TransferWindow extends UiPart {
         void layout(Rect r, int buttonY) {
             int x = r.x(), y = r.y(), w = r.width(), h = r.height();
             importScroll = Math.min(importScroll, Math.max(0, importFiles.size() - importRows(r.height())));
-            place(ui.managementClose, x + w - 82, y + 7, 70, 18);
-            place(importOpenFolder, x + 12, y + h - 28, 150, 18);
+            place(ui.managementClose, x + w - 68, y + 4, 60, 18);
+            place(importOpenFolder, x + 8, y + h - 26, w - 16, 18);
         }
 
         @Override
@@ -189,34 +185,24 @@ final class TransferWindow extends UiPart {
     }
 
     void renderImportDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        g.text(
-                ui.mc.font,
-                ui.mc.font.plainSubstrByWidth(ui.tr("import_hint").getString(), w - 24),
-                x + 12,
-                y + 32,
-                Theme.TEXT_MUTED);
+        Font font = ui.mc.font;
+        g.text(font, Skin.fit(font, ui.tr("import_hint").getString(), w - 16), x + 8, y + 32, Theme.TEXT_MUTED);
         int rows = importRows(h);
-        g.fill(x + 10, y + 46, x + w - 10, y + 48 + rows * 20, Theme.LIST_BACKGROUND);
-        if (importFiles.isEmpty()) g.text(ui.mc.font, ui.tr("import_empty"), x + 16, y + 54, Theme.TEXT_MUTED);
+        g.fill(x + 8, y + 46, x + w - 8, y + 48 + rows * 20, Theme.LIST_BACKGROUND);
+        if (importFiles.isEmpty()) g.text(font, ui.tr("import_empty"), x + 12, y + 54, Theme.TEXT_MUTED);
         for (int i = 0; i < rows && i + importScroll < importFiles.size(); i++) {
             Path file = importFiles.get(i + importScroll);
             int rowY = y + 48 + i * 20;
             String when = importDates.getOrDefault(file, "");
-            g.text(
-                    ui.mc.font,
-                    ui.mc.font.plainSubstrByWidth(file.getFileName().toString(), w - 150),
-                    x + 16,
-                    rowY + 6,
-                    -1);
-            g.text(ui.mc.font, when, x + w - 16 - ui.mc.font.width(when), rowY + 6, Theme.TEXT_MUTED);
+            int dateWidth = font.width(when);
+            g.text(font, Skin.fit(font, file.getFileName().toString(), w - 30 - dateWidth), x + 12, rowY + 6, -1);
+            g.text(font, when, x + w - 12 - dateWidth, rowY + 6, Theme.TEXT_MUTED);
         }
-        if (!ui.message.isEmpty())
-            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 190), x + 172, y + h - 23, Theme.WARNING);
     }
 
     void clickImportRow(MouseButtonEvent event, int x, int y, int w, int h) {
         int rows = importRows(h);
-        if (event.x() >= x + 10 && event.x() < x + w - 10 && event.y() >= y + 48 && event.y() < y + 48 + rows * 20) {
+        if (event.x() >= x + 8 && event.x() < x + w - 8 && event.y() >= y + 48 && event.y() < y + 48 + rows * 20) {
             int index = importScroll + (int) ((event.y() - y - 48) / 20);
             if (index < importFiles.size()) importFile(importFiles.get(index));
         }

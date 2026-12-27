@@ -1,6 +1,7 @@
 package dev.exactselection;
 
 import static dev.exactselection.AreaChecks.*;
+import static dev.exactselection.DockChecks.*;
 import static dev.exactselection.GestureChecks.*;
 import static dev.exactselection.PanelChecks.*;
 import static dev.exactselection.PolygonChecks.*;
@@ -334,5 +335,11 @@ class ManagementUiTest {
     @Order(30)
     void groups() throws Exception {
         checkGroups(controller, map, store, minimapStore, selection, directory, context);
+    }
+
+    @Test
+    @Order(31)
+    void dockedWindow() throws Exception {
+        checkDockedImport(controller, map);
     }
 }

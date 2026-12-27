@@ -60,7 +60,7 @@ final class MapPointer extends UiPart {
     private void pressLeft(MapBridge.Frame frame, MouseButtonEvent event, boolean twice) {
         vertexOnClick = false;
         // Typed coordinates hold the map back until they are applied or dropped, so a click says why.
-        if (ui.dirty) ui.say(ui.selectionPanel.compact ? "coordinates_pending" : "coordinates_pending_apply");
+        if (ui.dirty) ui.say("coordinates_pending");
         if (ui.dirty || ui.holding()) return;
         pressX = event.x();
         pressY = event.y();
@@ -215,7 +215,7 @@ final class MapPointer extends UiPart {
             ui.syncFields();
             ui.updateSelection();
         } catch (IllegalArgumentException e) {
-            ui.say("invalid_coordinates");
+            ui.sayError("invalid_coordinates");
         }
     }
 

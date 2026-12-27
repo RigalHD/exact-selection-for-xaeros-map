@@ -14,6 +14,21 @@ import xaero.map.controls.ControlsRegister;
 
 /** Mouse and keyboard from Xaero's screen: each event goes to the window, panel or map tool it belongs to. */
 final class InputRouter extends UiPart {
+    private static final int[] SLOT_KEYS = {
+        InputConstants.KEY_1,
+        InputConstants.KEY_2,
+        InputConstants.KEY_3,
+        InputConstants.KEY_4,
+        InputConstants.KEY_5,
+        InputConstants.KEY_6,
+        InputConstants.KEY_7,
+        InputConstants.KEY_8,
+        InputConstants.KEY_9
+    };
+
+    /** Set while the key that pressed a button is held: its character is not for a text field. */
+    private boolean swallowChar;
+
     InputRouter(ExactSelectionController ui) {
         super(ui);
     }
@@ -22,6 +37,9 @@ final class InputRouter extends UiPart {
         ui.shiftDown = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
         ui.altDown = (event.modifiers() & InputConstants.MOD_ALT) != 0;
         ui.checkedFrame();
+        boolean left = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
+        // Messages lie over everything, windows included.
+        if (ui.toasts.click(event.x(), event.y(), left)) return true;
         if (ui.dialog != Dialog.NONE) {
             for (AbstractWidget widget : ui.widgets) {
                 if (widget.visible && widget.mouseClicked(event, twice)) {
@@ -31,13 +49,13 @@ final class InputRouter extends UiPart {
                     return true;
                 }
             }
-            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            if (left) {
                 Rect r = ui.windows.dialogRect();
                 ui.windows.window().click(event, r);
             }
             return true;
         }
-        if (ui.selectionPanel.toggle.mouseClicked(event, twice)) return true;
+        if (ui.hotbar.toggle.mouseClicked(event, twice)) return true;
         if (!ui.enabled()) return false;
         if (ui.rightClickMenu.quickMenu) {
             for (Button item : ui.rightClickMenu.quickMenuButtons())
@@ -45,13 +63,12 @@ final class InputRouter extends UiPart {
             ui.rightClickMenu.closeMenu();
             return true;
         }
-        if (ui.selectionPanel.overPanel(event.x(), event.y())) {
+        if (ui.overInterface(event.x(), event.y())) {
             ui.focus(null);
-            for (AbstractWidget widget : ui.widgets) {
-                if (widget != ui.selectionPanel.toggle && widget.visible && widget.mouseClicked(event, twice)) {
-                    ui.updateVisibility();
-                    if (ui.enabled() && ui.waypointsWindow.pending == null && widget.visible) ui.focus(widget);
-                    break;
+            // A slot keeps no focus: Enter must go on meaning what the strip says.
+            if (!ui.selectionTip.click(event.x(), event.y(), left)) {
+                for (AbstractWidget widget : ui.widgets) {
+                    if (widget != ui.hotbar.toggle && widget.visible && widget.mouseClicked(event, twice)) break;
                 }
             }
             return true;
@@ -101,13 +118,8 @@ final class InputRouter extends UiPart {
             scrollWindow(step);
             return true;
         }
-        if (!ui.enabled() || !ui.selectionPanel.overPanel(x, y)) return false;
-        if (!ui.selectionPanel.compact && step != 0) {
-            ui.selectionPanel.panelScroll =
-                    scrolled(ui.selectionPanel.panelScroll, step * 20, ui.selectionPanel.maxPanelScroll(), 0);
-            ui.selectionPanel.layoutMainPanel();
-        }
-        return true;
+        // The wheel over the interface must not zoom the map under it.
+        return ui.overInterface(x, y);
     }
 
     private void scrollWindow(int step) {
@@ -120,6 +132,7 @@ final class InputRouter extends UiPart {
     }
 
     void keyReleased(KeyEvent event) {
+        swallowChar = false;
         ui.shiftDown = event.key() != InputConstants.KEY_LSHIFT
                 && event.key() != InputConstants.KEY_RSHIFT
                 && (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
@@ -153,10 +166,16 @@ final class InputRouter extends UiPart {
             ui.polygonTool.removeLastPolygonPoint();
             return true;
         }
-        if (ui.polygonTool.mode && !ui.holding() && ui.dialog == Dialog.NONE && !editing && enter) {
-            ui.polygonTool.finishPolygon();
+        boolean onButton = ui.screen.getFocused() instanceof AbstractWidget focused && ui.widgets.contains(focused);
+        if (ui.dialog == Dialog.NONE && !onButton && enter) {
+            boolean closing = ui.polygonTool.mode
+                    && (!ui.polygonTool.draft.isEmpty() || ui.state.phase() != SelectionState.Phase.SELECTED);
+            if (closing) {
+                if (!ui.holding()) ui.polygonTool.finishPolygon();
+            } else if (!ui.rightClickMenu.quickMenu && ui.hotbar.canSave()) ui.hotbar.quickSave();
             return true;
         }
+        if (ui.dialog == Dialog.NONE && !editing && !ui.rightClickMenu.quickMenu && pressSlot(event)) return true;
         // Other windows work on what they opened with; an undo would change it behind them.
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS
@@ -183,19 +202,14 @@ final class InputRouter extends UiPart {
         if (!editing && ui.dialog == Dialog.NONE) {
             // Each key presses its button, so it follows the same rules for when that is available.
             Button bound = ToolKeys.POLYGON.matches(event)
-                    ? ui.selectionPanel.polygonModeButton
+                    ? ui.hotbar.polygonModeButton
                     : ToolKeys.RULER.matches(event)
-                            ? ui.selectionPanel.rulerButton
+                            ? ui.hotbar.rulerButton
                             : ToolKeys.AREAS.matches(event)
-                                    ? ui.selectionPanel.areasButton
-                                    : ToolKeys.UNITS.matches(event) ? ui.selectionPanel.chunkMode : null;
+                                    ? ui.hotbar.areasButton
+                                    : ToolKeys.UNITS.matches(event) ? ui.hotbar.chunkMode : null;
             if (bound != null) {
-                if (bound.active) {
-                    bound.onPress(event);
-                    // The compact panel has no units button to show the new value.
-                    if (bound == ui.selectionPanel.chunkMode)
-                        ui.message = ui.selectionPanel.chunkMode.getMessage().getString();
-                }
+                if (bound.active) press(bound, event);
                 return true;
             }
         }
@@ -210,6 +224,25 @@ final class InputRouter extends UiPart {
             widget.keyPressed(event);
         }
         return true;
+    }
+
+    /** The number keys press the hotbar's slots. */
+    private boolean pressSlot(KeyEvent event) {
+        int modifiers = InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER | InputConstants.MOD_ALT;
+        if ((event.modifiers() & modifiers) != 0) return false;
+        for (int i = 0; i < SLOT_KEYS.length; i++) {
+            if (event.key() != SLOT_KEYS[i]) continue;
+            Button slot = ui.hotbar.slots.get(i);
+            if (slot.active) press(slot, event);
+            return true;
+        }
+        return false;
+    }
+
+    /** A key that opens a window must not type its own character into the field the window focuses. */
+    private void press(Button button, KeyEvent event) {
+        button.onPress(event);
+        swallowChar = true;
     }
 
     /**
@@ -271,6 +304,10 @@ final class InputRouter extends UiPart {
 
     boolean charTyped(CharacterEvent event) {
         if (!ui.enabled()) return false;
+        if (swallowChar) {
+            swallowChar = false;
+            return true;
+        }
         if (ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field)) field.charTyped(event);
         return true;
     }

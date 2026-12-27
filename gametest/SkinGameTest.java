@@ -135,7 +135,7 @@ public class SkinGameTest implements FabricClientGameTest {
                             Skin.Tip.Line.value(Component.literal("Периметр"), "448"),
                             Skin.Tip.Line.GAP,
                             Skin.Tip.Line.note(Component.literal("Enter — сохранить"), Skin.GREEN)));
-            tip.draw(g, font, 470, 160, tip.width(font));
+            tip.draw(g, font, 470, 160, tip.width(font), -2);
             Skin.mapLabel(g, font, "Порт", 520, 240, 0xFF8CC0FF, false);
             Skin.mapLabel(g, font, "Рынок", 580, 240, 0xFFFF8FC8, true);
             Skin.hints(

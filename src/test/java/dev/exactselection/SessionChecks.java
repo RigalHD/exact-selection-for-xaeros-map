@@ -37,12 +37,12 @@ final class SessionChecks {
             selection.setGeometry(new RectangleGeometry(new SelectionBounds(80, -120, 240, 80)));
             call(controller, "syncFields");
             call(controller, "updateVisibility");
-            require(((Button) get(controller, "quickSave")).visible, "Ready selection has no quick save");
+            require((boolean) call(controller, "canSave"), "Ready selection has no quick save");
             require(
                     get(get(get(controller, "undo"), "tooltip"), "tooltip") != null
                             && get(get(get(controller, "redo"), "tooltip"), "tooltip") != null,
                     "History arrows need tooltips even with no history");
-            press(controller, "quickSave");
+            key(controller, InputConstants.KEY_RETURN, 0);
             require(
                     window(controller).equals("AREA_NAME") && get(controller, "newAreaGroupId") == null,
                     "Quick save did not start with no group");
@@ -150,15 +150,13 @@ final class SessionChecks {
             row(controller, store.state().areas().size() - 1, false);
             press(controller, "editShapeButton");
             require(
-                    selection.source().equals(added.id()) && !((Button) get(controller, "quickSave")).active,
+                    selection.source().equals(added.id()) && !(boolean) call(controller, "canSave"),
                     "Edit did not link the saved area or unchanged geometry can be applied");
             require(
-                    ((Button) get(controller, "quickSave"))
-                            .getMessage()
-                            .getString()
-                            .equals(Component.translatable("exactselection.quick_apply")
-                                    .getString()),
-                    "Editing button is not labelled Apply");
+                    ((Component) call(controller, "toolName")).getString().contains("tool_edit"),
+                    "The hints do not name the area whose borders are edited");
+            // The message about the saved area lies where the next clicks go; it is gone a few seconds later.
+            ((Toasts) get(controller, "toasts")).shown.clear();
             clickMap(controller, 400, 60, InputConstants.MOD_CONTROL);
             require(selection.geometry() instanceof RectangleGeometry, "Stationary Ctrl click converted a rectangle");
             clickMap(controller, 480, 60, 0);
@@ -173,7 +171,7 @@ final class SessionChecks {
                             && selection.geometry().vertices().size() == 5
                             && selection.source().equals(added.id()),
                     "Rectangle side insertion did not retain its editing source");
-            press(controller, "quickSave");
+            key(controller, InputConstants.KEY_RETURN, 0);
             require(
                     store.state().areas().getLast().geometry().equals(selection.geometry()),
                     "Apply did not save the linked area");
@@ -293,7 +291,7 @@ final class SessionChecks {
 
             // Editing an area during a two-click selection ends that selection, so nothing stays blocked.
             ExactSelectionController editing = toolOn(map, bridge, minecraft, directory, context, true, "preview");
-            mapClick(editing, 100, 300, left);
+            mapClick(editing, 100, 280, left);
             require(
                     ((SelectionState) get(editing, "state")).phase() == SelectionState.Phase.PREVIEW,
                     "First click did not start a selection");
@@ -305,7 +303,7 @@ final class SessionChecks {
             require(get(editing, "gesture") == null, "Editing an area left the two-click selection open");
             require(
                     (boolean) call(editing, "canExportSelection")
-                            && ((Button) get(editing, "selectionExportButton")) != null,
+                            && ((Button) get(editing, "selectionExportButton")).active,
                     "Export stays blocked after editing");
             mapClick(editing, 340, 200, right);
             require((boolean) get(editing, "quickMenu"), "The right-click menu stays blocked after editing");
@@ -316,7 +314,7 @@ final class SessionChecks {
 
             // Undo from a window can replace the preview as well.
             ExactSelectionController undone = toolOn(map, bridge, minecraft, directory, context, true, "preview-undo");
-            mapClick(undone, 100, 300, left);
+            mapClick(undone, 100, 280, left);
             mapClick(undone, 120, 320, left);
             mapClick(undone, 500, 320, left);
             require(get(undone, "gesture") instanceof MapGesture.Corners, "Third click did not start a new selection");
@@ -333,19 +331,12 @@ final class SessionChecks {
             press(ruler, "editShapeButton");
             require(!(boolean) get(ruler(ruler), "mode"), "Editing an area left the ruler on");
 
-            // Typed coordinates survive collapsing the panel; a map click they hold back says why, and Esc releases it.
+            // A map click held back by typed coordinates says why, and Esc releases it.
             ExactSelectionController typed = toolOn(map, bridge, minecraft, directory, context, true, "typed");
-            set(typed, "compact", false);
-            call(typed, "layoutMainPanel");
             call(typed, "updateVisibility");
             ((EditBox[]) get(typed, "fields"))[0].setValue("5");
             require((boolean) get(typed, "dirty"), "Typing did not mark the fields");
-            press(typed, "panelModeButton");
-            call(typed, "updateVisibility");
-            require(
-                    (boolean) get(typed, "dirty") && "5".equals(((EditBox[]) get(typed, "fields"))[0].getValue()),
-                    "Collapsing lost the typed coordinates");
-            mapClick(typed, 100, 300, left);
+            mapClick(typed, 100, 280, left);
             require(
                     ((String) get(typed, "message")).contains("coordinates_pending"),
                     "A held-back map click does not say why");
@@ -353,7 +344,7 @@ final class SessionChecks {
                     ((SelectionState) get(typed, "state")).phase() == SelectionState.Phase.READY,
                     "A map click ignored typed coordinates");
             key(typed, InputConstants.KEY_ESCAPE, 0);
-            mapClick(typed, 100, 300, left);
+            mapClick(typed, 100, 280, left);
             require(
                     ((SelectionState) get(typed, "state")).phase() == SelectionState.Phase.PREVIEW,
                     "Esc did not release the map");
@@ -496,7 +487,7 @@ final class SessionChecks {
             ExactSelectionController kept = toolOn(map, screen, minecraft, directory, context, true, "reopen");
             SelectionState keptState = (SelectionState) get(kept, "state");
             SavedAreaStore keptStore = (SavedAreaStore) get(kept, "areaStore");
-            mapClick(kept, 100, 300, left);
+            mapClick(kept, 100, 280, left);
             mapClick(kept, 150, 340, left);
             SelectionBounds bounds = keptState.bounds();
             kept.mouseClicked(new MouseButtonEvent(120, 320, new MouseButtonInfo(left, 0)), false);
@@ -593,7 +584,7 @@ final class SessionChecks {
             // Undo waits while a window works on the selection it opened with.
             ExactSelectionController modal = toolOn(map, bridge, minecraft, directory, context, true, "modal-undo");
             SelectionState modalState = (SelectionState) get(modal, "state");
-            mapClick(modal, 100, 300, left);
+            mapClick(modal, 100, 280, left);
             mapClick(modal, 150, 340, left);
             call(modal, "updateVisibility");
             call(modal, "quickSave");
@@ -641,7 +632,7 @@ final class SessionChecks {
                     "The damaged file was not put back");
             call(damaged, "cancelDialog");
 
-            // The export button keeps its tooltip through a window resize.
+            // The offer to open an exported picture survives a window resize.
             ExactSelectionController resized = toolOn(map, bridge, minecraft, directory, context, true, "tooltip");
             Method completed = declared("exportCompleted", AreaExportService.Result.class);
             completed.invoke(
@@ -650,7 +641,7 @@ final class SessionChecks {
             resized.updateVisibility();
             set(map, "children", new ArrayList<>());
             resized.init();
-            require(exportTooltipSet(resized), "The export button lost its tooltip on a resize");
+            require(fileToast(resized) != null, "The offer to open the picture was lost on a resize");
 
             // A default name skips numbers still in use.
             ExactSelectionController naming = toolOn(map, bridge, minecraft, directory, context, true, "names");
@@ -694,22 +685,9 @@ final class SessionChecks {
                 Language.inject(language);
             }
 
-            // Typed coordinates in the expanded panel: a click on the map says why it is held back.
-            ExactSelectionController typed = toolOn(map, bridge, minecraft, directory, context, true, "typed-expanded");
-            set(typed, "compact", false);
-            call(typed, "layoutMainPanel");
-            call(typed, "updateVisibility");
-            ((EditBox[]) get(typed, "fields"))[0].setValue("5");
-            mapClick(typed, 500, 320, left);
-            require(
-                    get(typed, "message").toString().contains("coordinates_pending_apply"),
-                    "A held-back click in the expanded panel says nothing");
-
             // The map key closes the map with the tool on, unless a text field or a window takes the key.
             RecordingBridge closing = new RecordingBridge(bridge);
             ExactSelectionController closer = toolOn(map, closing, minecraft, directory, context, true, "map-key");
-            set(closer, "compact", false);
-            call(closer, "layoutMainPanel");
             call(closer, "updateVisibility");
             map.setFocused(((EditBox[]) get(closer, "fields"))[0]);
             key(closer, InputConstants.KEY_M, 0);

@@ -301,8 +301,7 @@ public class MapUiGameTest implements FabricClientGameTest {
             ui.rulerTool.setRulerMode(false);
             ui.polygonTool.discardDraft();
             ui.polygonTool.mode = false;
-            ui.selectionPanel.compact = true;
-            ui.selectionPanel.layoutMainPanel();
+            ui.toasts.shown.clear();
             ui.reset();
         });
         c.waitTick();
@@ -398,8 +397,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.enabled(), "the toggle turns the tool on");
         check(
                 w("areasButton").visible && w("undo").visible && w("polygonModeButton").visible,
-                "the panel's buttons show");
-        check(!ui.selectionPanel.fields[0].visible, "the compact panel hides the coordinate fields");
+                "the hotbar's buttons show");
+        check(ui.hotbar.strip != null && !ui.fields[0].visible, "the hints show and no coordinate fields do");
         shot("01_tool_on");
         key(InputConstants.KEY_N);
         check(ui.chunks, "N switches to chunks");
@@ -427,9 +426,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTicks(2);
         SelectionBounds hover = ui.state.bounds();
         check(hover.x2() != first.x2() && hover.z2() != first.z2(), "the second corner follows the pointer");
-        check(
-                ui.selectionPanel.fields[2].getValue().equals(Integer.toString(hover.x2())),
-                "the fields follow the preview");
+        check(ui.fields[2].getValue().equals(Integer.toString(hover.x2())), "the fields follow the preview");
         shot("02_preview");
         key(InputConstants.KEY_ESCAPE);
         check(ui.state.phase() == Phase.READY && ui.state.bounds() == null, "Esc drops the preview");
@@ -477,35 +474,29 @@ public class MapUiGameTest implements FabricClientGameTest {
     void panel() throws Exception {
         ExactSelectionController ui = ui();
         selectRect(400, 120, 560, 300);
-        press("panelModeButton");
+        SelectionBounds b = ui.state.bounds();
+        shot("04_tooltip");
+        Rect line = ui.selectionTip.rowRect("tip_corner_a");
+        check(line != null, "the tooltip lists corner A");
+        click(line.x() + line.width() / 2.0, line.y() + 5);
         check(
-                !ui.selectionPanel.compact && ui.selectionPanel.fields[0].visible && w("clear").visible,
-                "the panel expands");
-        shot("04_expanded");
-        EditBox x1 = ui.selectionPanel.fields[0];
-        clickWidget(x1);
-        check(ui.screen.getFocused() == x1, "a click focuses the field");
-        typeInto(x1, "100");
-        check(ui.dirty, "typing marks the fields as changed");
-        check(w("apply").active && !w("quickSave").active, "typing updates Apply and Save");
-        shot("05_typed");
-        click(650, 380);
-        check(ui.dirty && ui.message.length() > 0, "a map click while coordinates wait explains why");
-        clickWidget(x1);
-        key(InputConstants.KEY_RETURN);
-        check(!ui.dirty && ui.state.bounds().x1() == 100, "Enter applies the typed coordinate");
-        check(ui.selectionPanel.fields[0].getValue().equals("100"), "the field keeps the applied value");
-        clickWidget(x1);
-        typeInto(x1, "zz");
-        key(InputConstants.KEY_RETURN);
-        check(ui.dirty && ui.message.length() > 0, "bad coordinates give a message");
-        shot("05b_bad_coordinates");
+                (b.x1() + " " + b.z1()).equals(c.computeOnClient(mc -> mc.keyboardHandler.getClipboard())),
+                "a click on a line copies its value");
+        check(b.equals(ui.state.bounds()), "the tooltip keeps the click from the map");
+        shot("05_copied");
+        key(InputConstants.KEY_2);
+        check(ui.polygonTool.mode, "2 picks the contour");
+        key(InputConstants.KEY_3);
+        check(ui.rulerTool.mode && !ui.polygonTool.mode, "3 picks the ruler");
+        key(InputConstants.KEY_1);
+        check(!ui.rulerTool.mode && !ui.polygonTool.mode, "1 goes back to the frame");
+        key(InputConstants.KEY_4);
+        check(ui.dialog == Dialog.AREAS, "4 opens Areas");
         key(InputConstants.KEY_ESCAPE);
-        check(
-                !ui.dirty
-                        && ui.state.bounds() != null
-                        && ui.selectionPanel.fields[0].getValue().equals("100"),
-                "Esc drops typed coordinates, not the selection");
+        boolean snapping = ui.uiState.snap;
+        clickWidget(ui.hotbar.snapButton);
+        check(ui.uiState.snap != snapping, "the magnet switches snapping");
+        clickWidget(ui.hotbar.snapButton);
         c.runOnClient(mc -> ui.focus(null));
         key(InputConstants.KEY_TAB);
         Object one = ui.screen.getFocused();
@@ -516,12 +507,13 @@ public class MapUiGameTest implements FabricClientGameTest {
         keyMods(InputConstants.KEY_TAB, InputConstants.MOD_SHIFT);
         check(ui.screen.getFocused() == one, "Shift+Tab moves back");
         c.runOnClient(mc -> ui.focus(null));
-        press("clear");
-        check(ui.state.bounds() == null, "Clear drops the selection");
+        key(InputConstants.KEY_ESCAPE);
+        check(ui.state.bounds() == null, "Esc drops the selection");
         cmd(InputConstants.KEY_Z);
-        check(ui.state.bounds() != null, "undo brings a cleared selection back");
-        press("panelModeButton");
-        check(ui.selectionPanel.compact, "the panel collapses");
+        check(b.equals(ui.state.bounds()), "undo brings a cleared selection back");
+        key(InputConstants.KEY_RETURN);
+        check(ui.dialog == Dialog.AREA_NAME, "Enter saves a finished selection");
+        key(InputConstants.KEY_ESCAPE);
     }
 
     void menuAndNewArea() throws Exception {
@@ -697,9 +689,6 @@ public class MapUiGameTest implements FabricClientGameTest {
                 ui.dialog == Dialog.NONE && ui.state.source() != null && ui.state.bounds() != null,
                 "Edit loads the area");
         shot("18_editing");
-        press("panelModeButton");
-        shot("18b_editing_expanded");
-        press("panelModeButton");
     }
 
     void groups() throws Exception {
@@ -764,7 +753,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         key(InputConstants.KEY_J);
         row(0);
         press("areaExportFile");
-        check(!ui.message.isEmpty(), "exporting areas reports it");
+        check(fileToast(ui), "exporting areas reports it");
         shot("26_area_file");
         press("areaImport");
         check(ui.dialog == Dialog.IMPORT, "Import opens");
@@ -945,7 +934,7 @@ public class MapUiGameTest implements FabricClientGameTest {
     void ruler() throws Exception {
         ExactSelectionController ui = ui();
         key(InputConstants.KEY_R);
-        check(ui.rulerTool.mode && ui.selectionPanel.compact, "R turns the ruler on");
+        check(ui.rulerTool.mode, "R turns the ruler on");
         shot("38_ruler_on");
         click(600, 60);
         check(ui.rulerTool.pointA != null && ui.rulerTool.pointB == null, "the first click sets A");
@@ -954,14 +943,14 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("39_ruler_following");
         click(700, 120);
         check(ui.rulerTool.pointB != null, "the second click sets B");
-        check(w("quickSave").visible && w("quickSave").active, "a measured line can be saved");
+        check(ui.hotbar.canSave(), "a measured line can be saved");
         clickMods(740, 200, InputConstants.MOD_SUPER);
         shot("40_route");
         GridPoint end = ui.rulerTool.pointB;
         key(InputConstants.KEY_BACKSPACE);
         check(!end.equals(ui.rulerTool.pointB), "Backspace takes back a route point");
         clickMods(740, 200, InputConstants.MOD_SUPER);
-        press("quickSave");
+        key(InputConstants.KEY_RETURN);
         check(ui.dialog == Dialog.AREA_NAME && ui.newAreaWindow.routeToSave != null, "Save names the route");
         check(!w("newAreaOpacityButton").visible, "a route has no fill");
         shot("41_route_name");
@@ -1045,7 +1034,6 @@ public class MapUiGameTest implements FabricClientGameTest {
         cmdShift(InputConstants.KEY_Z);
         check(points().size() == before + 1, "redo creates it again (recreate)");
         c.runOnClient(mc -> ui.updateSelection());
-        press("panelModeButton");
         c.waitTick();
         shot("49_points_button");
         press("pointsButton");
@@ -1106,13 +1094,11 @@ public class MapUiGameTest implements FabricClientGameTest {
                 points().size() == before && ui.waypointsWindow.filteredPoints().isEmpty(),
                 "redo inside the window hides it");
         press("cancel");
-        press("panelModeButton");
     }
 
     void export() throws Exception {
         ExactSelectionController ui = ui();
         selectRect(300, 120, 500, 300);
-        press("panelModeButton");
         press("selectionExportButton");
         check(ui.dialog == Dialog.EXPORT, "Export opens");
         shot("55_export");
@@ -1122,16 +1108,20 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("labels");
         press("labels");
         press("run");
-        check(ui.mapExport.exportRunning || ui.mapExport.lastExport != null, "the export started");
+        check(ui.mapExport.exportRunning || fileToast(ui), "the export started");
         c.waitFor(mc -> !ui.mapExport.exportRunning, 1200);
-        check(
-                ui.mapExport.lastExport != null && java.nio.file.Files.exists(ui.mapExport.lastExport),
-                "the PNG exists: " + ui.mapExport.lastExport + " message=" + ui.message);
+        check(fileToast(ui), "a message offers to open the PNG, message=" + ui.message);
+        java.nio.file.Path folder = c.computeOnClient(mc -> ui.exportWindow.folder());
+        try (var files = java.nio.file.Files.list(folder)) {
+            check(files.anyMatch(f -> f.toString().endsWith(".png")), "the PNG exists in " + folder);
+        }
         c.waitTick();
         shot("56_exported");
-        check(w("openExportButton").visible || ui.dialog != Dialog.NONE, "the file button shows");
         if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
-        press("panelModeButton");
+    }
+
+    private static boolean fileToast(ExactSelectionController ui) {
+        return ui.toasts.shown.stream().anyMatch(toast -> toast.action != null);
     }
 
     void reopen() throws Exception {
@@ -1212,23 +1202,41 @@ public class MapUiGameTest implements FabricClientGameTest {
         key(InputConstants.KEY_BACKSPACE);
         key(InputConstants.KEY_ESCAPE);
         c.waitTick();
-        press("panelModeButton");
-        shot("62_small_expanded");
-        in.resizeWindow(854, 480);
-        c.waitTicks(3);
-        shot("63_tiny_expanded");
-        check(ui.selectionPanel.maxPanelScroll() > 0, "the panel does not fit this window, so it scrolls");
-        if (ui.selectionPanel.maxPanelScroll() > 0) {
-            at(100, 80);
-            in.scroll(-1);
-            c.waitTick();
-            check(ui.selectionPanel.panelScroll > 0, "the wheel scrolls a panel that does not fit");
-            shot("64_tiny_scrolled");
-            in.scroll(1);
-            c.waitTick();
+        c.runOnClient(mc -> {
+            ui.reset();
+            ui.message = "";
+            ui.toasts.shown.clear();
+        });
+        c.waitTick();
+        selectRect(200, 100, 320, 180);
+        // The window sizes the interface has to fit, as the GUI sees them: 800x450, 640x360, 480x270, 427x240.
+        for (int[] size : new int[][] {{1600, 900, 2}, {1920, 1080, 3}, {1920, 1080, 4}, {854, 480, 2}}) {
+            in.resizeWindow(size[0], size[1]);
+            c.runOnClient(mc -> {
+                mc.options.guiScale().set(size[2]);
+                mc.resizeGui();
+            });
+            c.waitTicks(5);
+            Rect bar = ui.hotbar.bar;
+            String gui = ui.screen.width + "x" + ui.screen.height;
+            check(
+                    bar != null && bar.x() >= 0 && bar.right() <= ui.screen.width && bar.bottom() <= ui.screen.height,
+                    "the hotbar fits " + gui + ": " + bar);
+            Rect tip = ui.selectionTip.rect;
+            check(
+                    tip != null
+                            && tip.x() >= 0
+                            && tip.y() >= 0
+                            && tip.right() <= ui.screen.width
+                            && tip.bottom() <= bar.y(),
+                    "the tooltip fits " + gui + ": " + tip);
+            shot("62_size_" + gui);
         }
-        press("panelModeButton");
         in.resizeWindow(1600, 900);
+        c.runOnClient(mc -> {
+            mc.options.guiScale().set(2);
+            mc.resizeGui();
+        });
         c.waitTicks(3);
     }
 
@@ -1241,10 +1249,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         });
         c.waitFor(mc -> mc.gui.overlay() == null, 2400);
         c.waitTicks(5);
-        shot("70_ru_compact");
+        shot("70_ru_tool_on");
         selectRect(400, 120, 560, 300);
-        press("panelModeButton");
-        shot("71_ru_expanded");
+        shot("71_ru_selected");
         rightClick(480, 210);
         shot("72_ru_menu");
         press("quickMenuSave");
@@ -1269,9 +1276,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.enabled(), "still on after the language change");
         in.resizeWindow(854, 480);
         c.waitTicks(3);
-        press("panelModeButton");
-        shot("78_ru_small_panel");
-        press("panelModeButton");
+        shot("78_ru_small_map");
         key(InputConstants.KEY_J);
         shot("79_ru_small_areas");
         key(InputConstants.KEY_ESCAPE);

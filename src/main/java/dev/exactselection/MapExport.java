@@ -10,21 +10,13 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
 /** Exporting the map to PNG: opening the export window, running the export and reporting its result. */
 final class MapExport extends UiPart {
-    Button selectionExportButton;
     /** The window the export window returns to. */
     Dialog exportReturn = Dialog.NONE;
 
-    Button openExportButton;
-    /** Kept apart from the button, which a window resize creates anew. */
-    private Tooltip exportTooltip;
-
-    Path lastExport;
     boolean exportRunning;
 
     final Window window = new Window() {
@@ -71,11 +63,25 @@ final class MapExport extends UiPart {
     }
 
     void exportSelectedArea() {
-        MapBridge.Frame frame = ui.checkedFrame();
         Area area = ui.areasWindow.selectedArea();
-        if (area == null || frame == null || ui.loadFailed || exportRunning) return;
+        if (area != null) exportArea(area, Dialog.AREAS);
+    }
+
+    private void exportArea(Area area, Dialog returnTo) {
+        if (ui.checkedFrame() == null || ui.loadFailed || exportRunning) return;
         ui.areaEdits.flushDraft();
-        openExportDialog(area.geometry(), ui.tr("export_what_area", area.name()), Dialog.AREAS, area.id());
+        openExportDialog(area.geometry(), ui.tr("export_what_area", area.name()), returnTo, area.id());
+    }
+
+    /** The picture slot: the selection, or without one the area picked in the list. */
+    void exportFromHotbar() {
+        if (ui.state.bounds() != null) {
+            exportCurrentSelection();
+            return;
+        }
+        Area area = ui.areasWindow.selectedArea();
+        if (area == null) ui.say("nothing_to_export");
+        else exportArea(area, Dialog.NONE);
     }
 
     boolean canExportSelection() {
@@ -141,7 +147,8 @@ final class MapExport extends UiPart {
             ui.say("area_export_too_large", AreaExportService.MAX_PIXELS);
             return;
         } catch (AreaExportService.UnexploredException e) {
-            ui.say("area_export_unexplored");
+            ui.message = "";
+            ui.toasts.show(Item.COMPASS, ui.tr("toast_unexplored"), ui.tr("toast_unexplored_text"), null, null);
             return;
         } catch (Exception e) {
             exportFailed(e);
@@ -162,51 +169,39 @@ final class MapExport extends UiPart {
     }
 
     private void exportFailed(Throwable failure) {
-        ui.say("area_export_failed");
+        ui.sayError("area_export_failed");
         LOG.error("Could not export selected area", failure);
     }
 
     private void exportCompleted(AreaExportService.Result result) {
-        lastExport = result.file().toAbsolutePath().normalize();
-        String notice = ui.tr("area_exported", result.width(), result.height()).getString();
-        ui.message = notice;
-        setExportTooltip(Component.literal(lastExport.getFileName().toString())
-                .append(" · ")
-                .append(notice));
-        ui.selectionPanel.layoutMainPanel();
+        ui.message = "";
+        announceFile(
+                Item.PAINT,
+                ui.tr("toast_picture_saved"),
+                Component.literal(result.width() + " × " + result.height()),
+                result.file());
     }
 
-    /** Announces a written file and keeps the Show file button for it. */
-    void announceFile(Path file, String notice, Component tooltip) {
-        lastExport = file.toAbsolutePath().normalize();
-        ui.message = notice;
-        setExportTooltip(tooltip);
+    /** Announces a written file, with an offer to show it. */
+    void announceFile(Item item, Component title, Path file) {
+        Path written = file.toAbsolutePath().normalize();
+        announceFile(item, title, Component.literal(written.getFileName().toString()), written);
     }
 
-    void setExportTooltip(Component text) {
-        exportTooltip = Tooltip.create(text);
-        openExportButton.setTooltip(exportTooltip);
+    private void announceFile(Item item, Component title, Component text, Path file) {
+        Path written = file.toAbsolutePath().normalize();
+        ui.toasts.show(item, title, text, ui.tr("toast_open"), () -> showFile(written));
     }
 
-    /** A written file the Show file button still points to: until the next export, or until the file is gone. */
-    boolean hasExportNotice() {
-        return lastExport != null;
-    }
-
-    private void openLastExport() {
-        if (lastExport == null) return;
-        if (!Files.isRegularFile(lastExport)) {
-            lastExport = null;
+    private void showFile(Path file) {
+        if (!Files.isRegularFile(file)) {
             ui.say("export_file_missing");
             return;
         }
-        Platform.openPath(lastExport.getParent());
+        Platform.openPath(file.getParent());
     }
 
     void createExportWidgets() {
-        selectionExportButton = ui.button("selection_export", "selection_export_tooltip", this::exportCurrentSelection);
-        openExportButton = ui.button("export_show_file", this::openLastExport);
-        openExportButton.setTooltip(exportTooltip);
         ui.widgets.addAll(ui.exportWindow.createWidgets(this::runExport, text -> ui.message = text));
     }
 }

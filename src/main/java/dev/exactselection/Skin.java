@@ -249,8 +249,20 @@ final class Skin {
             return height;
         }
 
-        void draw(GuiGraphicsExtractor g, Font font, int x, int y, int width) {
+        /** Where the line at {@code index} is written, from the tooltip's top. */
+        int lineTop(int index) {
+            int top = 6 + LINE + 1;
+            for (int i = 0; i < index; i++) top += lines.get(i).label() == null ? GAP_HEIGHT : LINE;
+            return top;
+        }
+
+        /** {@code lit} is the index of the line under the pointer, -1 for the title; -2 lights none. */
+        void draw(GuiGraphicsExtractor g, Font font, int x, int y, int width, int lit) {
             tooltip(g, x, y, width, height());
+            if (lit >= -1) {
+                int row = y + (lit < 0 ? 6 : lineTop(lit)) - 1;
+                g.fill(x + 3, row, x + width - 3, row + LINE, 0x30FFFFFF);
+            }
             int top = y + 6;
             g.text(font, title, x + 6, top, titleColor, true);
             top += LINE + 1;
@@ -270,10 +282,15 @@ final class Skin {
     /** One entry of the hints over the hotbar: a key and what it does. */
     record Hint(String key, Component action) {}
 
-    /** The strip over the hotbar: the tool's name and what its keys do; {@code centerX} is its middle. */
-    static void hints(GuiGraphicsExtractor g, Font font, Component name, List<Hint> hints, int centerX, int y) {
+    static int hintsWidth(Font font, Component name, List<Hint> hints) {
         int width = 14 + font.width(name);
         for (Hint hint : hints) width += 10 + capWidth(font, hint.key()) + 4 + font.width(hint.action());
+        return width;
+    }
+
+    /** The strip over the hotbar: the tool's name and what its keys do; {@code centerX} is its middle. */
+    static void hints(GuiGraphicsExtractor g, Font font, Component name, List<Hint> hints, int centerX, int y) {
+        int width = hintsWidth(font, name, hints);
         int x = centerX - width / 2;
         g.fill(x, y, x + width, y + 18, 0xB80A0A0C);
         x += 7;

@@ -1,0 +1,389 @@
+package dev.exactselection;
+
+import static dev.exactselection.ExactSelectionController.place;
+
+import dev.exactselection.ExactSelectionController.Dialog;
+import dev.exactselection.SavedAreaStore.Area;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.Util;
+
+/**
+ * The tool's hotbar at the bottom of the map, the strip of key hints above it, which also shows messages, and the
+ * switch under Xaero's gear.
+ */
+final class Hotbar extends UiPart {
+    /** Widths of the three groups: undo and redo, the nine slots, the units and snapping. */
+    private static final int HISTORY = 42, TOOLS = 182, UNITS = 42, GROUP_GAP = 7;
+
+    private static final int HEIGHT = 22, FROM_BOTTOM = 38, HINTS_FROM_BOTTOM = 64, HINT_HEIGHT = 18;
+    private static final int GROUP_EDGE = 0xFF0B0B0D, CURRENT = 0xFFF2F2F2, STRIP = 0xB80A0A0C;
+    private static final long MESSAGE_MILLIS = 5000;
+
+    Button toggle;
+    SkinButton undo, redo, frameButton, polygonModeButton, rulerButton, areasButton, pointsButton;
+    SkinButton selectionExportButton, exchangeButton, settingsButton, searchButton, chunkMode, snapButton;
+    /** The nine tools in the order of their number keys. */
+    final List<SkinButton> slots = new ArrayList<>();
+
+    /** The hotbar and the strip above it; null while they are not shown. */
+    Rect bar, strip;
+
+    /** The message in the strip and when it appeared. */
+    private String messageText = "";
+
+    private long messageShownAt;
+
+    Hotbar(ExactSelectionController ui) {
+        super(ui);
+    }
+
+    void createWidgets() {
+        toggle = new ToolToggle(ui);
+        ui.widgets.add(toggle);
+        // Centred under Xaero's gear, which is drawn over columns 7 to 21.
+        place(toggle, 4, 30, 21, 16);
+        slots.clear();
+        undo = glyph(PixelIcons.UNDO, ui::undo);
+        redo = glyph(PixelIcons.REDO, ui::redo);
+        frameButton = slot(Item.FRAME, "tool_frame", () -> {
+            closeWindow();
+            if (ui.polygonTool.mode) ui.polygonTool.togglePolygonMode();
+            if (ui.rulerTool.mode) {
+                ui.rulerTool.setRulerMode(false);
+                ui.message = "";
+            }
+        });
+        polygonModeButton = slot(Item.ROPE, "tool_contour", () -> {
+            // Over a window the slot goes to its tool; pressed again on the map it leaves the tool.
+            if (!closeWindow() || !ui.polygonTool.mode) ui.polygonTool.togglePolygonMode();
+        });
+        rulerButton = slot(Item.RULER, "tool_ruler", () -> {
+            if (!closeWindow() || !ui.rulerTool.mode) ui.rulerTool.toggleRulerMode();
+        });
+        areasButton = slot(Item.MAP, "tool_areas", () -> openAreas(false));
+        pointsButton = slot(Item.BANNER, "tool_waypoints", () -> {
+            boolean open = ui.dialog == Dialog.WAYPOINTS;
+            closeWindow();
+            if (!open) ui.waypointsWindow.openWaypoints();
+        });
+        selectionExportButton = slot(Item.PAINT, "tool_picture", () -> {
+            boolean open = ui.dialog == Dialog.EXPORT;
+            closeWindow();
+            if (!open) ui.mapExport.exportFromHotbar();
+        });
+        exchangeButton = slot(Item.BOOK, "tool_exchange", () -> {
+            boolean open = ui.dialog == Dialog.IMPORT;
+            closeWindow();
+            if (!open) ui.transferWindow.openImport(Dialog.NONE);
+        });
+        settingsButton = slot(Item.LEVER, "tool_settings", () -> openAreas(true));
+        searchButton = slot(Item.SPY, "tool_search", () -> {});
+        chunkMode = add(new SkinButton(SkinButton.Look.HOTBAR, Item.GRASS, Component.empty(), b -> ui.toggleChunks()));
+        snapButton = glyph(PixelIcons.MAGNET, () -> {
+            ui.uiState.snap = !ui.uiState.snap;
+            ui.uiState.save();
+            ui.say(ui.uiState.snap ? "snap_on" : "snap_off");
+        });
+    }
+
+    private SkinButton add(SkinButton button) {
+        ui.widgets.add(button);
+        return button;
+    }
+
+    private SkinButton glyph(String[] glyph, Runnable action) {
+        SkinButton button = new SkinButton(SkinButton.Look.HOTBAR, null, Component.empty(), b -> action.run());
+        button.glyph = glyph;
+        return add(button);
+    }
+
+    private SkinButton slot(Item item, String name, Runnable action) {
+        SkinButton button = new SkinButton(SkinButton.Look.HOTBAR, item, ui.tr(name), b -> action.run());
+        slots.add(button);
+        button.digit = Integer.toString(slots.size());
+        return add(button);
+    }
+
+    /** Closes the open window, and the one it returns to; false when none was open. */
+    private boolean closeWindow() {
+        if (ui.dialog == Dialog.NONE) return false;
+        for (int i = 0; i < 4 && ui.dialog != Dialog.NONE; i++) ui.windows.cancelDialog();
+        return true;
+    }
+
+    /** The Areas window, or the settings it holds; pressed again it closes. */
+    private void openAreas(boolean settings) {
+        boolean open = ui.dialog == Dialog.AREAS && ui.areasWindow.autosaveOpen == settings;
+        closeWindow();
+        if (open) return;
+        ui.windows.openDialog(Dialog.AREAS);
+        if (ui.dialog == Dialog.AREAS) ui.areasWindow.autosaveOpen = settings;
+    }
+
+    /** Whether Enter or the right-click menu can save what is on the map now. */
+    boolean canSave() {
+        if (!ui.enabled() || ui.loadFailed) return false;
+        if (ui.rulerTool.mode) return ui.rulerTool.routeReady();
+        Area editing = ui.areasWindow.editedArea();
+        return ui.state.phase() == SelectionState.Phase.SELECTED
+                && !ui.dirty
+                && ui.polygonTool.draft.isEmpty()
+                && !ui.holding()
+                && (editing == null || !editing.geometry().equals(ui.state.geometry()));
+    }
+
+    /** Saves the ruler's line as a route, the edited area's new borders, or the selection as a new area. */
+    void quickSave() {
+        if (ui.rulerTool.mode) ui.rulerTool.saveRoute();
+        else if (ui.areasWindow.editedArea() != null) ui.areasWindow.applyEditedArea();
+        else ui.newAreaWindow.openAreaNameDialog(Dialog.NONE);
+    }
+
+    /** Places the hotbar and sets what its slots show and allow; it runs after every event and every frame. */
+    void update() {
+        boolean main = ui.enabled() && ui.dialog == Dialog.NONE;
+        layout(main);
+        toggle.visible = ui.dialog == Dialog.NONE;
+        // Off and without a map frame, there is nothing to turn the tool on for.
+        toggle.active = ui.enabled() || ui.bridge.exactselection$frame() != null;
+        ui.show(main, undo, redo);
+        for (SkinButton slot : slots) slot.visible = main;
+        // A screen too narrow for the whole hotbar keeps the tools.
+        ui.show(main && ui.screen.width >= 300, chunkMode, snapButton);
+        updateActions();
+        updateCurrent();
+        updateTooltips();
+    }
+
+    private void layout(boolean main) {
+        if (!main) {
+            bar = strip = null;
+            return;
+        }
+        boolean units = ui.screen.width >= 300;
+        int width = HISTORY + GROUP_GAP + TOOLS + (units ? GROUP_GAP + UNITS : 0);
+        int x = ui.screen.width / 2 - width / 2, y = ui.screen.height - FROM_BOTTOM;
+        bar = new Rect(x, y, width, HEIGHT);
+        place(undo, x + 1, y + 1, 20, 20);
+        place(redo, x + 21, y + 1, 20, 20);
+        int tools = x + HISTORY + GROUP_GAP;
+        for (int i = 0; i < slots.size(); i++) place(slots.get(i), tools + 1 + i * 20, y + 1, 20, 20);
+        place(chunkMode, tools + TOOLS + GROUP_GAP + 1, y + 1, 20, 20);
+        place(snapButton, tools + TOOLS + GROUP_GAP + 21, y + 1, 20, 20);
+        strip = stripRect();
+    }
+
+    private void updateActions() {
+        boolean contour = !ui.polygonTool.draft.isEmpty();
+        boolean idle = ui.enabled() && !ui.dirty && !ui.holding();
+        boolean draftHistory = !ui.polygonTool.draftUndo.isEmpty() || !ui.polygonTool.draftRedo.isEmpty();
+        undo.active = (draftHistory ? !ui.polygonTool.draftUndo.isEmpty() : ui.history.canUndo())
+                || ui.dirty
+                || ui.gesture != null;
+        redo.active = (!ui.polygonTool.draftRedo.isEmpty() || !contour && ui.history.canRedo())
+                && !ui.dirty
+                && ui.gesture == null;
+        frameButton.active = idle;
+        polygonModeButton.active = idle;
+        rulerButton.active = idle && !contour;
+        areasButton.active = settingsButton.active = exchangeButton.active = idle && !contour;
+        pointsButton.active = idle && !contour && ui.waypoints != null;
+        selectionExportButton.active =
+                idle && !contour && !ui.dragging && ui.gesture == null && !ui.loadFailed && !ui.mapExport.exportRunning;
+        searchButton.active = false;
+        chunkMode.active = !(ui.state.geometry() instanceof PolygonGeometry) && !contour && !ui.holding();
+        chunkMode.item = ui.chunks ? Item.CHUNK : Item.GRASS;
+        snapButton.glyphColor = ui.uiState.snap ? Skin.RED : 0xFF8F8C87;
+    }
+
+    /** The lit slot: the open window's, otherwise the tool in use. */
+    private void updateCurrent() {
+        SkinButton current = switch (ui.dialog) {
+            case AREAS -> ui.areasWindow.autosaveOpen ? settingsButton : areasButton;
+            case WAYPOINTS -> pointsButton;
+            case EXPORT -> selectionExportButton;
+            case IMPORT -> exchangeButton;
+            default -> ui.rulerTool.mode ? rulerButton : ui.polygonTool.mode ? polygonModeButton : frameButton;
+        };
+        for (SkinButton slot : slots) slot.on = slot == current;
+    }
+
+    private void updateTooltips() {
+        // Name the stored action only when the button would apply it rather than discard a draft or gesture.
+        boolean step = ui.polygonTool.draftUndo.isEmpty()
+                && ui.polygonTool.draftRedo.isEmpty()
+                && !ui.dirty
+                && ui.gesture == null;
+        ui.tip(undo, historyTooltip("undo_tooltip", step ? ui.history.undoLabel() : ""));
+        ui.tip(redo, historyTooltip("redo_tooltip", step && redo.active ? ui.history.redoLabel() : ""));
+        for (SkinButton slot : slots) {
+            KeyMapping bound = slot == polygonModeButton
+                    ? ToolKeys.POLYGON
+                    : slot == rulerButton ? ToolKeys.RULER : slot == areasButton ? ToolKeys.AREAS : null;
+            ui.tip(slot, keyed(slot.getMessage(), slot.digit, bound));
+        }
+        ui.tip(chunkMode, keyed(ui.tr(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS));
+        ui.tip(snapButton, ui.tr(ui.uiState.snap ? "snap_on" : "snap_off"));
+    }
+
+    /** A name with its keys in brackets. */
+    private static Component keyed(Component name, String digit, KeyMapping bound) {
+        List<String> keys = new ArrayList<>();
+        if (!digit.isEmpty()) keys.add(digit);
+        if (bound != null && !bound.isUnbound())
+            keys.add(bound.getTranslatedKeyMessage().getString());
+        return keys.isEmpty() ? name : name.copy().append(" (" + String.join(", ", keys) + ")");
+    }
+
+    Component historyTooltip(String key, String label) {
+        return label.isEmpty() ? ui.tr(key + "_plain") : ui.tr(key, label);
+    }
+
+    /** The name in front of the hints: the tool in use or the area whose borders are edited. */
+    Component toolName() {
+        if (ui.rulerTool.mode) return ui.tr("tool_ruler");
+        if (ui.polygonTool.mode) return ui.tr("tool_contour");
+        Area editing = ui.areasWindow.editedArea();
+        return editing == null ? ui.tr("tool_frame") : ui.tr("tool_edit", Skin.fit(ui.mc.font, editing.name(), 110));
+    }
+
+    /** What the keys do now. */
+    List<Skin.Hint> hints() {
+        if (ui.rulerTool.mode)
+            return ui.rulerTool.pointA == null
+                    ? List.of(hint(cap("cap_left"), "hint_first_point"))
+                    : List.of(
+                            hint("Shift", "hint_along_axis"),
+                            hint("Backspace", "hint_remove_point"),
+                            hint("Enter", "hint_save_route"));
+        boolean selected = ui.state.phase() == SelectionState.Phase.SELECTED;
+        if (ui.polygonTool.mode) {
+            if (!ui.polygonTool.draft.isEmpty())
+                return List.of(
+                        hint("Shift", "hint_right_angle"),
+                        hint("Backspace", "hint_remove_knot"),
+                        hint("Enter", "hint_close_contour"));
+            // A contour just closed can be saved; a click starts the next one.
+            if (!selected) return List.of(hint(cap("cap_left"), "hint_first_knot"));
+            return List.of(hint("Enter", "hint_save"), hint(cap("cap_left"), "hint_first_knot"));
+        }
+        if (ui.state.phase() == SelectionState.Phase.PREVIEW)
+            return List.of(hint(cap("cap_left"), "hint_second_corner"), hint("Esc", "hint_cancel"));
+        if (ui.areasWindow.editedArea() != null)
+            // Autosaved borders need no key to save them.
+            return ui.autosave.covers(ModSettings.Field.GEOMETRY)
+                    ? List.of(hint("Esc", "hint_cancel"))
+                    : List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"));
+        if (selected) return List.of(hint("Enter", "hint_save"), hint(cap("cap_right"), "hint_actions"));
+        return List.of(hint(cap("cap_left"), "hint_first_corner"));
+    }
+
+    private String cap(String key) {
+        return ui.tr(key).getString();
+    }
+
+    private Skin.Hint hint(String key, String action) {
+        return new Skin.Hint(key, ui.tr(action));
+    }
+
+    /** The hints that fit {@code width}: the last ones go first, the tool's name stays. */
+    static List<Skin.Hint> fitted(Font font, Component name, List<Skin.Hint> hints, int width) {
+        List<Skin.Hint> fitted = new ArrayList<>(hints);
+        while (!fitted.isEmpty() && Skin.hintsWidth(font, name, fitted) > width) fitted.remove(fitted.size() - 1);
+        return fitted;
+    }
+
+    private int stripWidthLimit() {
+        return ui.screen.width - 60;
+    }
+
+    /** The message in lines; through the splitter, which the checks can measure. */
+    private List<String> messageLines() {
+        List<String> lines = ui
+                .mc
+                .font
+                .getSplitter()
+                .splitLines(ui.message, Math.min(360, stripWidthLimit() - 14), Style.EMPTY)
+                .stream()
+                .map(FormattedText::getString)
+                .toList();
+        return lines.size() > 3 ? lines.subList(0, 3) : lines;
+    }
+
+    /** Where the strip sits: a message takes the place of the hints and may need more lines, upwards. */
+    private Rect stripRect() {
+        Font font = ui.mc.font;
+        int width, height = HINT_HEIGHT;
+        if (!ui.message.isEmpty()) {
+            List<String> lines = messageLines();
+            width = lines.stream().mapToInt(font::width).max().orElse(0) + 14;
+            height += (lines.size() - 1) * 10;
+        } else {
+            // A low screen keeps the room for the map.
+            if (ui.screen.height < SelectionTip.LOW_SCREEN) return null;
+            Component name = toolName();
+            width = Skin.hintsWidth(font, name, fitted(font, name, hints(), stripWidthLimit()));
+        }
+        return new Rect(
+                ui.screen.width / 2 - width / 2,
+                ui.screen.height - HINTS_FROM_BOTTOM + HINT_HEIGHT - height,
+                width,
+                height);
+    }
+
+    /** Every frame with the hotbar on screen: a new message starts its time, an old one goes away. */
+    void expireMessage() {
+        long now = Util.getMillis();
+        if (!ui.message.equals(messageText)) {
+            messageText = ui.message;
+            messageShownAt = now;
+        }
+        if (!ui.message.isEmpty() && now - messageShownAt > MESSAGE_MILLIS) {
+            ui.message = "";
+            messageText = "";
+        }
+    }
+
+    boolean over(double x, double y) {
+        return bar != null && bar.contains(x, y) || strip != null && strip.contains(x, y);
+    }
+
+    /** The groups' backgrounds and the strip, under the slots. */
+    void render(GuiGraphicsExtractor g) {
+        if (bar == null) return;
+        g.fill(bar.x(), bar.y(), bar.x() + HISTORY, bar.bottom(), GROUP_EDGE);
+        int tools = bar.x() + HISTORY + GROUP_GAP;
+        g.fill(tools, bar.y(), tools + TOOLS, bar.bottom(), GROUP_EDGE);
+        if (chunkMode.visible) g.fill(bar.right() - UNITS, bar.y(), bar.right(), bar.bottom(), GROUP_EDGE);
+        if (strip == null) return;
+        Font font = ui.mc.font;
+        if (ui.message.isEmpty()) {
+            Component name = toolName();
+            Skin.hints(g, font, name, fitted(font, name, hints(), stripWidthLimit()), ui.screen.width / 2, strip.y());
+            return;
+        }
+        g.fill(strip.x(), strip.y(), strip.right(), strip.bottom(), STRIP);
+        int color = ui.message.equals(ui.errorMessage) ? Skin.RED : Skin.TITLE;
+        List<String> lines = messageLines();
+        for (int i = 0; i < lines.size(); i++)
+            g.centeredText(font, Component.literal(lines.get(i)), ui.screen.width / 2, strip.y() + 5 + i * 10, color);
+    }
+
+    /** The frame of the current slot again, over the neighbors drawn after it. */
+    void renderCurrent(GuiGraphicsExtractor g) {
+        for (SkinButton slot : slots) {
+            if (!slot.on || !slot.visible) continue;
+            int x = slot.getX(), y = slot.getY();
+            g.outline(x - 1, y - 1, 22, 22, CURRENT);
+            g.outline(x - 2, y - 2, 24, 24, CURRENT);
+        }
+    }
+}

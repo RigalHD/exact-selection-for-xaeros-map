@@ -11,7 +11,7 @@ final class ZoneSnap extends UiPart {
 
     /** A vertex, or else a point on a side, of a shown area within reach of the pointer; null when there is none. */
     GridPoint point(MapBridge.Frame frame, double x, double y) {
-        if (ui.altDown || ui.chunks) return null;
+        if (ui.altDown || ui.chunks || !ui.uiState.snap) return null;
         GridPoint side = null;
         for (Area area : ui.areas()) {
             // An area being edited would only pull its own vertices back.

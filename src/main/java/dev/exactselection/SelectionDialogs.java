@@ -177,7 +177,7 @@ final class SelectionDialogs extends UiPart {
     private void copyCenter() {
         SelectionBounds b = ui.state.bounds();
         if (b == null) return;
-        ui.selectionPanel.copyToClipboard(formatNumber(b.centerX()) + " " + formatNumber(b.centerZ()));
+        ui.selectionTip.copyToClipboard(formatNumber(b.centerX()) + " " + formatNumber(b.centerZ()));
     }
 
     static String formatNumber(double value) {
@@ -219,7 +219,7 @@ final class SelectionDialogs extends UiPart {
             ui.dialog = Dialog.NONE;
             ui.updateSelection();
         } catch (Exception e) {
-            ui.say("save_failed");
+            ui.sayError("save_failed");
             LOG.error("Could not create the center waypoint", e);
         }
         ui.focus(null);

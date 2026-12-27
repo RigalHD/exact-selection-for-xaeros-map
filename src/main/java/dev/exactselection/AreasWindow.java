@@ -1,7 +1,7 @@
 package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.place;
-import static dev.exactselection.SelectionPanel.formatLength;
+import static dev.exactselection.SelectionTip.formatLength;
 import static dev.exactselection.Theme.ACCENT;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -10,8 +10,7 @@ import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
 import dev.exactselection.SavedAreaStore.State;
-import dev.exactselection.SelectionPanel.Metric;
-import dev.exactselection.SelectionPanel.MetricLine;
+import dev.exactselection.SelectionTip.Metric;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -398,14 +397,14 @@ final class AreasWindow extends UiPart {
         selectedAreaIds.clear();
         ui.areaEdits.areaDraft.clear();
         ui.setDialogValue(DialogField.AREA_NAME, "");
-        ui.say("area_deleted", count);
+        ui.message = "";
+        ui.toasts.deleted(count);
         areaDeleteConfirmation = false;
         if (areaDeleteFromMenu) {
             areaDeleteFromMenu = false;
             ui.dialog = Dialog.NONE;
             // The selection goes only when it was this area opened for editing.
             if (editing) ui.reset();
-            ui.say("quick_menu_deleted", targets.get(0).name());
         }
         // Deleted from the window, the area's shape stays on the map as a new selection.
         ui.detachMissingSource();
@@ -645,6 +644,83 @@ final class AreasWindow extends UiPart {
         return Math.max(y + h - 84, areaInfoTop(y) + 4);
     }
 
+    /** Values joined by " · ", each followed by the copy button at the same index (if any). */
+    record MetricLine(List<String> parts, List<Button> copies) {}
+
+    private static final String METRIC_SEPARATOR = " · ";
+    private static final int COPY_SIZE = 10;
+
+    private int metricWidth(MetricLine line) {
+        int width = 0;
+        for (int i = 0; i < line.parts().size(); i++) {
+            if (i > 0) width += ui.mc.font.width(METRIC_SEPARATOR);
+            width += ui.mc.font.width(line.parts().get(i)) + (i < line.copies().size() ? 3 + COPY_SIZE : 0);
+        }
+        return width;
+    }
+
+    private MetricLine fitMetricLine(MetricLine line, int width) {
+        if (metricWidth(line) <= width) return line;
+        int textWidth = line.parts().stream().mapToInt(ui.mc.font::width).sum();
+        int available = Math.max(
+                0,
+                width
+                        - (line.parts().size() - 1) * ui.mc.font.width(METRIC_SEPARATOR)
+                        - Math.min(line.parts().size(), line.copies().size()) * (3 + COPY_SIZE));
+        List<String> fitted = new ArrayList<>();
+        int remaining = available;
+        for (int i = 0; i < line.parts().size(); i++) {
+            String part = line.parts().get(i);
+            int budget = i == line.parts().size() - 1
+                    ? remaining
+                    : textWidth == 0 ? 0 : (int) ((long) available * ui.mc.font.width(part) / textWidth);
+            String text = ui.mc.font.width(part) <= budget
+                    ? part
+                    : budget < ui.mc.font.width("…")
+                            ? ""
+                            : ui.mc.font
+                                            .plainSubstrByWidth(part, budget - ui.mc.font.width("…"))
+                                            .stripTrailing() + "…";
+            fitted.add(text);
+            remaining -= ui.mc.font.width(text);
+        }
+        return new MetricLine(fitted, line.copies());
+    }
+
+    /** Puts each copy button right after its value; buttons without a value on this line are hidden. */
+    void placeMetricLine(MetricLine line, int x, int y, int width) {
+        line = fitMetricLine(line, width);
+        for (int i = 0; i < line.copies().size(); i++)
+            if (i >= line.parts().size()) line.copies().get(i).visible = false;
+        for (int i = 0; i < line.parts().size(); i++) {
+            if (i > 0) x += ui.mc.font.width(METRIC_SEPARATOR);
+            x += ui.mc.font.width(line.parts().get(i));
+            if (i < line.copies().size()) {
+                place(line.copies().get(i), x + 3, y - 1, COPY_SIZE, COPY_SIZE);
+                x += 3 + COPY_SIZE;
+            }
+        }
+    }
+
+    void drawMetricLine(GuiGraphicsExtractor g, MetricLine line, int x, int y, int width, int color) {
+        line = fitMetricLine(line, width);
+        for (int i = 0; i < line.parts().size(); i++) {
+            if (i > 0) {
+                g.text(ui.mc.font, METRIC_SEPARATOR, x, y, color);
+                x += ui.mc.font.width(METRIC_SEPARATOR);
+            }
+            g.text(ui.mc.font, line.parts().get(i), x, y, color);
+            x += ui.mc.font.width(line.parts().get(i));
+            if (i < line.copies().size()) x += 3 + COPY_SIZE;
+        }
+    }
+
+    private List<String> dimensionParts(SelectionBounds bounds) {
+        return List.of(
+                ui.tr("width", bounds.width()).getString(),
+                ui.tr("length", bounds.length()).getString());
+    }
+
     /** The area two checked shapes share; nothing when a route is among them, which has no inside. */
     private List<MetricLine> overlapInfo() {
         List<Area> two = selectedAreas();
@@ -689,8 +765,7 @@ final class AreasWindow extends UiPart {
                     List.of(copy(AreaCopy.SOUTH_WEST), copy(AreaCopy.SOUTH_EAST))));
         }
         if (area.geometry() instanceof RectangleGeometry)
-            info.add(new MetricLine(
-                    ui.selectionPanel.dimensionParts(b, false), List.of(copy(AreaCopy.WIDTH), copy(AreaCopy.LENGTH))));
+            info.add(new MetricLine(dimensionParts(b), List.of(copy(AreaCopy.WIDTH), copy(AreaCopy.LENGTH))));
         if (!area.geometry().closed()) {
             info.add(new MetricLine(
                     List.of(ui.tr("route_length", formatLength(area.geometry().perimeter()))
@@ -731,8 +806,8 @@ final class AreasWindow extends UiPart {
             if (lineY + 9 > limit) break;
             if (g == null) {
                 for (Button copy : line.copies()) copy.visible = true;
-                ui.selectionPanel.placeMetricLine(line, right, lineY, col);
-            } else ui.selectionPanel.drawMetricLine(g, line, right, lineY, col, Theme.TEXT_MUTED);
+                placeMetricLine(line, right, lineY, col);
+            } else drawMetricLine(g, line, right, lineY, col, Theme.TEXT_MUTED);
             lineY += 12;
         }
     }
@@ -849,7 +924,6 @@ final class AreasWindow extends UiPart {
             place(areaVisibility, right, selectedTop + 12, half, 18);
             place(deleteButton, right + half + 3, selectedTop + 12, col - half - 3, 18);
         }
-        place(ui.mapExport.openExportButton, right, y + h - 44, col, 16);
         place(areaRestore, right, y + h - 44, col, 16);
         place(areaSortButton, x + 14 + col - 130, y + 27, 130, 16);
         Span search = areaSearchSpan(x, col);
@@ -917,12 +991,6 @@ final class AreasWindow extends UiPart {
             }
         }
         areaRestore.visible = !areaDeleteConfirmation && ui.areaStore.canRestore();
-        // Restore takes the same place; a damaged file comes first. In a low window the Selected section reaches
-        // down to that place, and the button stays in the panel only.
-        Rect r = ui.windows.dialogRect();
-        boolean room = selectedSectionTop(r.y(), r.height()) + 30 <= r.y() + r.height() - 44;
-        if (!areaDeleteConfirmation && !areaRestore.visible && room && ui.mapExport.hasExportNotice())
-            ui.show(true, ui.mapExport.openExportButton);
     }
 
     void updateAreaWidgets() {
@@ -1045,20 +1113,20 @@ final class AreasWindow extends UiPart {
             areaCopies.put(copy, ui.iconButton(copy.tooltip, () -> {
                 Area area = selectedAreas().size() == 1 ? selectedArea() : null;
                 if (area == null) return;
-                if (copy == AreaCopy.NAME) ui.selectionPanel.copyToClipboard(area.name());
+                if (copy == AreaCopy.NAME) ui.selectionTip.copyToClipboard(area.name());
                 else if (copy.corner != null && area.geometry() instanceof RectangleGeometry)
-                    ui.selectionPanel.copyToClipboard(copy.corner.coordinates(area.bounds()));
-                else if (copy.metric != null) ui.selectionPanel.copyMetric(copy.metric, area.geometry(), area.bounds());
+                    ui.selectionTip.copyToClipboard(copy.corner.coordinates(area.bounds()));
+                else if (copy.metric != null) ui.selectionTip.copyMetric(copy.metric, area.geometry(), area.bounds());
             }));
         }
         overlapCopy = ui.iconButton("copy_overlap_tooltip", () -> {
             List<Area> two = selectedAreas();
             if (two.size() != 2) return;
             double shared = sharedArea(two);
-            ui.selectionPanel.copyToClipboard(
+            ui.selectionTip.copyToClipboard(
                     ui.autosave.rounding() == ModSettings.Rounding.EXACT
                             ? formatLength(shared)
-                            : ui.selectionPanel.rounded(shared));
+                            : ui.selectionTip.rounded(shared));
         });
         areaSelectAll = ui.button("area_select_all", "area_select_all_tooltip", this::selectAllAreas);
         areaClearSelection =

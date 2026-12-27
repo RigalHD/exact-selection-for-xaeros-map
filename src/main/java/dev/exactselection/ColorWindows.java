@@ -159,7 +159,7 @@ final class ColorWindows extends UiPart {
     void applyHexColor() {
         int color = AreaPalette.parse(ui.field(DialogField.HEX).getValue());
         if (color < 0) {
-            ui.say("color_invalid");
+            ui.sayError("color_invalid");
             return;
         }
         applyColor(color);

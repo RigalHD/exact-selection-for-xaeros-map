@@ -15,7 +15,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
 import xaero.map.gui.GuiMap;
 
@@ -44,7 +43,7 @@ final class AreaChecks {
             call(zones, "updateVisibility");
 
             // Nothing happens on the empty map; the menu opens on the smallest area under the pointer.
-            mapClick(zones, 100, 300, right);
+            mapClick(zones, 100, 280, right);
             require(!(boolean) get(zones, "quickMenu"), "The menu opened on the empty map");
             mapClick(zones, 335, 195, right);
             require((boolean) get(zones, "quickMenu"), "The menu did not open on a saved area");
@@ -253,13 +252,11 @@ final class AreaChecks {
 
             pick(controller, store, a.id());
             press(controller, "editShapeButton");
-            Button quick = (Button) get(controller, "quickSave");
+            @SuppressWarnings("unchecked")
+            List<Skin.Hint> hints = (List<Skin.Hint>) call(controller, "hints");
             require(
-                    quick.getMessage()
-                            .getString()
-                            .equals(Component.translatable("exactselection.quick_autosaved")
-                                    .getString()),
-                    "Panel does not show that the territory shape autosaves");
+                    hints.stream().noneMatch(hint -> hint.action().getString().contains("hint_save")),
+                    "The hints offer to save a shape that autosaves");
             EditBox[] coordinates = (EditBox[]) get(controller, "fields");
             coordinates[2].setValue("19");
             coordinates[3].setValue("19");
@@ -535,7 +532,7 @@ final class AreaChecks {
             require(
                     files.size() == 1 && AreaTransfer.read(files.get(0)).areas().size() == 4,
                     "Exporting all areas wrote no complete file");
-            require(((Button) get(controller, "openExportButton")).visible, "Export did not offer to show the file");
+            require(fileToast(controller) != null, "Export did not offer to show the file");
             press(controller, "areaImport");
             require(window(controller).equals("IMPORT"), "Import window did not open");
             checkLayout(controller);

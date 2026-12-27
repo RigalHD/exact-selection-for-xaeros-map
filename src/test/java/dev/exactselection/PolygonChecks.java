@@ -304,7 +304,7 @@ final class PolygonChecks {
         controller.mouseReleased(left(600, 95, InputConstants.MOD_SUPER));
         AreaGeometry editedSaved = selection.geometry();
         require(!editedSaved.equals(moved), "Loaded saved polygon cannot be edited with Cmd");
-        press(controller, "quickSave");
+        key(controller, InputConstants.KEY_RETURN, 0);
         require(
                 store.state().areas().stream()
                         .filter(a -> a.id().equals(area.id()))
@@ -383,9 +383,8 @@ final class PolygonChecks {
         require(selection.geometry().equals(polygon), "Insertion undo did not restore the original polygon");
         key(controller, InputConstants.KEY_Y, InputConstants.MOD_CONTROL);
         require(selection.geometry().equals(inserted), "Insertion redo did not restore the new vertex");
-        Button update = (Button) get(controller, "quickSave");
-        require(update.visible && update.active, "Polygon geometry update is unavailable");
-        press(controller, "quickSave");
+        require((boolean) call(controller, "canSave"), "Polygon geometry update is unavailable");
+        key(controller, InputConstants.KEY_RETURN, 0);
         require(
                 window(controller).equals("NONE")
                         && store.state().areas().get(0).equals(area.withGeometry(inserted)),
@@ -411,7 +410,7 @@ final class PolygonChecks {
         controller.mouseReleased(left(480, 40, InputConstants.MOD_SUPER));
         PolygonGeometry moved = (PolygonGeometry) selection.geometry();
         require(moved.vertices().get(1).equals(new GridPoint(160, -140)), "Inserted vertex cannot be moved with Cmd");
-        press(controller, "quickSave");
+        key(controller, InputConstants.KEY_RETURN, 0);
         require(
                 store.state().areas().get(0).equals(area.withGeometry(moved)),
                 "Moved inserted vertex did not update saved geometry");

@@ -296,7 +296,7 @@ final class WaypointsWindow extends UiPart {
             ui.dialog = Dialog.WAYPOINTS;
             refreshPending(false);
         } catch (Exception e) {
-            ui.say("save_failed");
+            ui.sayError("save_failed");
             LOG.error("Could not edit waypoints", e);
         }
         ui.focus(null);
@@ -330,11 +330,12 @@ final class WaypointsWindow extends UiPart {
                     return ui.tr("history_delete_waypoints", count).getString();
                 }
             });
-            ui.say("deleted", count);
+            ui.message = "";
+            ui.toasts.deleted(count);
             refreshPending(false);
         } catch (Exception e) {
             LOG.error("Could not save waypoint deletion; restored in-memory set", e);
-            ui.say("save_failed");
+            ui.sayError("save_failed");
         }
         ui.focus(null);
         ui.updateSelection();

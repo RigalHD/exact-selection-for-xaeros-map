@@ -1,7 +1,7 @@
 package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.CLICK_SLOP;
-import static dev.exactselection.SelectionPanel.formatLength;
+import static dev.exactselection.SelectionTip.formatLength;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
@@ -15,7 +15,6 @@ final class RulerTool extends UiPart {
     boolean mode;
 
     boolean pressed;
-    private boolean compactBefore;
     GridPoint pointA;
     /** The points between A and B, added with Ctrl/Cmd + click. */
     private final List<GridPoint> via = new ArrayList<>();
@@ -44,19 +43,15 @@ final class RulerTool extends UiPart {
             ui.polygonTool.turnOff();
             ui.polygonTool.clearDraft();
         }
-        ui.message = mode ? ui.tr("ruler_controls").getString() : "";
+        ui.message = "";
         ui.updateSelection();
     }
 
-    /** The ruler shows the compact panel, without the selection's fields; leaving it brings the previous one back. */
     void setRulerMode(boolean on) {
         if (on == mode) return;
-        if (on) compactBefore = ui.selectionPanel.compact;
         mode = on;
         clearRuler();
-        ui.selectionPanel.showCompact(on || compactBefore);
         ui.focus(null);
-        ui.selectionPanel.layoutMainPanel();
     }
 
     void clearRuler() {
@@ -81,7 +76,7 @@ final class RulerTool extends UiPart {
     }
 
     /** A, the points on the way and the current end. */
-    private List<GridPoint> route() {
+    List<GridPoint> route() {
         List<GridPoint> route = new ArrayList<>();
         if (pointA != null) route.add(pointA);
         route.addAll(via);
@@ -113,43 +108,20 @@ final class RulerTool extends UiPart {
         return length;
     }
 
-    String rulerDistanceText() {
-        return pointA == null || rulerEnd() == null
-                ? ui.tr("ruler_distance_empty").getString()
-                : ui.tr("ruler_distance", formatLength(distance())).getString();
-    }
-
-    List<String> rulerDeltaParts() {
-        GridPoint end = rulerEnd();
-        if (pointA == null || end == null) return List.of(ui.tr("ruler_start").getString());
-        long dx = Math.abs(end.x() - pointA.x()), dz = Math.abs(end.z() - pointA.z());
-        return List.of(
-                ui.tr("ruler_dx", dx).getString(),
-                ui.tr("ruler_dz", dz).getString(),
-                ui.tr("ruler_axes", dx + dz).getString());
-    }
-
-    /** The same distance in the Nether (one block per eight) or, from the Nether, in the Overworld. */
-    String rulerOtherDimensionText() {
-        if (pointA == null || rulerEnd() == null || ui.context == null) return null;
-        // By name: the Level constants would load the game's registries.
-        String dimension = ui.context.dimension() == null
+    /** The id of the map's dimension, empty when unknown; by name, as the Level constants load the registries. */
+    String dimension() {
+        return ui.context == null || ui.context.dimension() == null
                 ? ""
                 : ui.context.dimension().identifier().toString();
-        if (dimension.equals("minecraft:the_nether"))
-            return ui.tr("ruler_overworld", formatLength(distance() * 8)).getString();
-        if (dimension.equals("minecraft:overworld"))
-            return ui.tr("ruler_nether", formatLength(distance() / 8)).getString();
-        return null;
     }
 
     void copyRulerDistance() {
         if (pointA == null || pointB == null) return;
         double distance = distance();
-        ui.selectionPanel.copyToClipboard(
+        ui.selectionTip.copyToClipboard(
                 ui.autosave.rounding() == ModSettings.Rounding.EXACT
                         ? formatLength(distance)
-                        : ui.selectionPanel.rounded(distance));
+                        : ui.selectionTip.rounded(distance));
     }
 
     void renderRuler(GuiGraphicsExtractor g, MapBridge.Frame frame) {
@@ -227,7 +199,7 @@ final class RulerTool extends UiPart {
     }
 
     void trackRulerCursor(MapBridge.Frame frame, double mouseX, double mouseY) {
-        if (mode && pointA != null && pointB == null && !ui.selectionPanel.overPanel(mouseX, mouseY)) {
+        if (mode && pointA != null && pointB == null && !ui.overInterface(mouseX, mouseY)) {
             GridPoint point = rulerPoint(frame, mouseX, mouseY, pointA);
             if (point != null) cursor = point;
         }

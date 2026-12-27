@@ -29,6 +29,8 @@ final class TransferWindow extends UiPart {
     private Map<Path, String> importDates = Map.of();
 
     int importScroll;
+    /** The window Back leads to. */
+    private Dialog importReturn = Dialog.AREAS;
 
     final Window importWindow = new Window() {
         @Override
@@ -53,7 +55,7 @@ final class TransferWindow extends UiPart {
 
         @Override
         Dialog returnTo() {
-            return Dialog.AREAS;
+            return importReturn;
         }
 
         @Override
@@ -126,19 +128,17 @@ final class TransferWindow extends UiPart {
         if (areas.isEmpty()) return;
         try {
             Path file = AreaTransfer.export(transferFolder(), label, areas, ui.groups());
-            ui.mapExport.announceFile(
-                    file,
-                    ui.tr("areas_exported", areas.size(), file.getFileName().toString())
-                            .getString(),
-                    Component.literal(file.toAbsolutePath().normalize().toString()));
+            ui.message = "";
+            ui.mapExport.announceFile(Item.BOOK, ui.tr("areas_exported", areas.size()), file);
         } catch (Exception e) {
-            ui.say("areas_export_failed");
+            ui.sayError("areas_export_failed");
             LOG.error("Could not export areas", e);
         }
     }
 
-    private void openImport() {
+    void openImport(Dialog returnTo) {
         if (ui.loadFailed) return;
+        importReturn = returnTo;
         ui.areaEdits.flushDraft();
         try {
             importFiles = AreaTransfer.list(transferFolder());
@@ -174,9 +174,15 @@ final class TransferWindow extends UiPart {
                 if (!ui.areaEdits.changeAreas(merge.state(), "area_import")) return;
             }
             ui.dialog = Dialog.AREAS;
-            ui.say("areas_imported", merge.added(), merge.skipped());
+            ui.message = "";
+            ui.toasts.show(
+                    Item.BOOK,
+                    ui.tr("toast_added", merge.added()),
+                    Component.literal(file.getFileName().toString()),
+                    null,
+                    null);
         } catch (Exception e) {
-            ui.say("areas_import_failed", file.getFileName().toString());
+            ui.sayError("areas_import_failed", file.getFileName().toString());
             LOG.warn("Could not import {}", file, e);
         }
         ui.focus(null);
@@ -218,7 +224,7 @@ final class TransferWindow extends UiPart {
 
     void createTransferWidgets() {
         areaExportFile = ui.button("areas_export", "areas_export_tooltip", this::exportAreaFile);
-        areaImport = ui.button("areas_import", "areas_import_tooltip", this::openImport);
+        areaImport = ui.button("areas_import", "areas_import_tooltip", () -> openImport(Dialog.AREAS));
         groupExport = ui.button("group_export", "group_export_tooltip", this::exportGroupFile);
         importOpenFolder = ui.button("import_open_folder", this::openTransferFolder);
         // Folder icon beside the area and group export buttons: the exchange files, like Open folder in map export.

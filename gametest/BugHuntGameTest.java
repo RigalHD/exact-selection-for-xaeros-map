@@ -46,8 +46,6 @@ public class BugHuntGameTest extends MapUiGameTest {
     private void ensureTool() throws Exception {
         if (!ui().enabled()) press("toggle");
         check(ui().enabled(), "the tool is on");
-        // The panel's view is remembered between sessions; the scenarios click the map where the expanded one lies.
-        if (!ui().selectionPanel.compact) press("panelModeButton");
     }
 
     private void saveZone(String name, double x1, double y1, double x2, double y2) throws Exception {
@@ -239,17 +237,15 @@ public class BugHuntGameTest extends MapUiGameTest {
             ui.syncFields();
         });
         c.waitTick();
-        press("panelModeButton");
         press("selectionExportButton");
         check(ui.dialog == Dialog.EXPORT, "Export opens for a place nobody explored");
         press("run");
         c.waitTicks(3);
         // The scenario before this one leaves the game in Russian.
         check(
-                !ui.mapExport.exportRunning && (ui.message.contains("explored") || ui.message.contains("исследована")),
+                !ui.mapExport.exportRunning && ui.toasts.shown.stream().anyMatch(toast -> toast.item == Item.COMPASS),
                 "an unexplored place gets a clear message: " + ui.message);
         shot("b13_unexplored");
-        press("panelModeButton");
     }
 
     private void brokenFile() throws Exception {
@@ -269,7 +265,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         selectRect(400, 260, 480, 320);
         shot("b10_broken_panel");
-        check(!w("quickSave").active, "nothing can be saved over a broken file");
+        check(!ui.hotbar.canSave(), "nothing can be saved over a broken file");
         rightClick(440, 290);
         check(ui.rightClickMenu.quickMenu, "the menu still opens");
         press("quickMenuSave");
@@ -330,8 +326,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         click(300, 300);
         click(420, 340);
         shot("b22_nether_ruler");
-        String other = ui.rulerTool.rulerOtherDimensionText();
-        check(other != null && !other.isEmpty(), "the ruler shows the Overworld distance: " + other);
+        check(ui.selectionTip.rowRect("tip_overworld") != null, "the ruler shows the Overworld distance");
         key(InputConstants.KEY_ESCAPE);
         key(InputConstants.KEY_ESCAPE);
         selectRect(500, 240, 620, 340);
@@ -470,14 +465,14 @@ public class BugHuntGameTest extends MapUiGameTest {
                                 || x.getX() + x.getWidth() > ui.screen.width + 1
                                 || x.getY() + x.getHeight() > ui.screen.height + 1))
                     problem("visible " + nameOf(x) + " leaves the " + ui.screen.width + "x" + ui.screen.height
-                            + " screen in window " + ui.dialog + " compact=" + ui.selectionPanel.compact);
+                            + " screen in window " + ui.dialog);
             }
     }
 
     private void monkey(long seed, int steps) {
         Random r = new Random(seed);
         Set<String> messages = new TreeSet<>();
-        Set<String> skip = Set.of("pick", "openFolder", "importOpenFolder", "transferFolderButton", "openExportButton");
+        Set<String> skip = Set.of("pick", "openFolder", "importOpenFolder", "transferFolderButton");
         int[][] sizes = {{1600, 900}, {1024, 640}, {854, 480}, {1280, 720}};
         int[] keys = {
             InputConstants.KEY_ESCAPE,
@@ -490,6 +485,10 @@ public class BugHuntGameTest extends MapUiGameTest {
             InputConstants.KEY_R,
             InputConstants.KEY_J,
             InputConstants.KEY_N,
+            InputConstants.KEY_1,
+            InputConstants.KEY_4,
+            InputConstants.KEY_6,
+            InputConstants.KEY_9,
             InputConstants.KEY_LEFT,
             InputConstants.KEY_HOME
         };
@@ -498,10 +497,10 @@ public class BugHuntGameTest extends MapUiGameTest {
             try {
                 recover();
                 ExactSelectionController ui = ui();
-                if (ui.selectionPanel.toggle == null) continue;
+                if (ui.hotbar.toggle == null) continue;
                 if (!ui.enabled() && r.nextInt(3) > 0) {
                     op = "toggle";
-                    clickQuick(ui.selectionPanel.toggle);
+                    clickQuick(ui.hotbar.toggle);
                 } else {
                     int width = ui.screen.width, height = ui.screen.height, roll = r.nextInt(100);
                     double x = 40 + r.nextDouble() * (width - 80), y = 16 + r.nextDouble() * (height - 40);

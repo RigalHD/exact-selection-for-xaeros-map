@@ -35,7 +35,7 @@ final class AreaEdits extends UiPart {
         try {
             ui.areaStore.replace(next);
         } catch (Exception e) {
-            ui.say("area_save_failed");
+            ui.sayError("area_save_failed");
             LOG.error("Could not autosave the edited territory", e);
             return selection;
         }
@@ -98,7 +98,7 @@ final class AreaEdits extends UiPart {
             });
             return true;
         } catch (Exception e) {
-            ui.say("area_save_failed");
+            ui.sayError("area_save_failed");
             LOG.error("Could not save saved areas", e);
             return false;
         }
@@ -190,7 +190,7 @@ final class AreaEdits extends UiPart {
             ui.loadFailed = false;
             ui.say("area_restored");
         } catch (IOException e) {
-            ui.say("area_restore_failed");
+            ui.sayError("area_restore_failed");
             LOG.error("Could not restore saved areas", e);
         }
     }

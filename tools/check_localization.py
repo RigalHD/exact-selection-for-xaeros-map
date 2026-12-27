@@ -26,7 +26,7 @@ keys = {key[len(PREFIX):] for key in en if key.startswith(PREFIX)}
 unused = sorted(key for key in keys
                 if key not in literals and not key.startswith(DYNAMIC) and not key.endswith(DYNAMIC_ENDINGS))
 assert not unused, f'Keys no code uses: {unused}'
-called = set(re.findall(r'\b(?:tr|say|button|iconButton)\(\s*"([a-z][a-z0-9_]*)"', source))
+called = set(re.findall(r'\b(?:tr|say|sayError|button|iconButton)\(\s*"([a-z][a-z0-9_]*)"', source))
 missing = sorted(key for key in called if key not in keys and not key.endswith('_'))
 assert not missing, f'Keys the code uses but the language files lack: {missing}'
 

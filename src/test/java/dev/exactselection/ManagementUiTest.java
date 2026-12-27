@@ -20,6 +20,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -139,6 +140,13 @@ class ManagementUiTest {
         set(controller, "context", context);
         set(controller, "historyContext", context);
         call(controller, "updateVisibility");
+    }
+
+    /** A scenario starts after the messages of the one before have gone, with the tooltip where it is now. */
+    @BeforeEach
+    void messagesGone() throws Exception {
+        ((Toasts) get(controller, "toasts")).shown.clear();
+        controller.updateVisibility();
     }
 
     @AfterAll

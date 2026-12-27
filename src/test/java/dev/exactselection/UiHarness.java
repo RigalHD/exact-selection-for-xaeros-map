@@ -336,32 +336,53 @@ final class UiHarness {
         }
     }
 
+    /** The hotbar, the strip, the tooltip and the messages stay on the screen and clear of each other. */
     static void checkMainLayout(ExactSelectionController controller, GuiMap map) throws Exception {
-        int width = (Integer) get(controller, "panelWidth"), height = (Integer) get(controller, "panelHeight");
-        require(34 + width <= map.width && 26 + height <= map.height, "Main panel exceeds screen");
-        List<AbstractWidget> visible = ((List<?>) get(controller, "widgets"))
-                .stream()
-                        .map(AbstractWidget.class::cast)
-                        .filter(w -> w.visible && w != uncheckedGet(controller, "toggle"))
-                        .toList();
-        for (AbstractWidget widget : visible) {
+        controller.updateVisibility();
+        Hotbar hotbar = (Hotbar) get(controller, "hotbar");
+        SelectionTip tip = (SelectionTip) get(controller, "selectionTip");
+        Toasts toasts = (Toasts) get(controller, "toasts");
+        List<Rect> parts = new ArrayList<>();
+        for (Rect part : new Rect[] {hotbar.bar, hotbar.strip, tip.rect}) if (part != null) parts.add(part);
+        for (int i = 0; i < toasts.shown.size(); i++) parts.add(toasts.rect(i));
+        require(hotbar.bar != null, "No hotbar with the tool on");
+        for (Rect a : parts) {
             require(
-                    widget.getX() >= 34
-                            && widget.getY() >= 26
-                            && widget.getX() + widget.getWidth() <= 34 + width
-                            && widget.getY() + widget.getHeight() <= 26 + height,
-                    "Main widget outside panel: " + widget.getMessage().getString());
-            for (AbstractWidget other : visible) {
-                if (widget == other) continue;
+                    a.x() >= 0 && a.y() >= 0 && a.right() <= map.width && a.bottom() <= map.height,
+                    "Outside the screen " + map.width + "x" + map.height + ": " + a);
+            for (Rect b : parts)
                 require(
-                        widget.getX() >= other.getX() + other.getWidth()
-                                || widget.getX() + widget.getWidth() <= other.getX()
-                                || widget.getY() >= other.getY() + other.getHeight()
-                                || widget.getY() + widget.getHeight() <= other.getY(),
-                        "Main panel widgets overlap: " + widget.getMessage().getString() + " " + widget.getRectangle()
-                                + " / " + other.getMessage().getString() + " " + other.getRectangle());
-            }
+                        // A message lies over the tooltip for its few seconds on a small screen.
+                        a == b || a == tip.rect || b == tip.rect || !overlap(a, b),
+                        "Overlapping at " + map.width + ": " + a + " / " + b);
         }
+        if (tip.rect != null) require(!overlap(tip.rect, hotbar.bar), "The tooltip covers the hotbar at " + map.width);
+        for (SkinButton slot : hotbar.slots)
+            require(
+                    slot.visible
+                            && hotbar.bar.contains(slot.getX(), slot.getY())
+                            && hotbar.bar.contains(slot.getX() + 19, slot.getY() + 19),
+                    "A slot outside the hotbar: " + slot.getMessage().getString());
+    }
+
+    private static boolean overlap(Rect a, Rect b) {
+        return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
+    }
+
+    /** Clicks the tooltip's line with this label, as the user would. */
+    static void clickTip(ExactSelectionController controller, String key) throws Exception {
+        controller.updateVisibility();
+        Rect row = ((SelectionTip) get(controller, "selectionTip")).rowRect(key);
+        require(row != null, "The tooltip has no line " + key);
+        mapClick(controller, row.x() + row.width() / 2.0, row.y() + 5, InputConstants.MOUSE_BUTTON_LEFT);
+        controller.updateVisibility();
+    }
+
+    /** The newest message that offers to open a file; null when there is none. */
+    static Toasts.Toast fileToast(ExactSelectionController controller) throws Exception {
+        List<Toasts.Toast> shown = ((Toasts) get(controller, "toasts")).shown;
+        for (int i = shown.size() - 1; i >= 0; i--) if (shown.get(i).action != null) return shown.get(i);
+        return null;
     }
 
     static Object polygon(Object controller) throws Exception {
@@ -407,6 +428,8 @@ final class UiHarness {
             ExactSelectionController controller, SelectionBounds start, int fromX, int fromY, int toX, int toY) {
         SelectionState selection = (SelectionState) uncheckedGet(controller, "state");
         selection.set(start);
+        // The frame that draws the new selection also moves the tooltip beside it.
+        controller.updateVisibility();
         controller.mouseClicked(left(fromX, fromY, 0), false);
         controller.mouseReleased(left(toX, toY, 0));
         return selection.bounds();
@@ -583,7 +606,7 @@ final class UiHarness {
     }
 
     static void drawContour(ExactSelectionController controller) throws Exception {
-        for (int[] point : new int[][] {{100, 300}, {160, 300}, {220, 320}, {200, 345}, {120, 345}})
+        for (int[] point : new int[][] {{100, 280}, {160, 280}, {220, 320}, {200, 345}, {120, 345}})
             mapClick(controller, point[0], point[1], InputConstants.MOUSE_BUTTON_LEFT);
         require(draft(controller).size() == 5, "The contour was not drawn");
     }
@@ -617,11 +640,6 @@ final class UiHarness {
                     .findFirst()
                     .orElseThrow();
         }
-    }
-
-    static boolean exportTooltipSet(ExactSelectionController controller) throws Exception {
-        Object holder = field(AbstractWidget.class, "tooltip").get(get(controller, "openExportButton"));
-        return holder.getClass().getMethod("get").invoke(holder) != null;
     }
 
     static void clickRow(ExactSelectionController controller, int index, int modifiers) throws Exception {

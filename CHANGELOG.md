@@ -7,8 +7,11 @@
 ### Changed
 
 - A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.
+- The panel beside the map gave way to a hotbar at the bottom (tools on the number keys 1–9, undo and redo, blocks or chunks, snapping), a strip above it that says what the keys do now, and a tooltip beside the selection, the contour or the ruler with their numbers; click a line to copy it. Saving, exporting, importing and deleting are reported by messages at the top right, where an exported file can be opened and a deletion undone.
 
 ### Removed
+
+- The side panel with its compact and expanded views. Typing exact coordinates returns in a window of its own before 2.0.0 is released.
 
 ## 1.4.0.1+26.3
 

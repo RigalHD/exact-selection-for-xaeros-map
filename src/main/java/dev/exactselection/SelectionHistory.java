@@ -29,6 +29,11 @@ public final class SelectionHistory {
         return canUndo() ? undo.peek().label() : "";
     }
 
+    /** The step Undo would take back; null when there is none. */
+    Action undoTop() {
+        return undo.peek();
+    }
+
     public String redoLabel() {
         return canRedo() ? redo.peek().label() : "";
     }

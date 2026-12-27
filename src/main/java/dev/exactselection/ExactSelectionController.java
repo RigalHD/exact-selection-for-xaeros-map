@@ -37,7 +37,9 @@ public final class ExactSelectionController {
     final AreasWindow areasWindow = new AreasWindow(this);
     final TransferWindow transferWindow = new TransferWindow(this);
     final MapExport mapExport = new MapExport(this);
-    final SelectionPanel selectionPanel = new SelectionPanel(this);
+    final Hotbar hotbar = new Hotbar(this);
+    final SelectionTip selectionTip = new SelectionTip(this);
+    final Toasts toasts = new Toasts(this);
     final MapPointer mapPointer = new MapPointer(this);
     final SelectionDialogs selectionDialogs = new SelectionDialogs(this);
     final RightClickMenu rightClickMenu = new RightClickMenu(this);
@@ -107,6 +109,10 @@ public final class ExactSelectionController {
     final SavedAreaStore areaStore;
     final UiState uiState;
     final List<AbstractWidget> widgets = new ArrayList<>();
+    /** Corner A and B of the selection as X and Z; not shown anywhere yet. */
+    final EditBox[] fields = new EditBox[4];
+
+    Button apply;
     /** One field for each {@link DialogField}, in its order. */
     final EditBox[] dialogFields = new EditBox[DialogField.values().length];
 
@@ -193,6 +199,9 @@ public final class ExactSelectionController {
     };
     private MapBridge.Context historyContext;
     String message = "";
+    /** The message that reports a failure, shown in red while it is the current one. */
+    String errorMessage = "";
+
     boolean shiftDown, altDown;
 
     public ExactSelectionController(GuiMap screen, MapBridge bridge) {
@@ -225,7 +234,6 @@ public final class ExactSelectionController {
             WaypointAccess waypoints,
             UiState uiState) {
         this.uiState = uiState;
-        selectionPanel.compact = uiState.compactPanel;
         chunks = uiState.chunks;
         newAreaWindow.newAreaColor = uiState.newAreaColor;
         newAreaWindow.newAreaOpacity = uiState.newAreaOpacity;
@@ -277,6 +285,17 @@ public final class ExactSelectionController {
         message = tr(key, args).getString();
     }
 
+    /** A message about something that failed. */
+    void sayError(String key, Object... args) {
+        say(key, args);
+        errorMessage = message;
+    }
+
+    /** Whether the pointer is over the hotbar, the strip, the tooltip or a message, which keep it from the map. */
+    boolean overInterface(double x, double y) {
+        return enabled() && (hotbar.over(x, y) || selectionTip.over(x, y)) || toasts.over(x, y);
+    }
+
     List<Area> areas() {
         return areaStore.state().areas();
     }
@@ -297,15 +316,16 @@ public final class ExactSelectionController {
 
     public void init() {
         // Xaero rebuilds its widgets on resize and when changing dimensions/settings.
-        String[] draft = selectionPanel.fields[0] == null
+        String[] draft = fields[0] == null
                 ? null
-                : Arrays.stream(selectionPanel.fields).map(EditBox::getValue).toArray(String[]::new);
+                : Arrays.stream(fields).map(EditBox::getValue).toArray(String[]::new);
         String[] dialogDraft = dialogFields[0] == null
                 ? null
                 : Arrays.stream(dialogFields).map(EditBox::getValue).toArray(String[]::new);
         widgets.clear();
         tooltips.clear();
-        selectionPanel.createPanelWidgets();
+        hotbar.createWidgets();
+        createCoordinateWidgets();
         windows.createWindowWidgets();
         areasWindow.createAreaWidgets();
         newAreaWindow.createNewAreaWidgets();
@@ -316,17 +336,33 @@ public final class ExactSelectionController {
         rightClickMenu.createMenuWidgets();
         mapExport.createExportWidgets();
         selectionDialogs.createDialogWidgets();
-        selectionPanel.layoutMainPanel();
         for (AbstractWidget widget : widgets) screen.addWidget(widget);
         if (dirty && draft != null) {
             syncing = true;
-            for (int i = 0; i < 4; i++) selectionPanel.fields[i].setValue(draft[i]);
+            for (int i = 0; i < 4; i++) fields[i].setValue(draft[i]);
             syncing = false;
         } else syncFields();
         if (dialogDraft != null) {
             for (DialogField field : DialogField.values()) setDialogValue(field, dialogDraft[field.ordinal()]);
         }
         updateVisibility();
+    }
+
+    private void createCoordinateWidgets() {
+        for (int i = 0; i < 4; i++) {
+            EditBox field =
+                    new EditBox(mc.font, 0, 0, 100, 18, tr("coordinate", i < 2 ? "A" : "B", i % 2 == 0 ? "X" : "Z"));
+            field.setMaxLength(10);
+            field.setResponder(value -> {
+                if (!syncing) {
+                    dirty = true;
+                    message = "";
+                }
+            });
+            fields[i] = field;
+            widgets.add(field);
+        }
+        apply = button("apply_short", "apply", this::applyFields);
     }
 
     /** The position and size of every button come from its window's layout. */
@@ -496,7 +532,7 @@ public final class ExactSelectionController {
                 loadFailed = areaStore.loadFailed();
             } catch (Exception e) {
                 loadFailed = true;
-                say(loadFailedKey());
+                sayError(loadFailedKey());
                 LOG.error("Could not load saved areas", e);
             }
         }
@@ -584,7 +620,7 @@ public final class ExactSelectionController {
             history.undo();
             say("history_undone");
         } catch (Exception e) {
-            say("history_failed");
+            sayError("history_failed");
             LOG.error("Could not undo a step", e);
         }
         refreshSelectionState();
@@ -598,7 +634,7 @@ public final class ExactSelectionController {
             history.redo();
             say("history_redone");
         } catch (Exception e) {
-            say("history_failed");
+            sayError("history_failed");
             LOG.error("Could not redo a step", e);
         }
         refreshSelectionState();
@@ -608,7 +644,7 @@ public final class ExactSelectionController {
         chunks = !chunks;
         uiState.chunks = chunks;
         uiState.save();
-        selectionPanel.chunkMode.setMessage(tr(chunks ? "units_chunks" : "units_blocks"));
+        say(chunks ? "units_now_chunks" : "units_now_blocks");
         if (chunks && state.phase() == SelectionState.Phase.PREVIEW && gesture instanceof MapGesture.Corners corners) {
             corners.cancel(gestureHost);
             syncFields();
@@ -625,8 +661,7 @@ public final class ExactSelectionController {
                 chunks = false;
                 uiState.chunks = false;
                 uiState.save();
-                selectionPanel.chunkMode.setMessage(tr("units_blocks"));
-                say("invalid_coordinates");
+                sayError("invalid_coordinates");
             }
         }
     }
@@ -652,8 +687,11 @@ public final class ExactSelectionController {
     }
 
     public void beforeRender(int renderMouseX, int renderMouseY) {
-        if (!enabled()) return;
         double mouseX = pointerX(renderMouseX), mouseY = pointerY(renderMouseY);
+        if (!enabled()) {
+            toasts.tick(mouseX, mouseY);
+            return;
+        }
         if (waypointsWindow.scrollbarDragging) {
             if (dialog == Dialog.WAYPOINTS) waypointsWindow.dragWaypointScrollbar(mouseY);
             else waypointsWindow.endScrollbarDrag();
@@ -663,9 +701,10 @@ public final class ExactSelectionController {
             else colorWindows.endPickerDrag();
         }
         MapBridge.Frame frame = checkedFrame();
+        toasts.tick(mouseX, mouseY);
         if (frame != null && enabled() && dragging && waypointsWindow.pending == null && dialog == Dialog.NONE)
             bridge.exactselection$pan(mouseX - lastMouseX, mouseY - lastMouseY);
-        if (frame != null && dialog == Dialog.NONE) selectionPanel.expireToast();
+        if (frame != null && dialog == Dialog.NONE) hotbar.expireMessage();
         mapPointer.followPointer(frame, mouseX, mouseY);
         if (frame != null) {
             polygonTool.trackPolygonCursor(frame, mouseX, mouseY);
@@ -677,7 +716,7 @@ public final class ExactSelectionController {
                 && dialog == Dialog.NONE
                 && !dirty
                 && !rulerTool.mode
-                && !selectionPanel.overPanel(mouseX, mouseY)
+                && !overInterface(mouseX, mouseY)
                 && !overNativeWidget(mouseX, mouseY)) {
             try {
                 ZoneSnap.Block corner = zoneSnap.block(frame, mouseX, mouseY);
@@ -789,7 +828,12 @@ public final class ExactSelectionController {
     private void drawInterface(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         MapBridge.Frame frame = checkedFrame();
         updateVisibility();
-        if (enabled() && frame != null && dialog == Dialog.NONE) selectionPanel.renderPanel(g);
+        boolean main = enabled() && frame != null && dialog == Dialog.NONE;
+        if (main) {
+            g.nextStratum();
+            hotbar.render(g);
+            selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
+        }
         if (dialog != Dialog.NONE) windows.renderDialog(g);
         List<Button> menu = rightClickMenu.quickMenu ? rightClickMenu.quickMenuButtons() : List.of();
         for (AbstractWidget widget : widgets) {
@@ -802,12 +846,7 @@ public final class ExactSelectionController {
             // spotless:on
         }
         g.nextStratum();
-        if (selectionPanel.panelModeButton.visible)
-            PixelIcons.renderIcon(
-                    g,
-                    selectionPanel.compact ? PixelIcons.EXPAND : PixelIcons.COLLAPSE,
-                    selectionPanel.panelModeButton,
-                    Theme.ICON);
+        hotbar.renderCurrent(g);
         if (areasWindow.autosaveButton.visible)
             PixelIcons.renderIcon(
                     g,
@@ -816,31 +855,13 @@ public final class ExactSelectionController {
                     areasWindow.autosaveOpen ? Theme.ACCENT : Theme.ICON);
         if (transferWindow.transferFolderButton.visible)
             PixelIcons.renderIcon(g, PixelIcons.FOLDER, transferWindow.transferFolderButton, Theme.ICON);
-        if (selectionPanel.rulerButton.visible)
-            PixelIcons.renderIcon(
-                    g,
-                    PixelIcons.RULER,
-                    selectionPanel.rulerButton,
-                    !selectionPanel.rulerButton.active
-                            ? Theme.ICON_DISABLED
-                            : rulerTool.mode ? Theme.WARNING : Theme.ICON);
         if (areasWindow.areaShow.visible) PixelIcons.renderIcon(g, PixelIcons.TARGET, areasWindow.areaShow, Theme.ICON);
-        for (Button copy : List.of(
-                selectionPanel.copyCoordinates,
-                selectionPanel.copyCornerB,
-                selectionPanel.copyArea,
-                selectionPanel.copyPerimeter,
-                selectionPanel.copyLength,
-                selectionPanel.copyWidth,
-                selectionPanel.copyRulerDistance))
-            if (copy.visible)
-                PixelIcons.renderIcon(g, PixelIcons.COPY, copy, copy.active ? Theme.ICON : Theme.ICON_DISABLED);
         for (Button copy : areasWindow.copyIcons())
             if (copy.visible)
                 PixelIcons.renderIcon(g, PixelIcons.COPY, copy, copy.active ? Theme.ICON : Theme.ICON_DISABLED);
         exportWindow.renderPlaceholder(g, screen.getFocused() == exportWindow.folder);
         if (rightClickMenu.quickMenu) rightClickMenu.renderQuickMenu(g, menu, mouseX, mouseY);
-        if (enabled() && frame != null && dialog == Dialog.NONE) selectionPanel.renderToast(g);
+        toasts.render(g);
     }
 
     /**
@@ -848,22 +869,29 @@ public final class ExactSelectionController {
      * that changes the state does not call it.
      */
     void updateVisibility() {
-        if (selectionPanel.toggle == null) return;
-        if ((selectionPanel.perimeterInline() ? -12 : 0) != selectionPanel.metricsShift
-                || selectionPanel.fileRow != mapExport.hasExportNotice()) selectionPanel.layoutMainPanel();
+        if (hotbar.toggle == null) return;
         for (AbstractWidget widget : widgets) widget.visible = false;
-        selectionPanel.updatePanelWidgets();
+        hotbar.update();
+        rightClickMenu.update();
         windows.showWindowWidgets();
-        selectionPanel.updatePanelActions();
+        updateCoordinateActions();
         waypointsWindow.updateWaypointWidgets();
         windows.updateWindowWidgets();
         if (dialog == Dialog.AREA_NAME) newAreaWindow.updateNewAreaWidgets();
         if (dialog == Dialog.AREAS) areasWindow.updateAreaWidgets();
         if (dialog == Dialog.GROUPS) groupsWindow.updateGroupWidgets();
         windows.layoutDialog();
+        selectionTip.update(bridge.exactselection$frame());
         // A hidden field would keep taking the keys meant for the map, such as undo and the tool keys.
         if (screen.getFocused() instanceof AbstractWidget widget && widgets.contains(widget) && !widget.visible)
             focus(null);
+    }
+
+    private void updateCoordinateActions() {
+        boolean contour = !polygonTool.draft.isEmpty();
+        boolean polygon = state.geometry() instanceof PolygonGeometry;
+        for (EditBox field : fields) field.active = !polygon && !contour && !holding();
+        apply.active = enabled() && !polygon && !contour && !holding() && (dirty || state.bounds() != null);
     }
 
     void show(boolean visible, AbstractWidget... targets) {
@@ -916,12 +944,11 @@ public final class ExactSelectionController {
     }
 
     void syncFields() {
-        if (selectionPanel.fields[0] == null) return;
+        if (fields[0] == null) return;
         SelectionBounds b = state.bounds();
         int[] values = b == null ? null : new int[] {b.x1(), b.z1(), b.x2(), b.z2()};
         syncing = true;
-        for (int i = 0; i < 4; i++)
-            selectionPanel.fields[i].setValue(values == null ? "" : Integer.toString(values[i]));
+        for (int i = 0; i < 4; i++) fields[i].setValue(values == null ? "" : Integer.toString(values[i]));
         syncing = false;
         dirty = false;
     }
@@ -933,14 +960,14 @@ public final class ExactSelectionController {
             int[] c = new int[4];
             for (int i = 0; i < 4; i++)
                 c[i] = SelectionBounds.block(
-                        Integer.parseInt(selectionPanel.fields[i].getValue().trim()));
+                        Integer.parseInt(fields[i].getValue().trim()));
             state.set(new SelectionBounds(c[0], c[1], c[2], c[3]));
             gesture = null;
             commitSelection(before, state.snapshot(), "coordinates");
             focus(null);
             message = "";
         } catch (IllegalArgumentException e) {
-            say("invalid_coordinates");
+            sayError("invalid_coordinates");
         }
     }
 }

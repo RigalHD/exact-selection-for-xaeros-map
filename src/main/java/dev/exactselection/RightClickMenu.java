@@ -5,7 +5,7 @@ import static dev.exactselection.ExactSelectionController.place;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
-import dev.exactselection.SelectionPanel.Metric;
+import dev.exactselection.SelectionTip.Metric;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +22,7 @@ final class RightClickMenu extends UiPart {
     private Button quickMenuSave, quickMenuEdit, quickMenuHide, quickMenuColor, quickMenuOpacity, quickMenuDelete;
     private Button quickMenuRaise, quickMenuLower;
     private Button quickMenuClear;
+    Button sizeButton, moveButton, centerButton;
     /**
      * The rows with a saved area's details, in place of the title row and above the actions; a click copies the value.
      */
@@ -92,8 +93,8 @@ final class RightClickMenu extends UiPart {
                         ? List.of(quickMenuSave)
                         : List.of(quickMenuColor, quickMenuOpacity, quickMenuRaise, quickMenuLower));
         // A polygon has no width and length to set.
-        if (!(ui.state.geometry() instanceof PolygonGeometry)) items.add(ui.selectionPanel.sizeButton);
-        items.addAll(List.of(ui.selectionPanel.moveButton, ui.selectionPanel.centerButton));
+        if (!(ui.state.geometry() instanceof PolygonGeometry)) items.add(sizeButton);
+        items.addAll(List.of(moveButton, centerButton));
         if (ui.areasWindow.editedArea() != null) items.add(quickMenuDelete);
         items.add(quickMenuClear);
         return items;
@@ -133,7 +134,17 @@ final class RightClickMenu extends UiPart {
         g.outline(x - 1, top - 1, w + 2, (items.size() + titleRows) * MENU_ROW + 2, 0xFFFFFFFF);
     }
 
-    void placeQuickMenu(boolean main) {
+    /** What the menu shows and allows; it runs after every event and every frame. */
+    void update() {
+        boolean contour = !ui.polygonTool.draft.isEmpty();
+        boolean finished = ui.state.phase() == SelectionState.Phase.SELECTED && ui.state.bounds() != null;
+        boolean editable = finished && !ui.dirty && !contour && !ui.holding();
+        sizeButton.active = editable && !(ui.state.geometry() instanceof PolygonGeometry);
+        moveButton.active = centerButton.active = editable;
+        placeQuickMenu(ui.enabled() && ui.dialog == Dialog.NONE);
+    }
+
+    private void placeQuickMenu(boolean main) {
         if (quickMenu
                 && (!main
                         || ui.gesture != null
@@ -171,7 +182,7 @@ final class RightClickMenu extends UiPart {
         quickInfoSize.setMessage(
                 shape.closed()
                         ? ui.tr("area", SelectionDialogs.formatNumber(shape.area()))
-                        : ui.tr("route_length", SelectionPanel.formatLength(shape.perimeter())));
+                        : ui.tr("route_length", SelectionTip.formatLength(shape.perimeter())));
     }
 
     private void moveLayer(int direction) {
@@ -180,25 +191,28 @@ final class RightClickMenu extends UiPart {
     }
 
     void createMenuWidgets() {
+        sizeButton = ui.button("size", () -> ui.windows.openDialog(Dialog.SIZE));
+        moveButton = ui.button("move", () -> ui.windows.openDialog(Dialog.MOVE));
+        centerButton = ui.button("center", () -> ui.windows.openDialog(Dialog.CENTER));
         quickInfoName = ui.button("quick_menu_title", () -> {
             Area area = menuArea();
-            if (area != null) ui.selectionPanel.copyToClipboard(area.name());
+            if (area != null) ui.selectionTip.copyToClipboard(area.name());
         });
         quickInfoGroup = ui.button("group_none", () -> {
             Area area = menuArea();
             Group group = area == null ? null : ui.groupsWindow.findGroup(area.groupId());
-            if (group != null) ui.selectionPanel.copyToClipboard(group.name());
+            if (group != null) ui.selectionTip.copyToClipboard(group.name());
         });
         // Rounded like the Areas window's copy buttons, by the same setting.
         quickInfoSize = ui.button("area_fill", () -> {
             Area area = menuArea();
             if (area != null)
-                ui.selectionPanel.copyMetric(
+                ui.selectionTip.copyMetric(
                         area.geometry().closed() ? Metric.AREA : Metric.PERIMETER, area.geometry(), area.bounds());
         });
         quickMenuSave = ui.button("quick_menu_save", () -> {
             quickMenu = false;
-            ui.selectionPanel.quickSave();
+            ui.hotbar.quickSave();
         });
         quickMenuColor = ui.button("area_color", ui.colorWindows::openQuickColor);
         quickMenuOpacity = ui.button("area_new_opacity", () -> {

@@ -43,8 +43,8 @@ final class GestureChecks {
                 "Clicking a chunk-snapped handle changed its edge without movement");
 
         set(controller, "chunks", false);
-        controller.mouseClicked(left(450, 300, InputConstants.MOD_SHIFT), false);
-        controller.mouseReleased(left(480, 300, InputConstants.MOD_SHIFT));
+        controller.mouseClicked(left(450, 280, InputConstants.MOD_SHIFT), false);
+        controller.mouseReleased(left(480, 280, InputConstants.MOD_SHIFT));
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "Pointer movement between the last frame and release was lost");
@@ -58,24 +58,24 @@ final class GestureChecks {
 
         // Like a photo editor: a plain drag inside moves the selection; a click inside without moving keeps it.
         selection.set(new SelectionBounds(80, 80, 239, 239));
-        controller.mouseClicked(left(450, 300, 0), false);
-        controller.mouseReleased(left(480, 300, 0));
+        controller.mouseClicked(left(450, 280, 0), false);
+        controller.mouseReleased(left(480, 280, 0));
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A plain drag inside did not move the selection");
-        controller.mouseClicked(left(450, 300, 0), false);
-        controller.mouseReleased(left(450, 300, 0));
+        controller.mouseClicked(left(450, 280, 0), false);
+        controller.mouseReleased(left(450, 280, 0));
         require(
                 selection.phase() == SelectionState.Phase.SELECTED
                         && selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A click inside the selection started a new one");
         // A click whose pointer jitters a pixel or two is still a click (zoomed out, a pixel is many blocks).
-        controller.mouseClicked(left(450, 300, 0), false);
-        controller.beforeRender(452, 301);
+        controller.mouseClicked(left(450, 280, 0), false);
+        controller.beforeRender(452, 281);
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A held jittery click moved the selection");
-        controller.mouseReleased(left(452, 301, 0));
+        controller.mouseReleased(left(452, 281, 0));
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A 2-pixel jitter moved the selection: " + selection.bounds());
@@ -124,6 +124,7 @@ final class GestureChecks {
         PolygonGeometry polygon = new PolygonGeometry(List.of(
                 new GridPoint(80, 80), new GridPoint(100, 80), new GridPoint(100, 100), new GridPoint(80, 100)));
         selection.setGeometry(polygon);
+        call(controller, "updateVisibility");
         controller.mouseClicked(left(410, 270, InputConstants.MOD_SHIFT), false);
         controller.mouseReleased(left(431, 270, InputConstants.MOD_SHIFT));
         require(
@@ -135,6 +136,7 @@ final class GestureChecks {
             AreaGeometry shape =
                     source == null ? polygon : new RectangleGeometry(new SelectionBounds(80, 80, 119, 119));
             selection.load(shape, source);
+            call(controller, "updateVisibility");
             // Mid-side: a press on a polygon vertex drags that vertex instead.
             int px = (int) Math.round(frame.screenX(80)) + 3, py = (int) Math.round(frame.screenY(90));
             controller.mouseClicked(left(px, py, 0), false);
@@ -148,6 +150,7 @@ final class GestureChecks {
         selection.load(polygon, null);
         // Outside a loaded polygon a click starts a new selection, which no longer edits the saved area.
         selection.load(polygon, "loaded-area");
+        call(controller, "updateVisibility");
         clickMap(controller, 600, 350, 0);
         clickMap(controller, 640, 390, 0);
         require(
@@ -260,16 +263,16 @@ final class GestureChecks {
         set(window, "guiScaledHeight", 360);
         MouseHandler mouse = (MouseHandler) unsafe.allocateInstance(MouseHandler.class);
         set(mouse, "xpos", 400.6);
-        set(mouse, "ypos", 300.2);
+        set(mouse, "ypos", 280.2);
         set(minecraft, "window", window);
         set(minecraft, "mouseHandler", mouse);
         try {
             if (!selection.enabled()) selection.enable();
             set(polygon(controller), "mode", true);
-            controller.beforeRender(400, 300);
+            controller.beforeRender(400, 280);
             GridPoint cursor = (GridPoint) get(polygon(controller), "cursor");
             require(
-                    new GridPoint(81, 120).equals(cursor),
+                    new GridPoint(81, 100).equals(cursor),
                     "Polygon preview used the whole render pixel instead of the click position: " + cursor);
         } finally {
             set(minecraft, "window", null);
@@ -289,11 +292,11 @@ final class GestureChecks {
             selection.enable();
             selection.set(new SelectionBounds(80, 80, 239, 239));
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(490, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(490, 280));
             require(!(Boolean) get(controller, "quickMenu"), "Panning with the right button opened the quick menu");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(450, 280));
             require(
                     (Boolean) get(controller, "quickMenu")
                             && ((Button) get(controller, "quickMenuSave")).visible
@@ -304,8 +307,8 @@ final class GestureChecks {
                     !(Boolean) get(controller, "quickMenu") && selection.bounds() != null,
                     "Esc did not just close the quick menu");
             // Size, Move and Center moved from the panel into this menu; a polygon has no Size.
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(450, 280));
             require(
                     ((Button) get(controller, "sizeButton")).visible
                             && ((Button) get(controller, "centerButton")).visible,
@@ -319,8 +322,8 @@ final class GestureChecks {
             selection.setGeometry(new PolygonGeometry(List.of(
                     new GridPoint(80, 80), new GridPoint(239, 80), new GridPoint(239, 239), new GridPoint(80, 239))));
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(450, 280));
             require(
                     !((Button) get(controller, "sizeButton")).visible
                             && ((Button) get(controller, "moveButton")).visible,
@@ -331,8 +334,8 @@ final class GestureChecks {
             store.replace(new SavedAreaStore.State(List.of(area), List.of(), true, true));
             selection.load(area.geometry(), area.id());
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(450, 280));
             press(controller, "quickMenuOpacity");
             require(
                     store.state().areas().get(0).opacity() == 50 && (Boolean) get(controller, "quickMenu"),
@@ -355,8 +358,8 @@ final class GestureChecks {
                     window(controller).equals("NONE")
                             && store.state().areas().get(0).color() == AreaPalette.COLORS[2],
                     "A quick color pick was not applied to the territory");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(450, 280));
             press(controller, "quickMenuDelete");
             require(
                     store.state().areas().size() == 1 && window(controller).equals("AREAS"),
@@ -368,8 +371,8 @@ final class GestureChecks {
                             && selection.bounds() != null,
                     "Cancelling a quick delete did not return to the map untouched");
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(450, 280));
             press(controller, "quickMenuDelete");
             press(controller, "confirm");
             require(window(controller).equals("NONE"), "A confirmed quick delete did not return to the map");

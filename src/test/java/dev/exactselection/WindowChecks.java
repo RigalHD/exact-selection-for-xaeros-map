@@ -20,95 +20,61 @@ final class WindowChecks {
     private WindowChecks() {}
 
     static void checkExportNotice(ExactSelectionController controller, GuiMap map, Path directory) throws Exception {
-        Button open = (Button) get(controller, "openExportButton");
-        // Earlier scenarios exported files; this one starts without any.
-        set(controller, "lastExport", null);
+        Toasts toasts = (Toasts) get(controller, "toasts");
+        // Earlier scenarios exported files; this one starts without any messages.
+        toasts.shown.clear();
         controller.updateVisibility();
-        require(!open.visible, "File button is visible before an export");
+        require(fileToast(controller) == null, "A file is offered before an export");
         Method completed = declared("exportCompleted", AreaExportService.Result.class);
         completed.setAccessible(true);
         Path first = directory.resolve("export with spaces.png");
         Files.write(first, new byte[] {1});
         completed.invoke(receiver(controller, completed), new AreaExportService.Result(first, 100, 200));
         controller.updateVisibility();
-        require(open.visible && open.active, "Successful export did not show the file button");
-        // The message goes away after a while and others come and go; the file button stays until the next export.
-        set(controller, "toastText", get(controller, "message"));
-        set(controller, "toastShownAt", net.minecraft.util.Util.getMillis() - 7000);
-        call(controller, "expireToast");
-        call(controller, "updateVisibility");
-        require(get(controller, "message").equals(""), "An expired export message was kept");
-        require(open.visible, "The file button disappeared with the message");
-        set(controller, "message", "x");
-        call(controller, "updateVisibility");
-        require(open.visible, "Another message hid the file button");
-        set(controller, "toastText", "x");
-        set(controller, "toastShownAt", net.minecraft.util.Util.getMillis() - 7000);
-        call(controller, "expireToast");
-        require(get(controller, "message").equals(""), "An expired ordinary message was kept");
-        call(controller, "updateVisibility");
+        Toasts.Toast toast = fileToast(controller);
         require(
-                get(controller, "lastExport").equals(first.toAbsolutePath()),
-                "Wrong file attached to the export button");
+                toast != null && toast.text.getString().equals("100 × 200"),
+                "Successful export did not offer to show the file");
         require(
                 !get(controller, "message").toString().contains(directory.toString()),
-                "Full export path leaked into panel text");
-        checkMainLayout(controller, map);
-        press(controller, "panelModeButton");
-        for (int[] size : new int[][] {{320, 240}, {480, 270}, {960, 540}}) {
+                "Full export path leaked into the strip");
+        // Messages in the strip come and go; the offer stays for its own time.
+        set(controller, "message", "x");
+        call(controller, "expireMessage");
+        set(controller, "messageShownAt", net.minecraft.util.Util.getMillis() - 7000);
+        call(controller, "expireMessage");
+        require(get(controller, "message").equals(""), "An expired message was kept");
+        require(fileToast(controller) == toast, "The offer went away with a message");
+        int width = map.width, height = map.height;
+        for (int[] size : new int[][] {{800, 450}, {640, 360}, {480, 270}, {427, 240}}) {
             map.width = size[0];
             map.height = size[1];
-            call(controller, "layoutMainPanel");
-            call(controller, "updateVisibility");
-            boolean reached = open.visible;
-            for (int i = 0; i < 20; i++) {
-                controller.mouseScrolled(40, 70, -1);
-                checkMainLayout(controller, map);
-                reached |= open.visible;
-            }
-            require(reached, "File button cannot be reached on a small screen");
+            checkMainLayout(controller, map);
         }
-        press(controller, "panelModeButton");
+        map.width = width;
+        map.height = height;
+        // It stays over a window opened meanwhile, and after that window closes.
         press(controller, "areasButton");
-        completed.invoke(receiver(controller, completed), new AreaExportService.Result(first, 100, 200));
-        controller.updateVisibility();
-        for (int[] size : new int[][] {{320, 240}, {480, 270}, {960, 540}}) {
-            map.width = size[0];
-            map.height = size[1];
-            call(controller, "layoutDialog");
-            call(controller, "updateVisibility");
-            require(open.visible, "Saved-area export did not show the file button");
-            checkLayout(controller);
-        }
-        set(controller, "areaDeleteConfirmation", true);
-        call(controller, "updateVisibility");
-        require(!open.visible, "File button leaked into deletion confirmation");
-        set(controller, "areaDeleteConfirmation", false);
-        call(controller, "updateVisibility");
+        require(fileToast(controller) == toast, "Opening a window dropped the offer");
         press(controller, "managementClose");
-        call(controller, "layoutMainPanel");
-        call(controller, "updateVisibility");
-        require(open.visible, "File button was lost on returning from saved areas");
-        checkMainLayout(controller, map);
+        toast.shownAt = net.minecraft.util.Util.getMillis() - 9000;
+        toasts.tick(0, 0);
+        require(fileToast(controller) == null, "An old message was kept");
         Path second = directory.resolve("new export.png");
         Files.write(second, new byte[] {2});
         completed.invoke(receiver(controller, completed), new AreaExportService.Result(second, 300, 400));
         controller.updateVisibility();
-        require(
-                get(controller, "lastExport").equals(second.toAbsolutePath()),
-                "Export button still points to previous PNG");
         Files.delete(second);
-        press(controller, "openExportButton");
+        Rect card = toasts.rect(toasts.shown.size() - 1);
+        mapClick(controller, card.right() - 9, card.y() + 18, InputConstants.MOUSE_BUTTON_LEFT);
+        controller.updateVisibility();
         require(
-                !open.visible && get(controller, "message").toString().contains("export_file_missing"),
+                fileToast(controller) == null
+                        && get(controller, "message").toString().contains("export_file_missing"),
                 "Missing file did not produce a useful message");
         set(controller, "message", "");
-        map.width = 640;
-        map.height = 360;
-        call(controller, "layoutMainPanel");
-        call(controller, "updateVisibility");
         System.out.println(
-                "PASS: export file button, latest PNG path, both panels, responsive layouts, and missing-file handling");
+                "PASS: exported file offered in a message, latest PNG path, responsive layouts, and missing-file handling");
     }
 
     static void checkWaypointManagement(
@@ -122,8 +88,6 @@ final class WindowChecks {
         selection.enable();
         set(controller, "context", context);
         set(controller, "historyContext", context);
-        set(controller, "compact", false);
-        call(controller, "layoutMainPanel");
         call(controller, "updateVisibility");
         try {
             press(controller, "pointsButton");
@@ -347,7 +311,6 @@ final class WindowChecks {
         try {
             selection.set(new SelectionBounds(0, 0, 99, 49));
             call(controller, "updateVisibility");
-            press(controller, "panelModeButton");
             press(controller, "selectionExportButton");
             require(window(controller).equals("EXPORT"), "Selection export did not open the export window");
             ExportWindow window = (ExportWindow) get(controller, "exportWindow");
@@ -452,9 +415,7 @@ final class WindowChecks {
             key(controller, InputConstants.KEY_ESCAPE, 0);
         } finally {
             set(controller, "dialog", dialog(controller, "NONE"));
-            set(controller, "compact", true);
             selection.restore(initial);
-            call(controller, "layoutMainPanel");
             call(controller, "syncFields");
             call(controller, "updateVisibility");
         }

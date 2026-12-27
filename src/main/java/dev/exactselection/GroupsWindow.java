@@ -1,7 +1,7 @@
 package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.place;
-import static dev.exactselection.SelectionPanel.formatLength;
+import static dev.exactselection.SelectionTip.formatLength;
 import static dev.exactselection.Theme.ACCENT;
 
 import dev.exactselection.ExactSelectionController.Dialog;
@@ -357,12 +357,10 @@ final class GroupsWindow extends UiPart {
         List<Area> areas = ui.areas().stream()
                 .map(area -> Objects.equals(area.groupId(), group.id()) ? area.withGroup(null) : area)
                 .toList();
-        int affected = (int) ui.areas().stream()
-                .filter(a -> Objects.equals(a.groupId(), group.id()))
-                .count();
         if (!ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, groups), "group_delete")) return;
         groupId = null;
-        ui.say("group_deleted", affected);
+        ui.message = "";
+        ui.toasts.deleted(1);
         groupDeleteConfirmation = false;
         ui.focus(null);
     }
@@ -511,7 +509,6 @@ final class GroupsWindow extends UiPart {
         place(groupDelete, right, y + 144, col, 18);
         place(ui.transferWindow.groupExport, right, y + 166, col - 21, 18);
         place(ui.transferWindow.transferFolderButton, right + col - 18, y + 166, 18, 18);
-        place(ui.mapExport.openExportButton, right, y + h - 44, col, 16);
     }
 
     void showGroupWidgets() {
@@ -528,9 +525,6 @@ final class GroupsWindow extends UiPart {
                     groupDelete,
                     ui.transferWindow.groupExport,
                     ui.transferWindow.transferFolderButton);
-            // A low window has the totals where the button goes; the panel and the Areas window still show it.
-            boolean room = ui.windows.dialogRect().height() - 44 >= 218;
-            ui.show(room && ui.mapExport.hasExportNotice(), ui.mapExport.openExportButton);
         }
     }
 

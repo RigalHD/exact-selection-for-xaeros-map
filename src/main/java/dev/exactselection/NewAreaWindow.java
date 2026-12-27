@@ -12,6 +12,7 @@ import java.util.Objects;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 
 /** The window that names a new area or route, with the style the next one gets. */
 final class NewAreaWindow extends UiPart {
@@ -163,7 +164,13 @@ final class NewAreaWindow extends UiPart {
         if (route) ui.rulerTool.clearRuler();
         else ui.reset();
         routeToSave = null;
-        ui.say(route ? "route_saved" : areaNameReturn == Dialog.NONE ? "area_saved_named" : "area_created", name);
+        ui.message = "";
+        ui.toasts.show(
+                Item.EMERALD,
+                ui.tr(route ? "toast_route_saved" : "toast_area_saved"),
+                Component.literal(name),
+                null,
+                null);
         ui.focus(null);
     }
 

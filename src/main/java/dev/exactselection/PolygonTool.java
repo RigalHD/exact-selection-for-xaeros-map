@@ -49,7 +49,7 @@ final class PolygonTool extends UiPart {
             ui.rulerTool.setRulerMode(false);
             clearDraft();
             stateBefore = ui.state.snapshot();
-            ui.say("polygon_controls");
+            ui.message = "";
         }
         ui.updateSelection();
     }
@@ -142,7 +142,7 @@ final class PolygonTool extends UiPart {
         try {
             point = onSide(frame, draft.get(edge), draft.get(edge + 1), x, y);
         } catch (IllegalArgumentException e) {
-            ui.say("invalid_coordinates");
+            ui.sayError("invalid_coordinates");
             return;
         }
         if (draft.contains(point)) {
@@ -187,7 +187,7 @@ final class PolygonTool extends UiPart {
             ui.commitSelection(before, ui.state.snapshot(), "vertex");
             ui.say("polygon_vertex_inserted");
         } catch (IllegalArgumentException | IllegalStateException e) {
-            ui.say("polygon_invalid");
+            ui.sayError("polygon_invalid");
         }
     }
 
@@ -204,7 +204,7 @@ final class PolygonTool extends UiPart {
         try {
             point = polygonPoint(frame, mouseX, mouseY, draft.isEmpty() ? null : draft.getLast());
         } catch (IllegalArgumentException e) {
-            ui.say("invalid_coordinates");
+            ui.sayError("invalid_coordinates");
             return;
         }
         if (draft.contains(point)) {
@@ -219,8 +219,8 @@ final class PolygonTool extends UiPart {
         recordDraftChange(List.copyOf(draft));
         draft.add(point);
         ui.updateSelection();
-        if (draft.size() == 1) ui.say("polygon_draft_controls");
-        else ui.say("polygon_point_count", draft.size());
+        // The hints say what the keys do now, and the tooltip counts the vertices.
+        ui.message = "";
     }
 
     void finishPolygon() {
@@ -240,7 +240,7 @@ final class PolygonTool extends UiPart {
             ui.commitSelection(before, ui.state.snapshot(), "polygon");
             ui.say("polygon_created");
         } catch (IllegalArgumentException | IllegalStateException e) {
-            ui.say("polygon_invalid");
+            ui.sayError("polygon_invalid");
         }
     }
 
@@ -254,7 +254,7 @@ final class PolygonTool extends UiPart {
         if (draft.isEmpty() || ui.holding()) return;
         recordDraftChange(List.copyOf(draft));
         draft.remove(draft.size() - 1);
-        ui.say("polygon_point_removed");
+        ui.message = "";
     }
 
     /**
@@ -323,7 +323,7 @@ final class PolygonTool extends UiPart {
             ui.commitSelection(before, ui.state.snapshot(), "vertex_delete");
             ui.say("polygon_vertex_deleted");
         } catch (IllegalArgumentException | IllegalStateException e) {
-            ui.say("polygon_invalid");
+            ui.sayError("polygon_invalid");
         }
     }
 
@@ -346,7 +346,7 @@ final class PolygonTool extends UiPart {
     }
 
     void trackPolygonCursor(MapBridge.Frame frame, double mouseX, double mouseY) {
-        if (mode && !(ui.gesture instanceof MapGesture.VertexDrag) && !ui.selectionPanel.overPanel(mouseX, mouseY)) {
+        if (mode && !(ui.gesture instanceof MapGesture.VertexDrag) && !ui.overInterface(mouseX, mouseY)) {
             try {
                 cursor = polygonPoint(frame, mouseX, mouseY, draft.isEmpty() ? null : draft.getLast());
             } catch (IllegalArgumentException e) {

@@ -46,7 +46,6 @@ public class ZoneMenuGameTest extends MapUiGameTest {
         c.runOnClient(mc -> ui.autosave.setRounding(ModSettings.Rounding.DOWN));
         press("toggle");
         // The panel's view is remembered between sessions; the expanded one would cover the route below.
-        if (!ui.selectionPanel.compact) press("panelModeButton");
         c.runOnClient(mc -> {
             MapBridge.Frame f = ui.bridge.exactselection$frame();
             int x1 = (int) f.worldX(420), z1 = (int) f.worldZ(120), x2 = (int) f.worldX(540), z2 = (int) f.worldZ(260);

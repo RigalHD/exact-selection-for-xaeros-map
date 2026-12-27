@@ -136,6 +136,8 @@ final class Windows extends UiPart {
                             : !ui.areasWindow.selectedAreas().isEmpty())
                     && !ui.loadFailed;
         }
+        ui.tip(ui.managementUndo, ui.hotbar.historyTooltip("undo_tooltip", ui.history.undoLabel()));
+        ui.tip(ui.managementRedo, ui.hotbar.historyTooltip("redo_tooltip", ui.history.redoLabel()));
         ui.selectionDialogs.centerCopy.active = ui.state.bounds() != null;
         ui.selectionDialogs.centerCreate.active =
                 ui.state.phase() == SelectionState.Phase.SELECTED && ui.waypoints != null;
@@ -181,9 +183,9 @@ final class Windows extends UiPart {
             ui.focus(null);
             ui.message = "";
         } catch (IllegalArgumentException | ArithmeticException e) {
-            ui.say("invalid_dimensions");
+            ui.sayError("invalid_dimensions");
         } catch (Exception e) {
-            ui.say("invalid_dimensions");
+            ui.sayError("invalid_dimensions");
             LOG.error("Could not apply the size or move window", e);
         }
     }

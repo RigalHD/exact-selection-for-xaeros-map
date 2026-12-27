@@ -10,15 +10,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * What the interface remembers between game sessions, shared by all worlds: the panel's view, the units, the style
- * of the next saved area and the choices of the Size and Move windows.
+ * What the interface remembers between game sessions, shared by all worlds: the units, snapping, the style of the
+ * next saved area and the choices of the Size and Move windows.
  */
 final class UiState {
     /** Null keeps the state in memory only, as the checks need: they share one folder between controllers. */
     private final Path file;
 
-    boolean compactPanel = true;
     boolean chunks;
+    /** Whether map points stick to the edges and corners of saved areas. */
+    boolean snap = true;
+
     int newAreaColor = AreaPalette.DEFAULT;
     int newAreaOpacity = 25;
     boolean sizeFromCenter;
@@ -40,9 +42,8 @@ final class UiState {
         try {
             JsonObject json = JsonParser.parseString(Files.readString(state.file, StandardCharsets.UTF_8))
                     .getAsJsonObject();
-            if (json.has("compactPanel"))
-                state.compactPanel = json.get("compactPanel").getAsBoolean();
             if (json.has("chunks")) state.chunks = json.get("chunks").getAsBoolean();
+            if (json.has("snap")) state.snap = json.get("snap").getAsBoolean();
             if (json.has("newAreaColor"))
                 state.newAreaColor = json.get("newAreaColor").getAsInt() & 0xFFFFFF;
             if (json.has("newAreaOpacity"))
@@ -61,8 +62,8 @@ final class UiState {
     void save() {
         if (file == null) return;
         JsonObject json = new JsonObject();
-        json.addProperty("compactPanel", compactPanel);
         json.addProperty("chunks", chunks);
+        json.addProperty("snap", snap);
         json.addProperty("newAreaColor", newAreaColor);
         json.addProperty("newAreaOpacity", newAreaOpacity);
         json.addProperty("sizeFromCenter", sizeFromCenter);

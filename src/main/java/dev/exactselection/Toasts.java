@@ -1,5 +1,6 @@
 package dev.exactselection;
 
+import dev.exactselection.ExactSelectionController.Dialog;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
@@ -9,7 +10,7 @@ import net.minecraft.util.Util;
 
 /** Messages about something done, stacked at the top right; one may offer to open a file or to undo. */
 final class Toasts extends UiPart {
-    private static final int WIDTH = 190, HEIGHT = 36, STEP = 40, TOP = 40, MARGIN = 16, LIMIT = 3;
+    private static final int WIDTH = 190, HEIGHT = 36, STEP = 40, TOP = 40, HIGHEST = 4, MARGIN = 16, LIMIT = 3;
     private static final long SHORT_LIFE = 6000, LONG_LIFE = 8000;
 
     static final class Toast {
@@ -69,7 +70,23 @@ final class Toasts extends UiPart {
     }
 
     Rect rect(int index) {
-        return new Rect(ui.screen.width - WIDTH - MARGIN, TOP + index * STEP, WIDTH, HEIGHT);
+        return new Rect(ui.screen.width - WIDTH - MARGIN, top() + index * STEP, WIDTH, HEIGHT);
+    }
+
+    /** The viewfinder's size and choices are not covered when the messages fit at the very top instead. */
+    private int top() {
+        if (ui.dialog != Dialog.EXPORT || !coversViewfinder(TOP)) return TOP;
+        return coversViewfinder(HIGHEST) ? TOP : HIGHEST;
+    }
+
+    private boolean coversViewfinder(int y) {
+        Rect messages =
+                new Rect(ui.screen.width - WIDTH - MARGIN, y, WIDTH, Math.max(1, shown.size()) * STEP - STEP + HEIGHT);
+        return crosses(messages, ui.mapExport.sizeRect()) || crosses(messages, ui.mapExport.optionsRect());
+    }
+
+    private static boolean crosses(Rect a, Rect b) {
+        return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
     }
 
     private int indexAt(double x, double y) {

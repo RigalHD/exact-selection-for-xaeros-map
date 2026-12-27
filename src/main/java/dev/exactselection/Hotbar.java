@@ -330,9 +330,10 @@ final class Hotbar extends UiPart {
         return fitted;
     }
 
-    /** Whether a window stands at the left edge; the exact numbers lie over the map and take no side of it. */
+    /** Whether a window stands at the left edge; one drawn over the map takes no side of the screen. */
     private boolean docked() {
-        return ui.dialog != Dialog.NONE && ui.dialog != Dialog.EXACT;
+        Window open = ui.windows.window();
+        return open != null && open.mode() == Window.Mode.DOCKED;
     }
 
     /** The middle of the part of the screen that no docked window takes. */

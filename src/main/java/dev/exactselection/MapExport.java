@@ -367,13 +367,27 @@ final class MapExport extends UiPart {
     }
 
     /** The frame, pressed to the screen's edges where it is larger than the screen. */
-    private Rect shownView() {
+    Rect shownView() {
         Rect view = view();
         int x1 = Math.max(SCREEN_INSET, Math.min(view.x(), ui.screen.width - SCREEN_INSET));
         int y1 = Math.max(SCREEN_INSET, Math.min(view.y(), ui.screen.height - SCREEN_INSET));
         int x2 = Math.max(x1, Math.min(view.right(), ui.screen.width - SCREEN_INSET));
         int y2 = Math.max(y1, Math.min(view.bottom(), ui.screen.height - SCREEN_INSET));
         return new Rect(x1, y1, x2 - x1, y2 - y1);
+    }
+
+    /** The picture's thirds; under the area names, which stay readable inside the frame. */
+    void renderThirds(GuiGraphicsExtractor g) {
+        if (target == null) return;
+        Rect view = view();
+        int left = Math.max(0, view.x()), top = Math.max(0, view.y());
+        int right = Math.min(ui.screen.width, view.right()), bottom = Math.min(ui.screen.height, view.bottom());
+        if (left >= right || top >= bottom) return;
+        for (int third = 1; third <= 2; third++) {
+            int x = view.x() + view.width() * third / 3, y = view.y() + view.height() * third / 3;
+            if (x >= left && x < right) g.fill(x, top, x + 1, bottom, THIRDS);
+            if (y >= top && y < bottom) g.fill(left, y, right, y + 1, THIRDS);
+        }
     }
 
     /** Darkens the map around the picture and draws its frame and size; under Xaero's own buttons. */
@@ -389,11 +403,6 @@ final class MapExport extends UiPart {
             g.fill(0, bottom, width, height, DIM);
             g.fill(0, top, left, bottom, DIM);
             g.fill(right, top, width, bottom, DIM);
-            for (int third = 1; third <= 2; third++) {
-                int x = view.x() + view.width() * third / 3, y = view.y() + view.height() * third / 3;
-                if (x >= left && x < right) g.fill(x, top, x + 1, bottom, THIRDS);
-                if (y >= top && y < bottom) g.fill(left, y, right, y + 1, THIRDS);
-            }
         }
         if (target instanceof PolygonGeometry polygon) ui.mapOverlays.renderTargetOutline(g, frame, polygon);
         corners(g, shownView());
@@ -429,7 +438,7 @@ final class MapExport extends UiPart {
                 shown(Long.toString(b.width() * windowScale)) + " × " + shown(Long.toString(b.length() * windowScale)));
     }
 
-    private Rect sizeRect() {
+    Rect sizeRect() {
         Rect r = shownView();
         return new Rect(Math.max(XAERO_SIDE, r.x()), Math.max(4, r.y() - 29), ui.mc.font.width(sizeText()) * 2, 18);
     }
@@ -536,21 +545,30 @@ final class MapExport extends UiPart {
         return new Rect(x, r.y() + choice.ordinal() * ROW + 3, valueWidth(values[index]), 15);
     }
 
-    /** The folder's line under the frame, the other folder under it. */
-    private int pathY() {
-        int y = Math.max(4, Math.min(shownView().bottom() + 12, ui.screen.height - 96));
-        Rect options = optionsRect();
-        // The choices keep their place; the folder's two lines go under them when they would cross.
-        boolean crosses =
-                y + 30 > options.y() && y < options.bottom() && pathX() + ui.mc.font.width(pathText()) > options.x();
-        if (!crosses) return y;
-        // A low screen has no strip of keys there.
-        int lowest = ui.screen.height - (ui.screen.height < SelectionTip.LOW_SCREEN ? 68 : 96);
-        return Math.max(y, Math.min(options.bottom() + 4, lowest));
-    }
+    /** Where the folder's line and the other folder stand, and the line as far as it fits. */
+    private record Lines(int x, int y, int pickX, int pickY, String path) {}
 
-    private int pathX() {
-        return Math.max(XAERO_SIDE, Math.min(shownView().x(), ui.screen.width - 200));
+    /**
+     * Under the frame, the other folder under the folder's line; with room for one line only, beside it. They keep
+     * clear of the choices; a frame that reaches the bottom of the screen has them over its lower edge.
+     */
+    private Lines folderLines() {
+        Font font = ui.mc.font;
+        Rect view = shownView(), options = optionsRect(), strip = ui.hotbar.strip, bar = ui.hotbar.bar;
+        int floor = strip != null ? strip.y() - 2 : bar != null ? bar.y() - 2 : ui.screen.height - 4;
+        int other = Skin.capWidth(font, "D") + 4 + font.width(ui.tr("shot_other_folder"));
+        String text = pathText();
+        int under = view.bottom() + 12;
+        // One line takes 13 and clears the frame's corners from 8 below it, two lines take 29.
+        boolean side = under + 29 > floor && view.bottom() + 8 + 13 <= floor;
+        int height = side ? 13 : 29;
+        int y = Math.max(4, Math.min(under, floor - height));
+        boolean beside = y < options.bottom() && y + height > options.y();
+        int right = beside ? options.x() - 8 : ui.screen.width - 4;
+        int width = side ? font.width(text) + 8 + other : Math.max(font.width(text), other);
+        int x = Math.max(XAERO_SIDE, Math.min(view.x(), right - width));
+        String shown = tail(text, Math.max(0, right - x - (side ? 8 + other : 0)));
+        return side ? new Lines(x, y, x + font.width(shown) + 8, y - 2, shown) : new Lines(x, y, x, y + 16, shown);
     }
 
     private String pathText() {
@@ -567,10 +585,6 @@ final class MapExport extends UiPart {
         return "…" + font.plainSubstrByWidth(text, Math.max(0, width - font.width("…")), true);
     }
 
-    private String shownPath() {
-        return tail(pathText(), ui.screen.width - pathX() - 4);
-    }
-
     private void arrange() {
         Rect options = optionsRect();
         SkinButton[] names = {scale, time, areas, labels, ownFill};
@@ -584,13 +598,18 @@ final class MapExport extends UiPart {
         Rect shoot = hint != null ? hint : size;
         place(run, shoot.x(), shoot.y(), shoot.width(), shoot.height());
         run.active = !exportRunning && folder() != null && fits();
-        int x = pathX(), y = pathY();
-        place(openFolder, x, y - 2, Math.max(1, ui.mc.font.width(shownPath())), 12);
+        Lines lines = folderLines();
+        place(openFolder, lines.x(), lines.y() - 2, Math.max(1, ui.mc.font.width(lines.path())), 12);
         Path chosen = folder();
         openFolder.active = chosen != null && Files.isDirectory(chosen);
         int other = Skin.capWidth(ui.mc.font, "D") + 4 + ui.mc.font.width(ui.tr("shot_other_folder"));
-        place(pick, x, y + 16, other, 13);
-        place(folder, x, y + 32, Math.min(280, ui.screen.width - x - 4), 18);
+        place(pick, lines.pickX(), lines.pickY(), other, 13);
+        place(
+                folder,
+                lines.x(),
+                lines.y() + (lines.pickY() < lines.y() ? -20 : 32),
+                Math.min(280, ui.screen.width - lines.x() - 4),
+                18);
         // The default folder stays greyed in the empty field.
         folder.setHint(Component.literal(tail(defaultExportFolder().toString(), folder.getWidth() - 8)));
     }
@@ -624,10 +643,17 @@ final class MapExport extends UiPart {
                 g.text(font, values[i], value.x() + VALUE_PAD, value.y() + 4, color, true);
             }
         }
-        int x = pathX(), y = pathY();
-        g.text(font, shownPath(), x, y, folder() == null ? Skin.RED : PLAIN, true);
-        Skin.cap(g, font, "D", x, y + 16);
-        g.text(font, ui.tr("shot_other_folder"), x + Skin.capWidth(font, "D") + 4, y + 19, PLAIN, true);
+        Lines lines = folderLines();
+        int x = lines.x(), y = lines.y();
+        g.text(font, lines.path(), x, y, folder() == null ? Skin.RED : PLAIN, true);
+        Skin.cap(g, font, "D", lines.pickX(), lines.pickY());
+        g.text(
+                font,
+                ui.tr("shot_other_folder"),
+                lines.pickX() + Skin.capWidth(font, "D") + 4,
+                lines.pickY() + 3,
+                PLAIN,
+                true);
     }
 
     private boolean exportKey(KeyEvent event) {

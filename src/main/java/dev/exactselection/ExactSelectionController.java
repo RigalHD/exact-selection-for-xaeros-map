@@ -785,7 +785,10 @@ public final class ExactSelectionController {
             // While a shape is being named it shows as it will be saved, without the selection's frame and handles.
             if (dialog == Dialog.AREA_NAME) newAreaWindow.renderPreview(g, frame, mapLabels);
             else if (dialog == Dialog.EXPORT) {
-                // Over the areas and their names: what is outside the picture steps back.
+                // Over the areas and their names: what is outside the picture steps back, inside it they stay as is.
+                g.nextStratum();
+                mapExport.renderThirds(g);
+                drawLabels(g, mapLabels);
                 g.nextStratum();
                 mapExport.renderViewfinder(g, frame);
             } else {
@@ -799,15 +802,21 @@ public final class ExactSelectionController {
             g.nextStratum();
             mapOverlays.renderSavedAreas(g, frame, mapLabels);
         }
-        g.nextStratum();
-        for (MapLabel entry : mapLabels)
-            mapOverlays.mapLabel(g, entry.text(), entry.x(), entry.y(), entry.color(), entry.chosen());
+        drawLabels(g, mapLabels);
         g.nextStratum();
         // Above area names, so the measurement stays readable over saved areas.
         if (enabled() && rulerTool.mode) {
             rulerTool.renderRuler(g, frame);
             g.nextStratum();
         }
+    }
+
+    /** Draws the collected area names on a layer of their own and forgets them. */
+    private void drawLabels(GuiGraphicsExtractor g, List<MapLabel> mapLabels) {
+        g.nextStratum();
+        for (MapLabel entry : mapLabels)
+            mapOverlays.mapLabel(g, entry.text(), entry.x(), entry.y(), entry.color(), entry.chosen());
+        mapLabels.clear();
     }
 
     public void render(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {

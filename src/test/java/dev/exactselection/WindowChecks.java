@@ -397,6 +397,14 @@ final class WindowChecks {
                     "Default export folder must remain an empty field resolving to the default path: "
                             + export.folder.getValue());
             require(export.run.visible && export.run.active, "Export is unavailable for a small selection");
+            // The viewfinder lies over the map, so the hotbar stays in the middle of the screen.
+            Hotbar hotbar = (Hotbar) get(controller, "hotbar");
+            require(
+                    Math.abs(hotbar.bar.x()
+                                    + hotbar.bar.right()
+                                    - ((net.minecraft.client.gui.screens.Screen) get(controller, "screen")).width)
+                            <= 1,
+                    "The hotbar is off centre under the viewfinder: " + hotbar.bar);
             require(
                     export.ownFill.visible && !export.ownFill.active && export.unfilledArea() == null,
                     "A plain selection offered to drop its own area fill");

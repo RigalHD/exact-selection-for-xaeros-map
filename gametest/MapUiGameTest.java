@@ -1284,6 +1284,35 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(
                 c.computeOnClient(mc -> ui.mapExport.optionsRect().bottom() <= ui.screen.height),
                 "the choices fit 480x270");
+        c.runOnClient(mc -> {
+            ui.toasts.shown.clear();
+            ui.toasts.show(
+                    Item.PAINT,
+                    net.minecraft.network.chat.Component.translatable("exactselection.toast_picture_saved"),
+                    net.minecraft.network.chat.Component.literal("272 × 248"),
+                    net.minecraft.network.chat.Component.translatable("exactselection.toast_open"),
+                    () -> {});
+        });
+        c.waitTick();
+        check(
+                c.computeOnClient(mc -> {
+                    Rect message = ui.toasts.rect(0), size = ui.mapExport.sizeRect();
+                    return message.bottom() <= size.y() || message.x() >= size.right() || message.y() >= size.bottom();
+                }),
+                "a message leaves the picture's size in sight");
+        check(
+                c.computeOnClient(mc -> {
+                    Rect options = ui.mapExport.optionsRect();
+                    int frame = ui.mapExport.shownView().bottom() + 6;
+                    for (var line : java.util.List.of(ui.mapExport.openFolder, ui.mapExport.pick))
+                        if (line.getY() < frame
+                                || line.getX() < options.right()
+                                        && line.getX() + line.getWidth() > options.x()
+                                        && line.getY() < options.bottom()
+                                        && line.getY() + line.getHeight() > options.y()) return false;
+                    return true;
+                }),
+                "the folder's lines clear the frame and the choices");
         shot("59_export_480x270");
         key(InputConstants.KEY_ESCAPE);
         in.resizeWindow(1600, 900);

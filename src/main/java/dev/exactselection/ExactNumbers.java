@@ -25,7 +25,7 @@ final class ExactNumbers extends UiPart {
     private static final DialogField[] FIELDS = {
         DialogField.WIDTH, DialogField.LENGTH, DialogField.CORNER_A, DialogField.CORNER_B
     };
-    private static final int ARROW = 22, FIELD = 18, CENTER = 20, CELL = 12, PANEL = 52;
+    private static final int ARROW = 22, ARROW_INSET = 14, FIELD = 18, CENTER = 20, CELL = 12, PANEL = 52;
     /** How far above the screen's bottom the plate starts. */
     static final int PANEL_FROM_BOTTOM = 107;
 
@@ -260,6 +260,12 @@ final class ExactNumbers extends UiPart {
         return SelectionTip.formatNumber(b.centerX()) + between + SelectionTip.formatNumber(b.centerZ());
     }
 
+    /** The center as the tip beside the selection writes it; a click copies the plain numbers. */
+    private static String shownCenter(SelectionBounds b) {
+        return SelectionTip.shown(SelectionTip.formatNumber(b.centerX())) + ", "
+                + SelectionTip.shown(SelectionTip.formatNumber(b.centerZ()));
+    }
+
     void createCenterWaypoint() {
         SelectionBounds b = ui.state.bounds();
         if (b == null || ui.state.phase() != SelectionState.Phase.SELECTED || ui.waypoints == null) {
@@ -399,10 +405,12 @@ final class ExactNumbers extends UiPart {
         int[] widths = new int[4];
         for (int i = 0; i < FIELDS.length; i++) widths[i] = fieldWidth(FIELDS[i]);
         Font font = ui.mc.font;
-        int centerWidth = font.width(centerText(b, ", ")) + Item.SIZE + 20;
+        int centerText = font.width(shownCenter(b)), centerWidth = centerText + Item.SIZE + 20;
+        // Inside the frame the plate stands between the arrows: short of room it keeps the numbers only.
+        int betweenArrows = x2 - x1 - 2 * (ARROW_INSET + ARROW) - 4;
         Rect[] fields = new Rect[4];
         Rect center, up, down, left, right;
-        if (x2 - x1 < 90 || y2 - y1 < 70) {
+        if (betweenArrows < centerText + 10 || y2 - y1 < 2 * (ARROW_INSET + ARROW) + CENTER) {
             // Too small for anything inside: a column beside the frame.
             int column = Math.max(centerWidth, 4 * ARROW + 6);
             for (int width : widths) column = Math.max(column, width);
@@ -424,11 +432,19 @@ final class ExactNumbers extends UiPart {
             int aWidth = widths[2], bWidth = widths[3];
             fields[2] = clamped((aLeft ? x1 : x2) - aWidth / 2, aTop ? y1 - 26 - raise : y2 + 8, aWidth, FIELD, top);
             fields[3] = clamped((aLeft ? x2 : x1) - bWidth / 2, aTop ? y2 + 8 : y1 - 26 - raise, bWidth, FIELD, top);
+            // Against the top of the screen a raised corner cannot go higher: it makes way sideways.
+            for (int i = 2; i < 4; i++) {
+                if (!fields[i].overlaps(fields[0])) continue;
+                boolean onLeft = 2 * fields[i].x() + widths[i] < 2 * fields[0].x() + widths[0];
+                int x = onLeft ? fields[0].x() - widths[i] - 4 : fields[0].right() + 4;
+                fields[i] = clamped(x, fields[i].y(), widths[i], FIELD, top);
+            }
+            if (centerWidth > betweenArrows) centerWidth = centerText + 10;
             center = clamped(cx - centerWidth / 2, cy - CENTER / 2, centerWidth, CENTER, top);
-            up = clamped(cx - ARROW / 2, y1 + 14, ARROW, ARROW, top);
-            down = clamped(cx - ARROW / 2, y2 - 36, ARROW, ARROW, top);
-            left = clamped(x1 + 14, cy - ARROW / 2, ARROW, ARROW, top);
-            right = clamped(x2 - 36, cy - ARROW / 2, ARROW, ARROW, top);
+            up = clamped(cx - ARROW / 2, y1 + ARROW_INSET, ARROW, ARROW, top);
+            down = clamped(cx - ARROW / 2, y2 - ARROW_INSET - ARROW, ARROW, ARROW, top);
+            left = clamped(x1 + ARROW_INSET, cy - ARROW / 2, ARROW, ARROW, top);
+            right = clamped(x2 - ARROW_INSET - ARROW, cy - ARROW / 2, ARROW, ARROW, top);
         }
         for (int i = 0; i < FIELDS.length; i++) {
             SkinField box = (SkinField) ui.field(FIELDS[i]);
@@ -487,9 +503,12 @@ final class ExactNumbers extends UiPart {
         Font font = ui.mc.font;
         Rect center = places.center, panel = places.panel;
         g.fill(center.x(), center.y(), center.right(), center.bottom(), 0xD90A0A0C);
-        Item.COMPASS.draw(g, center.x() + 3, center.y() + (CENTER - Item.SIZE) / 2);
-        g.text(font, centerText(b, ", "), center.x() + 5 + Item.SIZE, center.y() + 6, Skin.TITLE, true);
-        PixelIcons.renderIcon(g, PixelIcons.COPY, center.right() - 11, center.y() + 6, Skin.TITLE);
+        String middle = shownCenter(ui.state.bounds());
+        if (center.width() > font.width(middle) + Item.SIZE) {
+            Item.COMPASS.draw(g, center.x() + 3, center.y() + (CENTER - Item.SIZE) / 2);
+            g.text(font, middle, center.x() + 5 + Item.SIZE, center.y() + 6, Skin.TITLE, true);
+            PixelIcons.renderIcon(g, PixelIcons.COPY, center.right() - 11, center.y() + 6, Skin.TITLE);
+        } else g.text(font, middle, center.x() + 5, center.y() + 6, Skin.TITLE, true);
         Skin.window(g, panel.x(), panel.y(), panel.width(), panel.height());
         for (int i = 0; i < places.cells.length; i++) {
             Rect cell = places.cells[i];

@@ -207,6 +207,20 @@ final class MapExport extends UiPart {
         ui.dialog = Dialog.EXPORT;
         ui.message = "";
         ui.focus(null);
+        makeRoom();
+    }
+
+    /**
+     * Pans the map when the choices would lie over the frame on either side although the two fit next to each
+     * other: a small screen with the frame in its middle.
+     */
+    private void makeRoom() {
+        MapBridge.Frame frame = ui.checkedFrame();
+        if (frame == null || aside() >= 0) return;
+        Rect view = view();
+        if (XAERO_SIDE + view.width() + CAP + choicesWidth() > ui.screen.width - 4) return;
+        double shift = frame.worldX(view.x()) - frame.worldX(XAERO_SIDE);
+        ui.bridge.exactselection$moveCamera(frame.cameraX() + shift, frame.cameraZ(), frame.scale());
     }
 
     private void loadFont() {
@@ -522,18 +536,22 @@ final class MapExport extends UiPart {
         return CAP + NAME + widest;
     }
 
-    /** Beside the frame; with no room there, on a plate in the lower right corner. */
-    private boolean aside() {
-        return view().right() + CAP + choicesWidth() <= ui.screen.width - 4;
+    /**
+     * Where the choices start beside the frame: right of it, or left of it when only that side has room; -1 when
+     * neither has.
+     */
+    private int aside() {
+        int width = choicesWidth(), right = view().right() + CAP, left = view().x() - CAP - width;
+        if (right + width <= ui.screen.width - 4) return Math.max(4, right);
+        return left >= XAERO_SIDE ? left : -1;
     }
 
-    /** The five rows of choices. */
+    /** The five rows of choices: beside the frame, else on a plate in the lower right corner. */
     Rect optionsRect() {
-        int width = choicesWidth(), height = Choice.values().length * ROW;
+        int width = choicesWidth(), height = Choice.values().length * ROW, x = aside();
         // The hotbar and the line of keys keep the bottom of the screen.
         int lowest = Math.max(4, ui.screen.height - 68 - height);
-        if (!aside()) return new Rect(ui.screen.width - width - XAERO_SIDE, lowest, width, height);
-        int x = Math.max(4, view().right() + CAP);
+        if (x < 0) return new Rect(ui.screen.width - width - XAERO_SIDE, lowest, width, height);
         return new Rect(x, Math.max(4, Math.min(shownView().y() - 6, lowest)), width, height);
     }
 
@@ -564,9 +582,11 @@ final class MapExport extends UiPart {
         int height = side ? 13 : 29;
         int y = Math.max(4, Math.min(under, floor - height));
         boolean beside = y < options.bottom() && y + height > options.y();
-        int right = beside ? options.x() - 8 : ui.screen.width - 4;
+        // With the choices left of the frame the lines start after them, else they end before them.
+        boolean after = beside && options.right() <= view.x();
+        int right = beside && !after ? options.x() - 8 : ui.screen.width - 4;
         int width = side ? font.width(text) + 8 + other : Math.max(font.width(text), other);
-        int x = Math.max(XAERO_SIDE, Math.min(view.x(), right - width));
+        int x = Math.max(after ? options.right() + 8 : XAERO_SIDE, Math.min(view.x(), right - width));
         String shown = tail(text, Math.max(0, right - x - (side ? 8 + other : 0)));
         return side ? new Lines(x, y, x + font.width(shown) + 8, y - 2, shown) : new Lines(x, y, x, y + 16, shown);
     }
@@ -618,7 +638,7 @@ final class MapExport extends UiPart {
         if (target == null) return;
         Font font = ui.mc.font;
         Rect r = optionsRect();
-        if (!aside()) g.fill(r.x() - 4, r.y() - 2, r.right() + 4, r.bottom() + 2, PLATE);
+        if (aside() < 0) g.fill(r.x() - 4, r.y() - 2, r.right() + 4, r.bottom() + 2, PLATE);
         for (Choice choice : Choice.values()) {
             int y = r.y() + choice.ordinal() * ROW;
             boolean available = available(choice);

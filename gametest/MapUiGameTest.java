@@ -900,7 +900,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         cmd(InputConstants.KEY_A);
         key(InputConstants.KEY_DELETE);
         check(ui.areas().isEmpty(), "the areas are gone");
-        press("areaImport");
+        press("emptyImport");
         c.waitFor(mc -> ui.transferWindow.chosenFile() != null, 200);
         c.waitTick();
         check(ui.transferWindow.importAdd.active, "they can be added back");
@@ -1435,14 +1435,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         });
         c.waitTick();
         selectRect(200, 100, 320, 180);
-        // The window sizes the interface has to fit, as the GUI sees them: 800x450, 640x360, 480x270, 427x240.
-        for (int[] size : new int[][] {{1600, 900, 2}, {1920, 1080, 3}, {1920, 1080, 4}, {854, 480, 2}}) {
-            in.resizeWindow(size[0], size[1]);
-            c.runOnClient(mc -> {
-                mc.options.guiScale().set(size[2]);
-                mc.resizeGui();
-            });
-            c.waitTicks(5);
+        for (int[] size : SIZES) {
+            size(size);
             Rect bar = ui.hotbar.bar;
             String gui = ui.screen.width + "x" + ui.screen.height;
             check(
@@ -1472,12 +1466,205 @@ public class MapUiGameTest implements FabricClientGameTest {
             shot("64_settings_" + gui);
             key(InputConstants.KEY_ESCAPE);
         }
-        in.resizeWindow(1600, 900);
+        screens();
+    }
+
+    /** The window sizes the interface has to fit, as the GUI sees them: 800x450, 640x360, 480x270, 427x240. */
+    private static final int[][] SIZES = {{1600, 900, 2}, {1920, 1080, 3}, {1920, 1080, 4}, {854, 480, 2}};
+
+    private void size(int[] size) {
+        in.resizeWindow(size[0], size[1]);
         c.runOnClient(mc -> {
-            mc.options.guiScale().set(2);
+            mc.options.guiScale().set(size[2]);
             mc.resizeGui();
         });
-        c.waitTicks(3);
+        c.waitTicks(5);
+    }
+
+    void language(String code) {
+        c.runOnClient(mc -> {
+            mc.getLanguageManager().setSelected(code);
+            mc.options.languageCode = code;
+            mc.reloadResourcePacks();
+        });
+        c.waitFor(mc -> mc.gui.overlay() == null, 2400);
+        c.waitTicks(5);
+    }
+
+    /** Every window at every check size: what shows stays on the screen and nothing lies over anything else. */
+    private void screens() throws Exception {
+        ExactSelectionController ui = ui();
+        clearScreen();
+        SavedAreaStore.State kept = ui.areaStore.state();
+        SavedAreaStore.Area port = searchData();
+        for (String code : new String[] {"en_us", "ru_ru"}) {
+            language(code);
+            for (int[] size : SIZES) {
+                size(size);
+                screensAt(code.substring(0, 2) + "_" + ui.screen.width + "x" + ui.screen.height, port);
+            }
+        }
+        language("en_us");
+        size(SIZES[0]);
+        clearScreen();
+        c.runOnClient(mc -> ui.areaEdits.changeAreas(kept, "area_save"));
+    }
+
+    /** Closes whatever is open and puts the tools away. */
+    private void clearScreen() {
+        ExactSelectionController ui = ui();
+        c.runOnClient(mc -> {
+            ui.actionWheel.closeMenu();
+            ui.dropdown.close();
+            ui.colorPick.close();
+            for (int i = 0; i < 5 && ui.dialog != Dialog.NONE; i++) ui.windows.cancelDialog();
+            if (ui.rulerTool.mode) ui.rulerTool.clearRuler();
+            ui.reset();
+            ui.message = "";
+            ui.toasts.shown.clear();
+            ui.updateVisibility();
+        });
+        c.waitTick();
+    }
+
+    private void screensAt(String at, SavedAreaStore.Area port) throws Exception {
+        ExactSelectionController ui = ui();
+        int w = ui.screen.width, h = ui.screen.height;
+        clearScreen();
+        selectRect(w * .42, h * .2, w * .68, h * .55);
+        fits(at + " frame");
+        rightClick(w * .55, h * .38);
+        fits(at + " wheel");
+        key(InputConstants.KEY_3);
+        pause();
+        fits(at + " exact");
+        List<String> plates = c.computeOnClient(mc -> {
+            List<Rect> frames = new ArrayList<>();
+            for (var field : new ExactSelectionController.DialogField[] {
+                ExactSelectionController.DialogField.WIDTH,
+                ExactSelectionController.DialogField.LENGTH,
+                ExactSelectionController.DialogField.CORNER_A,
+                ExactSelectionController.DialogField.CORNER_B
+            }) {
+                SkinField box = (SkinField) ui.field(field);
+                frames.add(new Rect(box.getX() - box.lead, box.getY(), box.getWidth() + box.lead, box.getHeight()));
+            }
+            List<String> found = new ArrayList<>();
+            for (int i = 0; i < 4; i++)
+                for (int j = i + 1; j < 4; j++)
+                    if (frames.get(i).overlaps(frames.get(j))) found.add(frames.get(i) + " / " + frames.get(j));
+            return found;
+        });
+        check(plates.isEmpty(), at + ": the fields' plates do not overlap " + plates);
+        clearScreen();
+        selectRect(w * .42, h * .2, w * .68, h * .55);
+        key(InputConstants.KEY_RETURN);
+        fits(at + " new");
+        clearScreen();
+        press("areasButton");
+        fits(at + " areas");
+        row(0);
+        fits(at + " areas_one");
+        cmd(InputConstants.KEY_A);
+        pause();
+        fits(at + " areas_several");
+        clearScreen();
+        c.runOnClient(mc -> ui.groupsWindow.openGroup(port.groupId()));
+        c.waitTicks(2);
+        fits(at + " group");
+        clearScreen();
+        press("pointsButton");
+        fits(at + " waypoints");
+        clearScreen();
+        selectRect(w * .42, h * .2, w * .68, h * .55);
+        press("selectionExportButton");
+        fits(at + " picture");
+        check(
+                c.computeOnClient(mc -> {
+                    Rect options = ui.mapExport.optionsRect(), frame = ui.mapExport.shownView();
+                    return !options.overlaps(frame);
+                }),
+                at + ": the whole frame shows beside the choices");
+        clearScreen();
+        press("exchangeButton");
+        fits(at + " exchange");
+        clearScreen();
+        press("settingsButton");
+        fits(at + " settings");
+        clearScreen();
+        press("searchButton");
+        fits(at + " search");
+        searchFor("пор");
+        fits(at + " search_found");
+        Rect found = c.computeOnClient(mc -> ui.searchWindow.choiceRect(0));
+        if (found != null) {
+            rightClick(found.x() + 40, found.y() + 8);
+            c.waitTicks(20);
+            fits(at + " area_wheel");
+        }
+        clearScreen();
+        key(InputConstants.KEY_O);
+        click(w * .4, h * .2);
+        click(w * .7, h * .25);
+        click(w * .55, h * .55);
+        at(w * .45, h * .5);
+        fits(at + " contour");
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_O);
+        clearScreen();
+        key(InputConstants.KEY_R);
+        click(w * .4, h * .25);
+        click(w * .7, h * .55);
+        fits(at + " ruler");
+        key(InputConstants.KEY_R);
+        clearScreen();
+    }
+
+    /** A picture of the screen, and what on it lies outside, over something else, or has its label cut. */
+    private void fits(String at) {
+        shot("s_" + at.replace(' ', '_'));
+        List<String> wrong = c.computeOnClient(mc -> {
+            ExactSelectionController ui = ui();
+            List<String> found = new ArrayList<>();
+            boolean wheel = ui.actionWheel.quickMenu;
+            List<AbstractWidget> shown = ui.widgets.stream()
+                    .filter(widget -> widget.visible && (!wheel || ui.actionWheel.owns(widget)))
+                    .toList();
+            Rect window = ui.dialog == Dialog.NONE ? null : ui.windows.dialogRect();
+            if (window != null && !inside(window, ui)) found.add("window outside " + window);
+            Rect tip = ui.selectionTip.rect;
+            if (!wheel && window == null && tip != null && !inside(tip, ui)) found.add("tip outside " + tip);
+            for (int i = 0; i < shown.size(); i++) {
+                AbstractWidget a = shown.get(i);
+                Rect r = new Rect(a.getX(), a.getY(), a.getWidth(), a.getHeight());
+                String name = a.getMessage().getString() + " " + r;
+                if (!inside(r, ui)) found.add("outside: " + name);
+                // A button cuts its text once it is wider than the button less its frame and its icon.
+                if (a instanceof SkinButton button
+                        && (button.look == SkinButton.Look.BUTTON || button.look == SkinButton.Look.LAMP)) {
+                    String label = button.getMessage().getString();
+                    int room = button.getWidth()
+                            - (button.look == SkinButton.Look.LAMP ? 21 : 6)
+                            - (button.item == null ? 0 : 17);
+                    if (!label.isEmpty() && mc.font.width(label) > room) found.add("cut: " + name);
+                }
+                for (int j = i + 1; j < shown.size(); j++) {
+                    AbstractWidget b = shown.get(j);
+                    if (a.getX() < b.getX() + b.getWidth()
+                            && b.getX() < a.getX() + a.getWidth()
+                            && a.getY() < b.getY() + b.getHeight()
+                            && b.getY() < a.getY() + a.getHeight())
+                        found.add("over: " + name + " / " + b.getMessage().getString() + " " + b.getX() + "," + b.getY()
+                                + " " + b.getWidth() + "x" + b.getHeight());
+                }
+            }
+            return found;
+        });
+        check(wrong.isEmpty(), at + ": " + wrong);
+    }
+
+    private static boolean inside(Rect r, ExactSelectionController ui) {
+        return r.x() >= 0 && r.y() >= 0 && r.right() <= ui.screen.width && r.bottom() <= ui.screen.height;
     }
 
     /** Areas in a group, one of them hidden, and a waypoint, placed in the part of the map that shows. */

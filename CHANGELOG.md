@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Small screens: the corner plates of the exact numbers keep clear of the width, a narrow frame’s center plate keeps to its numbers, and the picture’s choices move left of the frame or the map shifts so that they never hide it.
 - The right-click menu became a wheel of eight slots around the pointer, for the selection and for a saved area: click it open or hold the right button and let go on a slot; the digits 1–8 choose too, and Shift turns “Layer down” into “Layer up”. The middle shows the size or the name and copies the area. On a saved area, Name, Group and Color open the Areas window at that very place. A right click on an area in the search box takes the map there and opens the same wheel.
 - J opens the search box instead of the Areas window; the window is on 4.
 - A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.

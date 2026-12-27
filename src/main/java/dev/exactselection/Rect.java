@@ -10,6 +10,10 @@ record Rect(int x, int y, int width, int height) {
         return y + height;
     }
 
+    boolean overlaps(Rect other) {
+        return x < other.right() && other.x < right() && y < other.bottom() && other.y < bottom();
+    }
+
     boolean contains(double px, double py) {
         return px >= x && px < right() && py >= y && py < bottom();
     }

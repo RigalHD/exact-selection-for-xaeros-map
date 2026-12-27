@@ -394,6 +394,8 @@
   "exactselection.wheel_bottom_layer": "Already the bottom layer",
   "exactselection.hint_hold": "hold and let go on a slot",
   "exactselection.hint_at_once": "at once",
+  "exactselection.hint_search": "search",
+  "exactselection.hint_pick_on_map": "pick on the map",
   "exactselection.empty_title": "No areas yet",
   "exactselection.empty_text_1": "Outline a place on the map",
   "exactselection.empty_text_2": "or take a file from a friend",

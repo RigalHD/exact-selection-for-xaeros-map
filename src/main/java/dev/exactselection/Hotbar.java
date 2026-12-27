@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.place;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.input.InputQuirks;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -283,7 +285,9 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.AREAS)
             return ui.areasWindow.selectedAreaIds.size() == 1
                     ? List.of(hint(cap("cap_wheel"), "hint_fill"), hint("Del", "hint_delete"))
-                    : List.of(hint("Shift", "hint_range"), hint("Ctrl", "hint_one_more"));
+                    : ui.areasWindow.selectedAreaIds.isEmpty()
+                            ? List.of(hint(cap("cap_left"), "hint_pick_on_map"), hint("Esc", "hint_close"))
+                            : List.of(hint("Shift", "hint_range"), hint(command(), "hint_one_more"));
         if (ui.dialog == Dialog.AREA_NAME)
             return ui.newAreaWindow.full()
                     ? List.of(hint("Esc", "hint_close"))
@@ -291,7 +295,7 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.WAYPOINTS)
             return ui.waypointsWindow.renaming
                     ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))
-                    : List.of(hint("Ctrl+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
+                    : List.of(hint(command() + "+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
         if (ui.dialog == Dialog.IMPORT) return List.of(hint("Enter", "hint_add"), hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.EXPORT)
             return ui.mapExport.exportRunning
@@ -323,8 +327,21 @@ final class Hotbar extends UiPart {
             return ui.autosave.covers(ModSettings.Field.GEOMETRY)
                     ? List.of(hint("Esc", "hint_cancel"))
                     : List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"));
-        if (selected) return List.of(hint("Enter", "hint_save"), hint(cap("cap_right"), "hint_actions"));
-        return List.of(hint(cap("cap_left"), "hint_first_corner"));
+        if (selected) return withSearch(hint("Enter", "hint_save"), hint(cap("cap_right"), "hint_actions"));
+        return withSearch(hint(cap("cap_left"), "hint_first_corner"));
+    }
+
+    /** The hints and, while the search has a key, how to open it. */
+    private List<Skin.Hint> withSearch(Skin.Hint... first) {
+        List<Skin.Hint> hints = new ArrayList<>(List.of(first));
+        if (!ToolKeys.SEARCH.isUnbound())
+            hints.add(hint(ToolKeys.SEARCH.getTranslatedKeyMessage().getString(), "hint_search"));
+        return hints;
+    }
+
+    /** The key held for edit shortcuts: Cmd on macOS. */
+    private static String command() {
+        return InputQuirks.EDIT_SHORTCUT_KEY_MODIFIER == InputConstants.MOD_SUPER ? "Cmd" : "Ctrl";
     }
 
     private String cap(String key) {

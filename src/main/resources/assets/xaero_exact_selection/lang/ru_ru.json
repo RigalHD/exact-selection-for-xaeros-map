@@ -394,6 +394,8 @@
   "exactselection.wheel_bottom_layer": "Это уже нижний слой",
   "exactselection.hint_hold": "держать и отпустить на слоте",
   "exactselection.hint_at_once": "сразу",
+  "exactselection.hint_search": "поиск",
+  "exactselection.hint_pick_on_map": "выбрать на карте",
   "exactselection.empty_title": "Областей пока нет",
   "exactselection.empty_text_1": "Обведите место на карте",
   "exactselection.empty_text_2": "или возьмите файл у друга",

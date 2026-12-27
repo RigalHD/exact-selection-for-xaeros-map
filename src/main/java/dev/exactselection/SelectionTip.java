@@ -11,13 +11,18 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 
 /**
- * The tooltip beside the selection, the contour or the ruler: their numbers, each copied by a click on its line.
+ * The plate with the numbers of the selection, the contour or the ruler, each copied by a click on its line. It stands
+ * in a top corner, out of the shape's way, or wherever the player dragged it.
  */
 final class SelectionTip extends UiPart {
     /** Blocks a player covers in a second while sprinting. */
     private static final double RUN_SPEED = 5.612;
-    /** The gap to the shape, and the place where the tooltip goes when neither side of the shape has room. */
-    private static final int GAP = 12, EDGE = 22, FALLBACK_Y = 32;
+    /** Right of Xaero's buttons and left of its compass, under the top of the screen. */
+    private static final int LEFT = 28, COMPASS = 44, TOP = 30;
+    /** The room the shape must leave the left corner before the plate comes back to it. */
+    private static final int MARGIN = 8;
+    /** The plate's place in {@link UiState#places}. */
+    private static final String PLACE = "tip";
 
     /** Screens lower than this get the short tooltip. */
     static final int LOW_SCREEN = 260;
@@ -32,6 +37,14 @@ final class SelectionTip extends UiPart {
     private java.util.function.IntConsumer titleClick;
     /** Where the tooltip stands; null while there is none. */
     Rect rect;
+    /** Whether the shape keeps it in the right corner. */
+    private boolean onRight;
+    /** The press that holds it: where it was, where the plate stood, and whether it has become a drag. */
+    boolean pressed;
+
+    private double pressX, pressY;
+    private Rect taken;
+    private boolean dragged;
 
     /** A value of a shape that a click puts on the clipboard. */
     enum Metric {
@@ -53,33 +66,55 @@ final class SelectionTip extends UiPart {
         rows.clear();
         title = null;
         titleClick = null;
-        Rect shape = frame == null || !ui.enabled() || ui.dialog != Dialog.NONE ? null : describe(frame);
+        Window open = ui.windows.window();
+        // The window of the numbers shows them itself.
+        boolean room = open == null || open.mode() == Window.Mode.DOCKED && ui.dialog != Dialog.EXACT;
+        Rect shape = frame == null || !ui.enabled() || !room ? null : describe(frame);
         if (shape == null) {
             rect = null;
+            onRight = false;
             return;
         }
         Skin.Tip tip = tip();
-        int width = Math.max(tip.width(ui.mc.font), minimumWidth);
-        // While a shape is dragged the tooltip stays where it is and only its numbers change.
-        if (rect != null && ui.holding())
-            rect = new Rect(rect.x(), rect.y(), Math.max(rect.width(), width), tip.height());
-        else rect = place(shape, width, tip.height());
+        rect = place(shape, Math.max(tip.width(ui.mc.font), minimumWidth), tip.height());
     }
 
     private Skin.Tip tip() {
         return new Skin.Tip(title, titleColor, rows.stream().map(Row::line).toList());
     }
 
+    /** {@code rect} kept on the screen and off the hints and the hotbar at the bottom. */
+    private Rect onScreen(int x, int y, int width, int height) {
+        return new Rect(
+                Math.max(0, Math.min(x, ui.screen.width - width)),
+                Math.max(4, Math.min(y, ui.screen.height - 68 - height)),
+                width,
+                height);
+    }
+
     private Rect place(Rect shape, int width, int height) {
-        if (ui.screen.height < LOW_SCREEN) return new Rect(EDGE, FALLBACK_Y, width, height);
-        // Never over the hints and the hotbar at the bottom.
-        int y = Math.max(4, Math.min(ui.screen.height - 68 - height, shape.y()));
-        int left = shape.x() - GAP - width;
-        if (left >= EDGE && left + width <= ui.screen.width - 4) return new Rect(left, y, width, height);
-        // Past the length written beside the right side of the selection.
-        int right = shape.right() + Math.max(GAP, 12 + Skin.edgeLabelWidth(ui.mc.font, "00000"));
-        if (right >= EDGE && right + width <= ui.screen.width - 26) return new Rect(right, y, width, height);
-        return new Rect(EDGE, FALLBACK_Y, width, height);
+        int[] kept = ui.uiState.places.get(PLACE);
+        if (kept != null) return onScreen(kept[0], kept[1], width, height);
+        // Beside a window it stands right of it, and is not shown where that leaves no room.
+        int x = LEFT;
+        if (ui.windows.window() != null)
+            x = Math.max(LEFT, ui.windows.dialogRect().right() + 4);
+        if (x + width > ui.screen.width - 4) return null;
+        Rect left = onScreen(x, TOP, width, height);
+        Rect right = onScreen(ui.screen.width - COMPASS - width, TOP, width, height);
+        if (right.x() <= left.x()) return left;
+        // While it is held it stays, and so it does under a pointer that may be about to click a number.
+        if (pressed) return rect != null ? rect : left;
+        if (!onRight) onRight = covered(left, shape, 0) && !covered(right, shape, 0);
+        else onRight = covered(left, shape, MARGIN);
+        return onRight ? right : left;
+    }
+
+    /** Whether the shape, or the pointer that is drawing it, is under {@code place}. */
+    private boolean covered(Rect place, Rect shape, int margin) {
+        Rect wide = new Rect(
+                place.x() - margin, place.y() - margin, place.width() + 2 * margin, place.height() + 2 * margin);
+        return wide.overlaps(shape) || !catches() && wide.contains(ui.lastMouseX, ui.lastMouseY);
     }
 
     /** Fills the title and the rows for what is on the map and returns its place on screen; null when nothing is. */
@@ -220,20 +255,20 @@ final class SelectionTip extends UiPart {
     private static Rect screenRect(double x1, double y1, double x2, double y2) {
         int left = (int) Math.max(-1e6, Math.min(1e6, x1)), top = (int) Math.max(-1e6, Math.min(1e6, y1));
         int right = (int) Math.max(-1e6, Math.min(1e6, x2)), bottom = (int) Math.max(-1e6, Math.min(1e6, y2));
-        return new Rect(left, top, right - left, bottom - top);
+        return new Rect(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
     }
 
     /** Whether the tooltip takes clicks: while a shape is being drawn they belong to the map under it. */
     private boolean catches() {
-        return rect != null
-                && ui.gesture == null
+        return ui.gesture == null
                 && ui.state.phase() != SelectionState.Phase.PREVIEW
                 && !(ui.polygonTool.mode && !ui.polygonTool.draft.isEmpty())
                 && !(ui.rulerTool.mode && ui.rulerTool.pointB == null);
     }
 
     boolean over(double x, double y) {
-        return catches() && rect.contains(x, y);
+        // A window dragged over a plate that was left there keeps its own clicks.
+        return rect != null && catches() && rect.contains(x, y) && !ui.windows.covers(x, y);
     }
 
     /** The row under the pointer: its index, -1 for the title and -2 for none. */
@@ -260,14 +295,43 @@ final class SelectionTip extends UiPart {
         return null;
     }
 
-    /** True when the press was on the tooltip, which then keeps it from the map. */
-    boolean click(double x, double y, boolean left) {
+    /**
+     * True when the press was on the tooltip, which then keeps it from the map. A line is copied when the press is let
+     * go in place; one that moves drags the plate, and a double press on the title puts it back.
+     */
+    boolean press(double x, double y, boolean left, boolean twice) {
         if (!over(x, y)) return false;
-        int row = rowAt(x, y);
-        if (left && row == -1 && titleClick != null) titleClick.accept((int) x - rect.x() - 6);
-        else if (left && row >= 0 && rows.get(row).click() != null)
-            rows.get(row).click().run();
+        if (!left) return true;
+        if (twice && rowAt(x, y) == -1 && ui.uiState.places.remove(PLACE) != null) {
+            ui.uiState.save();
+            return true;
+        }
+        pressed = true;
+        dragged = false;
+        pressX = x;
+        pressY = y;
+        taken = rect;
         return true;
+    }
+
+    void drag(double x, double y) {
+        if (!pressed || !dragged && Math.hypot(x - pressX, y - pressY) < ExactSelectionController.CLICK_SLOP) return;
+        dragged = true;
+        rect = onScreen(taken.x() + (int) (x - pressX), taken.y() + (int) (y - pressY), taken.width(), taken.height());
+        ui.uiState.places.put(PLACE, new int[] {rect.x(), rect.y()});
+    }
+
+    void release(double x, double y) {
+        drag(x, y);
+        pressed = false;
+        if (dragged) {
+            ui.uiState.save();
+            return;
+        }
+        int row = rowAt(pressX, pressY);
+        if (row == -1 && titleClick != null) titleClick.accept((int) pressX - rect.x() - 6);
+        else if (row >= 0 && rows.get(row).click() != null)
+            rows.get(row).click().run();
     }
 
     void render(GuiGraphicsExtractor g, double mouseX, double mouseY) {

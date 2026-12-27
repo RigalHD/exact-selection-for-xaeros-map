@@ -270,6 +270,7 @@ public final class ExactSelectionController {
         if (dialog == Dialog.AREAS || dialog == Dialog.GROUP) areaEdits.flushDraft();
         dropdown.close();
         windowPressed = false;
+        selectionTip.pressed = false;
         windows.dropTitle();
         waypointsWindow.dropPending();
         dialog = Dialog.NONE;
@@ -675,6 +676,7 @@ public final class ExactSelectionController {
 
         MapBridge.Frame frame = checkedFrame();
         toasts.tick(mouseX, mouseY);
+        selectionTip.drag(mouseX, mouseY);
         if (windowPressed) {
             colorPick.drag(mouseX, mouseY);
             if (!windows.dragTitle(mouseX, mouseY) && dialog != Dialog.NONE)

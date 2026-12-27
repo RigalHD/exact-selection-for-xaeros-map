@@ -343,6 +343,7 @@ class ManagementUiTest {
     void dockedWindow() throws Exception {
         checkDockedImport(controller, map);
         checkMovedWindow(controller, map);
+        checkPlate(controller, map);
     }
 
     @Test

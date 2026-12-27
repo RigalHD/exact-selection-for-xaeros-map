@@ -84,6 +84,71 @@ final class DockChecks {
         System.out.println("PASS: windows are dragged by their titles, keep their places and the screen");
     }
 
+    /** Selects the blocks under this part of the screen. */
+    private static void under(ExactSelectionController controller, int x1, int y1, int x2, int y2) {
+        MapBridge.Frame frame = controller.checkedFrame();
+        controller.state.set(new SelectionBounds(
+                (int) frame.worldX(x1), (int) frame.worldZ(y1), (int) frame.worldX(x2), (int) frame.worldZ(y2)));
+        controller.updateVisibility();
+    }
+
+    /** The plate leaves the left corner for the shape, comes back, and stays where it is dragged. */
+    static void checkPlate(ExactSelectionController controller, GuiMap map) throws Exception {
+        int width = map.width, height = map.height;
+        SelectionState.Snapshot initial = controller.state.snapshot();
+        boolean enabled = controller.state.enabled();
+        try {
+            if (!enabled) controller.state.enable();
+            map.width = 960;
+            map.height = 540;
+            SelectionTip plate = controller.selectionTip;
+            under(controller, 500, 300, 560, 360);
+            require(plate.rect.x() == 28 && plate.rect.y() == 30, "The plate is not in the left corner: " + plate.rect);
+            under(controller, 40, 40, 90, 90);
+            require(plate.rect.right() == 960 - 44, "The plate did not leave the shape: " + plate.rect);
+            int beside = 28 + plate.rect.width() + 4;
+            under(controller, beside, 40, beside + 50, 90);
+            require(plate.rect.right() == 960 - 44, "The plate came back to a shape at its very edge");
+            under(controller, 500, 300, 560, 360);
+            require(plate.rect.x() == 28, "The plate did not come back: " + plate.rect);
+
+            controller.message = "";
+            Rect line = plate.rowRect("tip_corner_a");
+            controller.mouseClicked(left(line.x() + 5, line.y() + 5), false);
+            controller.mouseReleased(left(line.x() + 305, line.y() + 105));
+            controller.updateVisibility();
+            require(plate.rect.x() == 328 && plate.rect.y() == 130, "The plate was not dragged: " + plate.rect);
+            require(controller.message.isEmpty(), "Dragging the plate copied a number");
+            under(controller, plate.rect.x(), plate.rect.y(), plate.rect.x() + 40, plate.rect.y() + 40);
+            require(plate.rect.x() == 328, "A dragged plate moved by itself");
+
+            controller.mouseClicked(left(plate.rect.x() + 10, plate.rect.y() + 9), true);
+            controller.mouseReleased(left(plate.rect.x() + 10, plate.rect.y() + 9));
+            under(controller, 500, 300, 560, 360);
+            require(
+                    plate.rect.x() == 28 && controller.uiState.places.isEmpty(),
+                    "A double click did not put the plate back");
+
+            controller.windows.openDialog(ExactSelectionController.Dialog.SETTINGS);
+            controller.updateVisibility();
+            require(
+                    plate.rect.x() >= controller.windows.dialogRect().right(),
+                    "The plate lies on the window: " + plate.rect);
+            controller.windows.openDialog(ExactSelectionController.Dialog.EXACT);
+            controller.updateVisibility();
+            require(plate.rect == null, "The plate repeats the window of the numbers");
+            controller.windows.cancelDialog();
+        } finally {
+            controller.uiState.places.clear();
+            map.width = width;
+            map.height = height;
+            controller.state.restore(initial);
+            if (!enabled) controller.disable();
+            controller.updateVisibility();
+        }
+        System.out.println("PASS: the plate leaves the shape, comes back and stays where it is dragged");
+    }
+
     static void checkDockedImport(ExactSelectionController controller, GuiMap map) throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();

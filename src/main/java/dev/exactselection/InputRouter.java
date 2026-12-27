@@ -87,7 +87,7 @@ final class InputRouter extends UiPart {
         if (ui.overInterface(event.x(), event.y())) {
             ui.focus(null);
             // A slot keeps no focus: Enter must go on meaning what the strip says.
-            if (!ui.selectionTip.click(event.x(), event.y(), left)) {
+            if (!ui.selectionTip.press(event.x(), event.y(), left, twice)) {
                 for (AbstractWidget widget : ui.widgets) {
                     if (widget != ui.hotbar.toggle && widget.visible && widget.mouseClicked(event, twice)) break;
                 }
@@ -110,6 +110,10 @@ final class InputRouter extends UiPart {
     }
 
     boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.selectionTip.pressed) {
+            ui.selectionTip.release(event.x(), event.y());
+            return true;
+        }
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.windowPressed) {
             ui.windowPressed = false;
             ui.colorPick.release();

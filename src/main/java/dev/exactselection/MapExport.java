@@ -2,42 +2,100 @@ package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
+import static dev.exactselection.SelectionTip.shown;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
-/** Exporting the map to PNG: opening the export window, running the export and reporting its result. */
+/**
+ * The PNG export as a viewfinder over the map: the frame of the picture, its size, the choices beside it and the file
+ * it writes. It also runs the export and reports its result.
+ */
 final class MapExport extends UiPart {
-    /** The window the export window returns to. */
+    private static final int DIM = 0xB808080A, THIRDS = 0x4DFFFFFF, EDGE = 0xFF08080A;
+    private static final int PLAIN = 0xFFD2CFC8, FADED = 0xFF77746E, PLATE = 0xD90A0A0C;
+    /** The corners: how far outside the frame, their arms and the ticks in the middle of the sides. */
+    private static final int OUTSIDE = 6, ARM = 20, TICK = 14, SCREEN_INSET = 12;
+    /** Xaero's buttons keep the screen's sides. */
+    private static final int XAERO_SIDE = 32;
+    /** The columns of the choices: the key's cap, the name, then values with their padding and gap. */
+    private static final int CAP = 19, NAME = 56, ROW = 22, VALUE_PAD = 5, VALUE_GAP = 3;
+
+    /** The choices beside the frame, each with the key that takes its next value. */
+    enum Choice {
+        SCALE("M", "shot_scale"),
+        TIME("T", "shot_time"),
+        AREAS("O", "shot_areas"),
+        NAMES("L", "shot_names"),
+        FILL("F", "shot_fill");
+        final String key, label;
+
+        Choice(String key, String label) {
+            this.key = key;
+            this.label = label;
+        }
+    }
+
+    /** The window the export returns to. */
     Dialog exportReturn = Dialog.NONE;
 
     boolean exportRunning;
 
+    ExportPreferences preferences;
+    EditBox folder;
+    SkinButton time, scale, labels, areas, ownFill, run, pick, openFolder;
+    /** Without a system folder picker the path is typed instead. */
+    boolean typing;
+
+    private AreaGeometry target;
+    /** The saved area being exported, whose fill can be left out; null for a plain selection. */
+    private String targetArea;
+    /** The file the export writes, named when the viewfinder opened so the path it shows is the one it uses. */
+    private String fileName = "";
+    /**
+     * The viewfinder's scale: the remembered one, lowered until the picture fits; only choosing a scale changes the
+     * preference.
+     */
+    int windowScale = 1;
+    /** Minecraft's pixel font, read once from the game's resources; null when they are unavailable. */
+    private PixelFont pixelFont;
+
+    private boolean pixelFontLoaded;
+
     final Window window = new Window() {
         @Override
         Mode mode() {
-            return Mode.MODAL;
+            return Mode.ON_MAP;
         }
 
         @Override
         int width() {
-            return 560;
+            return 0;
         }
 
         @Override
         int height() {
-            return ui.exportWindow.hasTargetArea() ? 242 : 220;
+            return 0;
         }
 
         @Override
         String title() {
-            return "export_title";
+            return "tool_picture";
         }
 
         @Override
@@ -46,20 +104,42 @@ final class MapExport extends UiPart {
         }
 
         @Override
+        boolean covers(Rect r, double x, double y) {
+            if (optionsRect().contains(x, y)) return true;
+            for (SkinButton button : new SkinButton[] {run, pick, openFolder})
+                if (button.visible && button.isMouseOver(x, y)) return true;
+            return typing && folder.isMouseOver(x, y);
+        }
+
+        @Override
         void show() {
-            ui.exportWindow.show(exportRunning);
-            ui.show(true, ui.modalCancel);
+            ui.show(true, scale, time, areas, labels, ownFill, run, pick, openFolder);
+            ui.show(typing, folder);
         }
 
         @Override
         void layout(Rect r, int buttonY) {
-            ui.exportWindow.layout(r.x(), r.y(), r.width(), buttonY);
-            place(ui.modalCancel, r.x() + r.width() / 2 + 6, buttonY, 110, 18);
+            arrange();
         }
 
         @Override
         void render(GuiGraphicsExtractor g, Rect r) {
-            ui.exportWindow.render(g, r.x(), r.y(), r.width(), ui.message);
+            renderChoices(g);
+        }
+
+        @Override
+        void click(MouseButtonEvent event, Rect r) {
+            for (Choice choice : Choice.values())
+                for (int i = 0; i < values(choice).length; i++)
+                    if (valueRect(choice, i).contains(event.x(), event.y())) {
+                        if (available(choice)) choose(choice, i);
+                        return;
+                    }
+        }
+
+        @Override
+        boolean key(KeyEvent event) {
+            return exportKey(event);
         }
     };
 
@@ -75,7 +155,11 @@ final class MapExport extends UiPart {
     private void exportArea(Area area, Dialog returnTo) {
         if (ui.checkedFrame() == null || ui.loadFailed || exportRunning) return;
         ui.areaEdits.flushDraft();
-        openExportDialog(area.geometry(), ui.tr("export_what_area", area.name()), returnTo, area.id());
+        open(area.geometry(), returnTo, area.id());
+        // An area picked from the list may lie off the screen; the viewfinder goes to it.
+        Rect view = view();
+        if (view.x() >= ui.screen.width || view.right() <= 0 || view.y() >= ui.screen.height || view.bottom() <= 0)
+            ui.areasWindow.moveMapTo(area);
     }
 
     /** The picture slot: the selection, or without one the area picked in the list. */
@@ -105,16 +189,37 @@ final class MapExport extends UiPart {
         MapBridge.Frame frame = ui.checkedFrame();
         if (frame == null || !canExportSelection()) return;
         Area edited = ui.areasWindow.editedArea();
-        openExportDialog(
-                ui.state.geometry(), ui.tr("export_what_selection"), Dialog.NONE, edited == null ? null : edited.id());
+        open(ui.state.geometry(), Dialog.NONE, edited == null ? null : edited.id());
     }
 
-    private void openExportDialog(AreaGeometry geometry, Component title, Dialog returnTo, String areaId) {
-        ui.exportWindow.open(geometry, title, areaId);
+    private void open(AreaGeometry geometry, Dialog returnTo, String areaId) {
+        target = geometry;
+        targetArea = areaId;
+        fileName = "ExactSelection-"
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)) + ".png";
+        // Start from the largest scale up to the remembered one that the area fits at.
+        windowScale = preferences.scale;
+        while (windowScale > 1 && !AreaExportService.fits(geometry.bounds(), windowScale)) windowScale /= 2;
+        folder.setValue(preferences.folder);
+        typing = false;
+        loadFont();
         exportReturn = returnTo;
         ui.dialog = Dialog.EXPORT;
         ui.message = "";
         ui.focus(null);
+    }
+
+    private void loadFont() {
+        if (pixelFontLoaded) return;
+        pixelFontLoaded = true;
+        try {
+            pixelFont = PixelFont.load(path -> ui.mc.getResourceManager()
+                    .getResource(Identifier.withDefaultNamespace(path))
+                    .orElseThrow()
+                    .open());
+        } catch (Exception e) {
+            LOG.warn("Minecraft font unavailable; labels use a system font", e);
+        }
     }
 
     /** Xaero's export folder, or the mod's exchange folder before the map has one. */
@@ -125,13 +230,47 @@ final class MapExport extends UiPart {
                 : ModFiles.directory(ui.areaStore.root()).resolve("map-exports").toAbsolutePath();
     }
 
-    private void runExport() {
+    /** The folder typed or picked (empty: the default one), or null when it is not an absolute path. */
+    Path folder() {
+        String typed = folder.getValue().trim();
+        if (typed.isEmpty()) return defaultExportFolder();
+        try {
+            Path path = Path.of(typed);
+            return path.isAbsolute() ? path.normalize() : null;
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    AreaGeometry target() {
+        return target;
+    }
+
+    /** The saved area to export without its fill, or null when every area keeps its fill. */
+    String unfilledArea() {
+        return targetArea != null && preferences.areas && !preferences.ownFill ? targetArea : null;
+    }
+
+    private boolean fits() {
+        return target != null && AreaExportService.fits(target.bounds(), windowScale);
+    }
+
+    /** Remembers the choices and describes the export, or returns null when the folder is not usable. */
+    AreaExportService.Options options() {
+        Path chosen = folder();
+        if (chosen == null || target == null) return null;
+        preferences.folder =
+                folder.getValue().isBlank() || chosen.equals(defaultExportFolder()) ? "" : chosen.toString();
+        preferences.save();
+        return new AreaExportService.Options(
+                chosen, fileName, preferences.night, windowScale, preferences.labels, preferences.areas, pixelFont);
+    }
+
+    private void shoot() {
         MapBridge.Frame frame = ui.checkedFrame();
-        if (frame == null || exportRunning) return;
-        AreaExportService.Options options = ui.exportWindow.options();
-        if (options == null) return;
-        ui.dialog = exportReturn;
-        exportGeometry(frame, ui.exportWindow.target(), options, ui.exportWindow.unfilledArea());
+        if (frame == null || exportRunning || !fits()) return;
+        AreaExportService.Options options = options();
+        if (options != null) exportGeometry(frame, target, options, unfilledArea());
     }
 
     private void exportGeometry(
@@ -159,7 +298,7 @@ final class MapExport extends UiPart {
             return;
         }
         exportRunning = true;
-        ui.say("area_exporting");
+        ui.message = "";
         // The image is composed in the background; the result returns to the client thread for the UI.
         pendingExport.whenComplete((result, failure) -> ui.mc.execute(() -> {
             exportRunning = false;
@@ -178,6 +317,8 @@ final class MapExport extends UiPart {
     }
 
     private void exportCompleted(AreaExportService.Result result) {
+        // The picture is taken: the viewfinder has done its work.
+        if (ui.dialog == Dialog.EXPORT) ui.windows.cancelDialog();
         ui.message = "";
         announceFile(
                 Item.PAINT,
@@ -205,7 +346,344 @@ final class MapExport extends UiPart {
         Platform.openPath(file.getParent());
     }
 
+    // ---- the viewfinder
+
+    /** Where the picture's frame stands on screen; it may reach far outside it. */
+    private Rect view() {
+        MapBridge.Frame frame = ui.checkedFrame();
+        if (frame == null || target == null) return new Rect(ui.screen.width / 2, ui.screen.height / 2, 0, 0);
+        GeometryBounds b = target.bounds();
+        int x = edge(frame.screenX(b.minX()), ui.screen.width);
+        int y = edge(frame.screenY(b.minZ()), ui.screen.height);
+        return new Rect(
+                x,
+                y,
+                edge(frame.screenX(b.maxX()), ui.screen.width) - x,
+                edge(frame.screenY(b.maxZ()), ui.screen.height) - y);
+    }
+
+    private static int edge(double value, int screen) {
+        return (int) Math.round(Math.max(-screen, Math.min(2.0 * screen, value)));
+    }
+
+    /** The frame, pressed to the screen's edges where it is larger than the screen. */
+    private Rect shownView() {
+        Rect view = view();
+        int x1 = Math.max(SCREEN_INSET, Math.min(view.x(), ui.screen.width - SCREEN_INSET));
+        int y1 = Math.max(SCREEN_INSET, Math.min(view.y(), ui.screen.height - SCREEN_INSET));
+        int x2 = Math.max(x1, Math.min(view.right(), ui.screen.width - SCREEN_INSET));
+        int y2 = Math.max(y1, Math.min(view.bottom(), ui.screen.height - SCREEN_INSET));
+        return new Rect(x1, y1, x2 - x1, y2 - y1);
+    }
+
+    /** Darkens the map around the picture and draws its frame and size; under Xaero's own buttons. */
+    void renderViewfinder(GuiGraphicsExtractor g, MapBridge.Frame frame) {
+        if (target == null) return;
+        Rect view = view();
+        int width = ui.screen.width, height = ui.screen.height;
+        int left = Math.max(0, view.x()), top = Math.max(0, view.y());
+        int right = Math.min(width, view.right()), bottom = Math.min(height, view.bottom());
+        if (left >= right || top >= bottom) g.fill(0, 0, width, height, DIM);
+        else {
+            g.fill(0, 0, width, top, DIM);
+            g.fill(0, bottom, width, height, DIM);
+            g.fill(0, top, left, bottom, DIM);
+            g.fill(right, top, width, bottom, DIM);
+            for (int third = 1; third <= 2; third++) {
+                int x = view.x() + view.width() * third / 3, y = view.y() + view.height() * third / 3;
+                if (x >= left && x < right) g.fill(x, top, x + 1, bottom, THIRDS);
+                if (y >= top && y < bottom) g.fill(left, y, right, y + 1, THIRDS);
+            }
+        }
+        if (target instanceof PolygonGeometry polygon) ui.mapOverlays.renderTargetOutline(g, frame, polygon);
+        corners(g, shownView());
+        renderSize(g);
+    }
+
+    private void corners(GuiGraphicsExtractor g, Rect r) {
+        int x1 = r.x() - OUTSIDE, y1 = r.y() - OUTSIDE, x2 = r.right() + OUTSIDE, y2 = r.bottom() + OUTSIDE;
+        int cx = (r.x() + r.right() - TICK) / 2, cy = (r.y() + r.bottom() - TICK) / 2;
+        int[][] strokes = {
+            {x1, y1, ARM, 3},
+            {x1, y1, 3, ARM},
+            {x2 - ARM, y1, ARM, 3},
+            {x2 - 3, y1, 3, ARM},
+            {x1, y2 - 3, ARM, 3},
+            {x1, y2 - ARM, 3, ARM},
+            {x2 - ARM, y2 - 3, ARM, 3},
+            {x2 - 3, y2 - ARM, 3, ARM},
+            {cx, y1, TICK, 3},
+            {cx, y2 - 3, TICK, 3},
+            {x1, cy, 3, TICK},
+            {x2 - 3, cy, 3, TICK}
+        };
+        // Every dark edge first, so that the two arms of a corner join without a seam.
+        for (int[] s : strokes) g.fill(s[0] - 1, s[1] - 1, s[0] + s[2] + 1, s[1] + s[3] + 1, EDGE);
+        for (int[] s : strokes) g.fill(s[0], s[1], s[0] + s[2], s[1] + s[3], Skin.GOLD);
+    }
+
+    /** The picture's size in pixels. */
+    Component sizeText() {
+        GeometryBounds b = target.bounds();
+        return Component.literal(
+                shown(Long.toString(b.width() * windowScale)) + " × " + shown(Long.toString(b.length() * windowScale)));
+    }
+
+    private Rect sizeRect() {
+        Rect r = shownView();
+        return new Rect(Math.max(XAERO_SIDE, r.x()), Math.max(4, r.y() - 29), ui.mc.font.width(sizeText()) * 2, 18);
+    }
+
+    private void renderSize(GuiGraphicsExtractor g) {
+        Font font = ui.mc.font;
+        Rect at = sizeRect();
+        boolean fits = fits();
+        g.pose().pushMatrix();
+        g.pose().translate(at.x(), at.y());
+        g.pose().scale(2, 2);
+        g.text(font, sizeText(), 0, 0, fits ? Skin.TITLE : Skin.RED, true);
+        g.pose().popMatrix();
+        if (!fits)
+            g.text(
+                    font,
+                    ui.tr("export_size_too_large", AreaExportService.MAX_OUTPUT_PIXELS),
+                    at.x(),
+                    at.y() + 18,
+                    Skin.RED,
+                    true);
+    }
+
+    // ---- the choices beside it
+
+    String[] values(Choice choice) {
+        return switch (choice) {
+            case SCALE -> new String[] {"1", "2", "4", "8"};
+            case TIME ->
+                new String[] {ui.tr("shot_day").getString(), ui.tr("shot_night").getString()};
+            default ->
+                new String[] {ui.tr("shot_yes").getString(), ui.tr("shot_no").getString()};
+        };
+    }
+
+    private int current(Choice choice) {
+        return switch (choice) {
+            case SCALE -> Integer.numberOfTrailingZeros(windowScale);
+            case TIME -> preferences.night ? 1 : 0;
+            case AREAS -> preferences.areas ? 0 : 1;
+            case NAMES -> preferences.labels ? 0 : 1;
+            case FILL -> preferences.ownFill ? 0 : 1;
+        };
+    }
+
+    /** Names and fill belong to areas; only a saved area being exported has a fill of its own to leave out. */
+    boolean available(Choice choice) {
+        return switch (choice) {
+            case NAMES -> preferences.areas && pixelFont != null;
+            case FILL -> preferences.areas && targetArea != null;
+            default -> true;
+        };
+    }
+
+    void choose(Choice choice, int index) {
+        switch (choice) {
+            case SCALE -> windowScale = preferences.scale = ExportPreferences.SCALES[index];
+            case TIME -> preferences.night = index == 1;
+            case AREAS -> preferences.areas = index == 0;
+            case NAMES -> preferences.labels = index == 0;
+            case FILL -> preferences.ownFill = index == 0;
+        }
+        preferences.save();
+    }
+
+    private void next(Choice choice) {
+        if (available(choice)) choose(choice, (current(choice) + 1) % values(choice).length);
+    }
+
+    private int valueWidth(String value) {
+        return ui.mc.font.width(value) + 2 * VALUE_PAD;
+    }
+
+    private int choicesWidth() {
+        int widest = 0;
+        for (Choice choice : Choice.values()) {
+            int width = -VALUE_GAP;
+            for (String value : values(choice)) width += valueWidth(value) + VALUE_GAP;
+            widest = Math.max(widest, width);
+        }
+        return CAP + NAME + widest;
+    }
+
+    /** Beside the frame; with no room there, on a plate in the lower right corner. */
+    private boolean aside() {
+        return view().right() + CAP + choicesWidth() <= ui.screen.width - 4;
+    }
+
+    /** The five rows of choices. */
+    Rect optionsRect() {
+        int width = choicesWidth(), height = Choice.values().length * ROW;
+        // The hotbar and the line of keys keep the bottom of the screen.
+        int lowest = Math.max(4, ui.screen.height - 68 - height);
+        if (!aside()) return new Rect(ui.screen.width - width - XAERO_SIDE, lowest, width, height);
+        int x = Math.max(4, view().right() + CAP);
+        return new Rect(x, Math.max(4, Math.min(shownView().y() - 6, lowest)), width, height);
+    }
+
+    Rect valueRect(Choice choice, int index) {
+        Rect r = optionsRect();
+        String[] values = values(choice);
+        int x = r.x() + CAP + NAME;
+        for (int i = 0; i < index; i++) x += valueWidth(values[i]) + VALUE_GAP;
+        return new Rect(x, r.y() + choice.ordinal() * ROW + 3, valueWidth(values[index]), 15);
+    }
+
+    /** The folder's line under the frame, the other folder under it. */
+    private int pathY() {
+        return Math.max(4, Math.min(shownView().bottom() + 12, ui.screen.height - 96));
+    }
+
+    private int pathX() {
+        return Math.max(XAERO_SIDE, Math.min(shownView().x(), ui.screen.width - 200));
+    }
+
+    private String pathText() {
+        Path chosen = folder();
+        if (chosen == null) return ui.tr("export_folder_invalid").getString();
+        Path name = chosen.getFileName();
+        return (name == null ? chosen.toString() : name.toString()) + " / " + fileName;
+    }
+
+    /** The end of a text that fits {@code width}, with an ellipsis in place of what was cut from its start. */
+    private String tail(String text, int width) {
+        Font font = ui.mc.font;
+        if (font.width(text) <= width) return text;
+        return "…" + font.plainSubstrByWidth(text, Math.max(0, width - font.width("…")), true);
+    }
+
+    private String shownPath() {
+        return tail(pathText(), ui.screen.width - pathX() - 4);
+    }
+
+    private void arrange() {
+        Rect options = optionsRect();
+        SkinButton[] names = {scale, time, areas, labels, ownFill};
+        for (Choice choice : Choice.values()) {
+            SkinButton button = names[choice.ordinal()];
+            place(button, options.x(), options.y() + choice.ordinal() * ROW + 3, CAP + NAME - 3, 15);
+            button.active = available(choice);
+        }
+        // Over the words that name its key; without the strip of keys, over the picture's size.
+        Rect size = sizeRect(), hint = ui.hotbar.hintRect("Enter");
+        Rect shoot = hint != null ? hint : size;
+        place(run, shoot.x(), shoot.y(), shoot.width(), shoot.height());
+        run.active = !exportRunning && folder() != null && fits();
+        int x = pathX(), y = pathY();
+        place(openFolder, x, y - 2, Math.max(1, ui.mc.font.width(shownPath())), 12);
+        Path chosen = folder();
+        openFolder.active = chosen != null && Files.isDirectory(chosen);
+        int other = Skin.capWidth(ui.mc.font, "D") + 4 + ui.mc.font.width(ui.tr("shot_other_folder"));
+        place(pick, x, y + 16, other, 13);
+        place(folder, x, y + 32, Math.min(280, ui.screen.width - x - 4), 18);
+        // The default folder stays greyed in the empty field.
+        folder.setHint(Component.literal(tail(defaultExportFolder().toString(), folder.getWidth() - 8)));
+    }
+
+    private void renderChoices(GuiGraphicsExtractor g) {
+        if (target == null) return;
+        Font font = ui.mc.font;
+        Rect r = optionsRect();
+        if (!aside()) g.fill(r.x() - 4, r.y() - 2, r.right() + 4, r.bottom() + 2, PLATE);
+        for (Choice choice : Choice.values()) {
+            int y = r.y() + choice.ordinal() * ROW;
+            boolean available = available(choice);
+            Skin.cap(g, font, choice.key, r.x(), y + 4);
+            g.text(
+                    font,
+                    Skin.fit(font, ui.tr(choice.label).getString(), NAME - 4),
+                    r.x() + CAP,
+                    y + 7,
+                    available ? Skin.TEXT : FADED,
+                    true);
+            String[] values = values(choice);
+            for (int i = 0; i < values.length; i++) {
+                Rect value = valueRect(choice, i);
+                boolean chosen = i == current(choice);
+                if (chosen && available) {
+                    g.fill(value.x(), value.y(), value.right(), value.bottom(), Skin.GOLD);
+                    g.fill(value.x() + 1, value.y() + 1, value.right() - 1, value.bottom() - 1, Skin.CHOSEN);
+                } else if (available && value.contains(ui.lastMouseX, ui.lastMouseY))
+                    g.fill(value.x(), value.y(), value.right(), value.bottom(), 0x30FFFFFF);
+                int color = !available ? FADED : chosen ? Skin.CHOSEN_TEXT : PLAIN;
+                g.text(font, values[i], value.x() + VALUE_PAD, value.y() + 4, color, true);
+            }
+        }
+        int x = pathX(), y = pathY();
+        g.text(font, shownPath(), x, y, folder() == null ? Skin.RED : PLAIN, true);
+        Skin.cap(g, font, "D", x, y + 16);
+        g.text(font, ui.tr("shot_other_folder"), x + Skin.capWidth(font, "D") + 4, y + 19, PLAIN, true);
+    }
+
+    private boolean exportKey(KeyEvent event) {
+        if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+            shoot();
+            return true;
+        }
+        boolean editing = ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field);
+        if (editing || (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) return false;
+        Choice choice = switch (event.key()) {
+            case InputConstants.KEY_M -> Choice.SCALE;
+            case InputConstants.KEY_T -> Choice.TIME;
+            case InputConstants.KEY_O -> Choice.AREAS;
+            case InputConstants.KEY_L -> Choice.NAMES;
+            case InputConstants.KEY_F -> Choice.FILL;
+            default -> null;
+        };
+        if (choice != null) next(choice);
+        else if (event.key() == InputConstants.KEY_D) pickFolder();
+        else if (event.key() == InputConstants.KEY_E) openChosenFolder();
+        else return false;
+        return true;
+    }
+
+    private void openChosenFolder() {
+        Path chosen = folder();
+        if (chosen != null && Files.isDirectory(chosen)) Platform.openPath(chosen);
+    }
+
+    /** The system folder picker; a chosen folder goes into the folder field, which shows without a picker. */
+    private void pickFolder() {
+        Platform.pickFolder(
+                ui.tr("export_pick_title").getString(),
+                folder(),
+                // The field is read when the answer comes: the screen may have been rebuilt in the meantime.
+                chosen -> folder.setValue(chosen),
+                () -> {
+                    ui.message = ui.tr("export_pick_unavailable").getString();
+                    typing = true;
+                    folder.visible = true;
+                    ui.focus(folder);
+                });
+    }
+
     void createExportWidgets() {
-        ui.widgets.addAll(ui.exportWindow.createWidgets(this::runExport, text -> ui.message = text));
+        String typed = folder == null ? preferences.folder : folder.getValue();
+        folder = new SkinField(ui.mc.font, Component.empty());
+        folder.setMaxLength(1024);
+        folder.setValue(typed);
+        ui.widgets.add(folder);
+        scale = plain("shot_scale", "export_scale_tooltip", () -> next(Choice.SCALE));
+        time = plain("shot_time", "export_time_tooltip", () -> next(Choice.TIME));
+        areas = plain("shot_areas", "export_areas_tooltip", () -> next(Choice.AREAS));
+        labels = plain("shot_names", "export_labels_tooltip", () -> next(Choice.NAMES));
+        ownFill = plain("shot_fill", "export_own_fill_tooltip", () -> next(Choice.FILL));
+        run = plain("hint_shoot", "hint_shoot", this::shoot);
+        openFolder = plain("hint_open_folder", "hint_open_folder", this::openChosenFolder);
+        pick = plain("shot_other_folder", "export_pick_tooltip", this::pickFolder);
+    }
+
+    /** A button that draws nothing: it lies over words the viewfinder writes itself. */
+    private SkinButton plain(String key, String tooltip, Runnable action) {
+        SkinButton button = ui.add(new SkinButton(SkinButton.Look.PLAIN, null, ui.tr(key), pressed -> action.run()));
+        ui.tip(button, ui.tr(tooltip));
+        return button;
     }
 }

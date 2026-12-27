@@ -408,7 +408,7 @@ public class BugHuntGameTest extends MapUiGameTest {
 
     private String nameOf(Object widget) {
         try {
-            List<Object> holders = new ArrayList<>(List.of(ui(), ui().exportWindow));
+            List<Object> holders = new ArrayList<>(List.of(ui()));
             for (Field part : ExactSelectionController.class.getDeclaredFields()) {
                 if (!UiPart.class.isAssignableFrom(part.getType())) continue;
                 part.setAccessible(true);

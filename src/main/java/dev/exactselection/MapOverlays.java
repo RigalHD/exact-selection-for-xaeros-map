@@ -266,6 +266,14 @@ final class MapOverlays extends UiPart {
                     false);
     }
 
+    /** A polygon's own outline inside the viewfinder: the picture keeps only what is within it. */
+    void renderTargetOutline(GuiGraphicsExtractor g, MapBridge.Frame frame, AreaGeometry geometry) {
+        GeometryScreenRenderer.Batch shape =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        selectionOutline(shape, frame, geometry);
+        shape.submit(g);
+    }
+
     /** The sides of the selection: a dark line with gold dashes on it. */
     static void selectionOutline(GeometryScreenRenderer.Batch batch, MapBridge.Frame frame, AreaGeometry geometry) {
         List<GridPoint> corners = geometry.vertices();

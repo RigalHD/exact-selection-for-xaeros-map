@@ -255,6 +255,7 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
         if (ui.dialog == Dialog.GROUP) return ui.tr("group_title");
         if (ui.dialog == Dialog.WAYPOINTS) return ui.tr("tool_waypoints");
+        if (ui.dialog == Dialog.EXPORT) return ui.tr(ui.mapExport.exportRunning ? "shot_running" : "tool_picture");
         if (ui.dialog == Dialog.AREA_NAME)
             return ui.tr(ui.newAreaWindow.routeToSave != null ? "route_new_title" : "area_new_title");
         if (ui.rulerTool.mode) return ui.tr("tool_ruler");
@@ -275,6 +276,10 @@ final class Hotbar extends UiPart {
             return ui.waypointsWindow.renaming
                     ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))
                     : List.of(hint("Ctrl+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
+        if (ui.dialog == Dialog.EXPORT)
+            return ui.mapExport.exportRunning
+                    ? List.of()
+                    : List.of(hint("Enter", "hint_shoot"), hint("E", "hint_open_folder"), hint("Esc", "hint_back"));
         if (ui.dialog != Dialog.NONE) return List.of(hint("Esc", "hint_close"));
         if (ui.rulerTool.mode)
             return ui.rulerTool.pointA == null
@@ -380,6 +385,20 @@ final class Hotbar extends UiPart {
             ui.message = "";
             messageText = "";
         }
+    }
+
+    /** Where the strip shows the hint of {@code key}, or null when the strip does not show it. */
+    Rect hintRect(String key) {
+        if (strip == null || !ui.message.isEmpty()) return null;
+        Font font = ui.mc.font;
+        Component name = toolName();
+        int x = strip.x() + 7 + font.width(name);
+        for (Skin.Hint hint : fitted(font, name, hints(), stripWidthLimit())) {
+            int width = Skin.capWidth(font, hint.key()) + 4 + font.width(hint.action());
+            if (hint.key().equals(key)) return new Rect(x + 10, strip.y(), width, strip.height());
+            x += 10 + width;
+        }
+        return null;
     }
 
     boolean over(double x, double y) {

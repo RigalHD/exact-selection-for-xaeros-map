@@ -21,7 +21,9 @@ class SkinButton extends Button {
         /** A lamp that is lit or not, with its name on the window itself. */
         LAMP,
         /** A tab over a window, which the window itself may light as a drop target. */
-        TAB
+        TAB,
+        /** Nothing at all: the button lies over words that its window draws. */
+        PLAIN
     }
 
     final Look look;
@@ -61,7 +63,7 @@ class SkinButton extends Button {
             case LAMP -> 21 + text;
             case SLOT -> Skin.SLOT;
             case HOTBAR -> Skin.HOTBAR_SLOT;
-            case TAB -> width;
+            case TAB, PLAIN -> width;
         };
     }
 
@@ -77,6 +79,7 @@ class SkinButton extends Button {
         boolean hovered = active && isHoveredOrFocused();
         int x = getX(), y = getY(), width = getWidth(), height = getHeight();
         switch (look) {
+            case PLAIN -> {}
             case SLOT -> {
                 Skin.slot(g, x, y, width, height, on);
                 if (hovered && !on) g.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0x30FFFFFF);

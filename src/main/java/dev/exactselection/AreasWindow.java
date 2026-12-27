@@ -399,7 +399,7 @@ final class AreasWindow extends UiPart {
     }
 
     /** Moves the map to an area and zooms until it fills most of the screen. */
-    private void moveMapTo(Area area) {
+    void moveMapTo(Area area) {
         MapBridge.Frame frame = ui.checkedFrame();
         if (frame == null) return;
         GeometryBounds b = area.geometry().bounds();

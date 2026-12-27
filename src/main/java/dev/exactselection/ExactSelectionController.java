@@ -117,7 +117,6 @@ public final class ExactSelectionController {
 
     Button modalCancel;
     ModSettings autosave;
-    final ExportWindow exportWindow;
     Button managementClose, managementUndo, managementRedo;
     /** A press whose pointer moves less than this many GUI pixels is a click, not a move or resize. */
     static final double CLICK_SLOP = 3;
@@ -243,8 +242,7 @@ public final class ExactSelectionController {
         this.areaStore = areaStore;
         this.waypoints = waypoints;
         this.autosave = ModSettings.load(areaStore.root());
-        this.exportWindow =
-                new ExportWindow(mc, ExportPreferences.load(areaStore.root()), mapExport::defaultExportFolder);
+        mapExport.preferences = ExportPreferences.load(areaStore.root());
     }
 
     public static ExactSelectionController forScreen(GuiMap screen, MapBridge bridge) {
@@ -783,9 +781,15 @@ public final class ExactSelectionController {
             if (polygonTool.mode && !polygonTool.draft.isEmpty()) polygonTool.renderDraft(g, frame, mouseX, mouseY);
             // While a shape is being named it shows as it will be saved, without the selection's frame and handles.
             if (dialog == Dialog.AREA_NAME) newAreaWindow.renderPreview(g, frame, mapLabels);
-            else if (state.bounds() != null && polygonTool.draft.isEmpty())
-                mapOverlays.renderBounds(g, frame, mouseX, mouseY);
-            mapOverlays.renderBanners(g, frame);
+            else if (dialog == Dialog.EXPORT) {
+                // Over the areas and their names: what is outside the picture steps back.
+                g.nextStratum();
+                mapExport.renderViewfinder(g, frame);
+            } else {
+                if (state.bounds() != null && polygonTool.draft.isEmpty())
+                    mapOverlays.renderBounds(g, frame, mouseX, mouseY);
+                mapOverlays.renderBanners(g, frame);
+            }
         }
         if (!enabled() && areaStore.state().showOnMap()) {
             g.nextStratum();
@@ -828,7 +832,6 @@ public final class ExactSelectionController {
         }
         g.nextStratum();
         hotbar.renderCurrent(g);
-        exportWindow.renderPlaceholder(g, screen.getFocused() == exportWindow.folder);
         if (rightClickMenu.quickMenu) rightClickMenu.renderQuickMenu(g, menu, mouseX, mouseY);
         if (dialog != Dialog.NONE && !windows.modal()) {
             g.nextStratum();

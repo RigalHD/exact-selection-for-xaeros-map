@@ -46,7 +46,7 @@ public class MapUiGameTest implements FabricClientGameTest {
     }
 
     Object field(String name) throws Exception {
-        List<Object> holders = new ArrayList<>(List.of(ui(), ui().exportWindow));
+        List<Object> holders = new ArrayList<>(List.of(ui()));
         for (Field part : ExactSelectionController.class.getDeclaredFields()) {
             if (!UiPart.class.isAssignableFrom(part.getType())) continue;
             part.setAccessible(true);
@@ -1209,17 +1209,43 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("scale");
         press("labels");
         press("labels");
-        press("run");
+        int scale = c.computeOnClient(mc -> ui.mapExport.windowScale);
+        key(InputConstants.KEY_M);
+        check(ui.mapExport.windowScale != scale, "M takes the next scale");
+        Rect four = c.computeOnClient(mc -> ui.mapExport.valueRect(MapExport.Choice.SCALE, 2));
+        click(four.x() + 4, four.y() + 4);
+        check(ui.mapExport.windowScale == 4, "a click on a scale takes it: " + ui.mapExport.windowScale);
+        key(InputConstants.KEY_RETURN);
         check(ui.mapExport.exportRunning || fileToast(ui), "the export started");
         c.waitFor(mc -> !ui.mapExport.exportRunning, 1200);
         check(fileToast(ui), "a message offers to open the PNG, message=" + ui.message);
-        java.nio.file.Path folder = c.computeOnClient(mc -> ui.exportWindow.folder());
+        java.nio.file.Path folder = c.computeOnClient(mc -> ui.mapExport.folder());
         try (var files = java.nio.file.Files.list(folder)) {
             check(files.anyMatch(f -> f.toString().endsWith(".png")), "the PNG exists in " + folder);
         }
         c.waitTick();
+        check(ui.dialog == Dialog.NONE, "the viewfinder closes once the picture is written");
         shot("56_exported");
-        if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
+        viewfinderShots(ui);
+    }
+
+    /** A polygon, and a selection larger than the screen, whose corners keep to the screen's edges. */
+    private void viewfinderShots(ExactSelectionController ui) throws Exception {
+        c.runOnClient(mc -> ui.state.load(
+                new PolygonGeometry(List.of(new GridPoint(10, 10), new GridPoint(110, 20), new GridPoint(40, 100))),
+                null));
+        c.waitTick();
+        press("selectionExportButton");
+        check(ui.dialog == Dialog.EXPORT, "Export opens for a polygon");
+        shot("57_export_polygon");
+        key(InputConstants.KEY_ESCAPE);
+        c.runOnClient(mc -> ui.state.set(new SelectionBounds(-600, -400, 600, 400)));
+        c.waitTick();
+        press("selectionExportButton");
+        shot("58_export_large");
+        key(InputConstants.KEY_ESCAPE);
+        c.runOnClient(mc -> ui.state.reset());
+        c.waitTick();
     }
 
     private static boolean fileToast(ExactSelectionController ui) {

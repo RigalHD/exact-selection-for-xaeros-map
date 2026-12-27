@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -378,70 +379,108 @@ final class WindowChecks {
     static void checkExportWindow(ExactSelectionController controller, GuiMap map, Path directory) throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
+        MapExport export = (MapExport) get(controller, "mapExport");
+        Object loadedFont = get(controller, "pixelFont");
         try {
             selection.set(new SelectionBounds(0, 0, 99, 49));
             call(controller, "updateVisibility");
             press(controller, "selectionExportButton");
-            require(window(controller).equals("EXPORT"), "Selection export did not open the export window");
-            ExportWindow window = (ExportWindow) get(controller, "exportWindow");
-            EditBox folder = window.folder;
+            require(window(controller).equals("EXPORT"), "Selection export did not open the viewfinder");
             Path defaultFolder = directory
                     .resolve("xaero-exact-selection")
                     .resolve("map-exports")
                     .toAbsolutePath();
             require(
-                    folder.getValue().isEmpty() && window.folder().equals(defaultFolder),
+                    export.folder.getValue().isEmpty()
+                            && export.folder().equals(defaultFolder)
+                            && !export.folder.visible,
                     "Default export folder must remain an empty field resolving to the default path: "
-                            + folder.getValue());
-            Button run = window.run;
-            require(run.visible && run.active, "Export is unavailable for a small selection");
+                            + export.folder.getValue());
+            require(export.run.visible && export.run.active, "Export is unavailable for a small selection");
             require(
-                    !window.ownFill.visible && window.unfilledArea() == null,
+                    export.ownFill.visible && !export.ownFill.active && export.unfilledArea() == null,
                     "A plain selection offered to drop its own area fill");
-            ExportPreferences preferences = window.preferences;
-            Button areas = window.areas, labels = window.labels;
+            set(controller, "pixelFont", null);
+            call(controller, "updateVisibility");
+            require(!export.labels.active, "Names are offered without the game's font");
+            set(controller, "pixelFont", new PixelFont(Map.of()));
+            call(controller, "updateVisibility");
+            ExportPreferences preferences = export.preferences;
             require(
-                    preferences.areas && areas.visible && areas.active && labels.active,
+                    preferences.areas && export.areas.visible && export.areas.active && export.labels.active,
                     "Export must include areas by default");
             boolean previousLabels = preferences.labels;
-            press(controller, window.areas, "areas");
+            press(controller, export.areas, "areas");
             require(
-                    !preferences.areas && !labels.active && preferences.labels == previousLabels,
+                    !preferences.areas && !export.labels.active && preferences.labels == previousLabels,
                     "Hiding exported areas must disable labels without losing their preference");
-            preferences.save();
             require(!ExportPreferences.load(directory).areas, "Area export visibility was not remembered");
-            press(controller, window.areas, "areas");
+            key(controller, InputConstants.KEY_O, 0);
             require(
-                    preferences.areas && labels.active && preferences.labels == previousLabels,
+                    preferences.areas && export.labels.active && preferences.labels == previousLabels,
                     "Enabling exported areas did not restore the label control");
-            preferences.save();
+            key(controller, InputConstants.KEY_L, 0);
+            require(preferences.labels != previousLabels, "L did not switch the names");
+            key(controller, InputConstants.KEY_L, 0);
             int scale = preferences.scale;
-            press(controller, window.scale, "scale");
+            press(controller, export.scale, "scale");
             require(
-                    preferences.scale != scale && window.windowScale == preferences.scale,
-                    "Scale button did not change the scale");
+                    preferences.scale != scale && export.windowScale == preferences.scale,
+                    "The scale's name did not take the next scale");
+            scale = preferences.scale;
+            key(controller, InputConstants.KEY_M, 0);
+            require(preferences.scale != scale, "M did not take the next scale");
+            Rect eight = export.valueRect(MapExport.Choice.SCALE, 3);
+            mapClick(controller, eight.x() + 2, eight.y() + 2, InputConstants.MOUSE_BUTTON_LEFT);
+            require(preferences.scale == 8 && export.windowScale == 8, "A click on a value did not take it");
             boolean night = preferences.night;
-            press(controller, window.time, "time");
-            require(preferences.night != night, "Day/night button did not toggle");
-            folder.setValue("relative/path");
+            press(controller, export.time, "time");
+            require(preferences.night != night, "Day/night did not toggle");
+            key(controller, InputConstants.KEY_T, 0);
+            require(preferences.night == night, "T did not toggle day and night");
+            export.folder.setValue("relative/path");
             call(controller, "updateVisibility");
-            require(!run.active, "A relative folder can be exported to");
-            press(controller, window.standardFolder, "standardFolder");
+            require(!export.run.active, "A relative folder can be exported to");
+            export.folder.setValue("");
+            call(controller, "updateVisibility");
+            require(export.run.active && export.folder().equals(defaultFolder), "An empty folder is not the default");
+            set(controller, "typing", true);
+            call(controller, "updateVisibility");
+            require(export.folder.visible, "Without a system folder picker no path can be typed");
+            export.exportRunning = true;
+            call(controller, "updateVisibility");
+            require(!export.run.active, "A second picture can be taken while one is being written");
             require(
-                    run.active && folder.getValue().isEmpty() && window.folder().equals(defaultFolder),
-                    "Default folder button did not clear the field and restore a usable folder");
+                    ((Hotbar) get(controller, "hotbar")).toolName().getString().contains("shot_running"),
+                    "The strip does not say a picture is being taken");
+            export.exportRunning = false;
             for (int[] size :
-                    List.of(new int[] {320, 240}, new int[] {480, 270}, new int[] {960, 540}, new int[] {640, 360})) {
+                    List.of(new int[] {427, 240}, new int[] {480, 270}, new int[] {960, 540}, new int[] {640, 360})) {
                 map.width = size[0];
                 map.height = size[1];
                 // Screen.rebuildWidgets clears the old widgets before init() adds new ones.
                 for (String name : List.of("children", "narratables", "renderables"))
                     ((List<?>) get(map, name)).clear();
                 controller.init();
-                checkLayout(controller);
+                call(controller, "updateVisibility");
+                Rect options = export.optionsRect();
+                require(
+                        options.x() >= 0
+                                && options.y() >= 0
+                                && options.right() <= map.width
+                                && options.bottom() <= map.height,
+                        "The choices leave a screen of " + map.width + "x" + map.height + ": " + options);
+                for (AbstractWidget widget :
+                        List.of(export.run, export.pick, export.openFolder, export.scale, export.ownFill))
+                    require(
+                            widget.getX() >= 0
+                                    && widget.getY() >= 0
+                                    && widget.getX() + widget.getWidth() <= map.width
+                                    && widget.getY() + widget.getHeight() <= map.height,
+                            widget.getMessage().getString() + " leaves a screen of " + map.width + "x" + map.height);
             }
             key(controller, InputConstants.KEY_ESCAPE, 0);
-            require(window(controller).equals("NONE"), "Esc did not close the export window back to the map");
+            require(window(controller).equals("NONE"), "Esc did not close the viewfinder back to the map");
             // Exporting a saved area can leave out that area's own fill; the choice is remembered.
             SavedAreaStore store = (SavedAreaStore) get(controller, "areaStore");
             SavedAreaStore.State savedAreas = store.state();
@@ -452,20 +491,17 @@ final class WindowChecks {
                 call(controller, "updateVisibility");
                 press(controller, "selectionExportButton");
                 require(
-                        window.ownFill.visible && window.ownFill.active && window.unfilledArea() == null,
+                        export.ownFill.active && export.unfilledArea() == null,
                         "Exporting a saved area did not offer its own fill, on by default");
-                checkLayout(controller);
-                press(controller, window.ownFill, "ownFill");
-                require(own.id().equals(window.unfilledArea()), "Turning off the area's fill did not reach the export");
-                preferences.save();
+                key(controller, InputConstants.KEY_F, 0);
+                require(own.id().equals(export.unfilledArea()), "Turning off the area's fill did not reach the export");
                 require(!ExportPreferences.load(directory).ownFill, "The area's own fill choice was not remembered");
-                press(controller, window.areas, "areas");
+                press(controller, export.areas, "areas");
                 require(
-                        !window.ownFill.active && window.unfilledArea() == null,
+                        !export.ownFill.active && export.unfilledArea() == null,
                         "The fill switch works with areas hidden");
-                press(controller, window.areas, "areas");
-                press(controller, window.ownFill, "ownFill");
-                preferences.save();
+                press(controller, export.areas, "areas");
+                press(controller, export.ownFill, "ownFill");
                 key(controller, InputConstants.KEY_ESCAPE, 0);
             } finally {
                 store.replace(savedAreas);
@@ -476,19 +512,19 @@ final class WindowChecks {
             press(controller, "selectionExportButton");
             require(
                     window(controller).equals("EXPORT"),
-                    "Export window did not reopen; message=" + get(controller, "message"));
-            // init() above rebuilt the widgets, so read the current button.
-            require(!window.run.active, "An image above the pixel limit can be exported");
+                    "The viewfinder did not reopen; message=" + get(controller, "message"));
+            require(!export.run.active, "An image above the pixel limit can be exported");
             require(
-                    window.windowScale == 1 && preferences.scale == 4,
+                    export.windowScale == 1 && preferences.scale == 4,
                     "A large area lowered the remembered export scale instead of only this window's");
             key(controller, InputConstants.KEY_ESCAPE, 0);
         } finally {
+            set(controller, "pixelFont", loadedFont);
             set(controller, "dialog", dialog(controller, "NONE"));
             selection.restore(initial);
             call(controller, "updateVisibility");
         }
         System.out.println(
-                "PASS: export window with default folder, path validation, scale, day/night, own area fill, size limit and responsive layout");
+                "PASS: viewfinder with default folder, path validation, keys and values, own area fill, size limit and responsive layout");
     }
 }

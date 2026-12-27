@@ -1537,6 +1537,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         // The sections after this one find the map as it was.
         MapBridge.Frame before = frame();
+        // Whatever the earlier sections left, the lake and the hill have to be on screen.
+        c.runOnClient(mc -> ui.bridge.exactselection$moveCamera(0, 0, 3));
+        c.waitTicks(80);
         // The grass of the flat world is at y -61.
         world.getServer().runCommand("fill 20 -61 -64 64 -61 -28 minecraft:water");
         world.getServer().runCommand("fill 38 -61 -52 46 -61 -44 minecraft:grass_block");

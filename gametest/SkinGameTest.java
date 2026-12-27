@@ -42,7 +42,7 @@ public class SkinGameTest implements FabricClientGameTest {
             for (Skin.Kind kind : Skin.Kind.values()) {
                 SkinButton button = SkinButton.of(kind, null, Component.literal("Сохранить"), b -> {});
                 button.active = kind != Skin.Kind.OFF;
-                place(button, x, y, 70, Skin.BUTTON_HEIGHT);
+                place(button, x, y, 70, 20);
                 x += 74;
             }
             x = 40;
@@ -122,7 +122,7 @@ public class SkinGameTest implements FabricClientGameTest {
             Skin.window(g, 30, 30, 420, 260);
             g.text(font, "Тёмный «Инвентарь»", 38, 40, Skin.TITLE, true);
             for (int i = 0; i < 3; i++) {
-                Skin.row(g, 470, 30 + i * 20, 150, Skin.ROW_HEIGHT, i == 1, i == 2);
+                Skin.row(g, 470, 30 + i * 20, 150, 19, i == 1, i == 2);
                 Item.MAP.draw(g, 472, 31 + i * 20);
                 g.text(font, "Старый квартал", 492, 36 + i * 20, i == 1 ? Skin.CHOSEN_TEXT : Skin.TEXT, false);
             }

@@ -1422,16 +1422,6 @@ final class AreasWindow extends UiPart {
                     areaScroll / (double) (areas.size() - rows()));
     }
 
-    /** The fill step after the one closest to {@code opacity}: 0 → 25 → 50 → 75 → 100 → 0. */
-    static int nextOpacity(int opacity) {
-        int[] values = {0, 25, 50, 75, 100};
-        int index = 0;
-        for (int i = 1; i < values.length; i++) {
-            if (Math.abs(values[i] - opacity) < Math.abs(values[index] - opacity)) index = i;
-        }
-        return values[(index + 1) % values.length];
-    }
-
     /** A route's length, or the width and length of a shape's bounds. */
     private static String sizeOf(Area area) {
         if (!area.geometry().closed()) return shown(formatLength(area.geometry().perimeter()));

@@ -8,6 +8,9 @@ import net.minecraft.client.gui.components.Button;
  * shadow, '+' the same color at 40%, 'o' the dark centre of a handle.
  */
 final class PixelIcons {
+    /** The dark square inside the handles of the tool's own icon. */
+    private static final int MARKER = 0xFF101922;
+
     /** The tool's toggle: a selection with its corner handles, as the map draws it; hollow while the tool is off. */
     static final String[] TOOL = {
         "###.......###",
@@ -40,63 +43,6 @@ final class PixelIcons {
 
     static final String[] COPY = {
         "####...", "#..#...", "#.#####", "#.#...#", "###...#", "..#...#", "..#####",
-    };
-
-    /** Double chevrons: down to expand the panel, up to make it compact. */
-    static final String[] EXPAND = {
-        "##.....##",
-        ".##...##.",
-        "..##.##..",
-        "...###...",
-        "....#....",
-        "##.....##",
-        ".##...##.",
-        "..##.##..",
-        "...###...",
-        "....#....",
-    };
-
-    static final String[] COLLAPSE = {
-        "....#....",
-        "...###...",
-        "..##.##..",
-        ".##...##.",
-        "##.....##",
-        "....#....",
-        "...###...",
-        "..##.##..",
-        ".##...##.",
-        "##.....##",
-    };
-
-    static final String[] RULER = {"#########", "#.#.#.#.#", "#.#...#.#", "#.......#", "#########"};
-    static final String[] FOLDER = {
-        "###......", "#########", "#.......#", "#.......#", "#.......#", "#.......#", "#########",
-    };
-
-    static final String[] GEAR = {
-        "....#....",
-        ".#.###.#.",
-        "..#####..",
-        ".###.###.",
-        "###...###",
-        ".###.###.",
-        "..#####..",
-        ".#.###.#.",
-        "....#....",
-    };
-
-    /** A target: shows an area on the map. */
-    static final String[] TARGET = {
-        "....#....",
-        "..#####..",
-        ".#..#..#.",
-        ".#..#..#.",
-        "#########",
-        ".#..#..#.",
-        ".#..#..#.",
-        "..#####..",
-        "....#....",
     };
 
     /** Undo. */
@@ -180,7 +126,7 @@ final class PixelIcons {
                 int pixel = switch (icon[row].charAt(column)) {
                     case '#' -> color;
                     case '+' -> fill;
-                    case 'o' -> Theme.MARKER;
+                    case 'o' -> MARKER;
                     default -> 0;
                 };
                 if (pixel != 0) g.fill(x + column, y + row, x + column + 1, y + row + 1, pixel);

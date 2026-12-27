@@ -17,17 +17,12 @@ abstract class Window {
         DOCKED,
         /** Drawn over the map itself, without a frame of its own. */
         ON_MAP,
-        /** In the middle; the map is dimmed and waits. */
+        /** In the middle, over a map layer of its own and with the hotbar shown under it; the map waits. */
         MODAL
     }
 
     Mode mode() {
         return Mode.DOCKED;
-    }
-
-    /** A modal window that leaves the hotbar shown under it and stands {@link #top()} down from the screen's top. */
-    boolean keepsHotbar() {
-        return false;
     }
 
     /** The size the window wants; {@link Windows#dialogRect} fits it to the screen. */
@@ -60,11 +55,6 @@ abstract class Window {
     /** Whether the window takes the pointer there: its tabs stand outside its frame. */
     boolean covers(Rect r, double x, double y) {
         return r.contains(x, y);
-    }
-
-    /** A list window has its title on the left, beside its buttons; the others centre it. */
-    boolean titleOnLeft() {
-        return false;
     }
 
     /** The window Cancel and Esc lead to. */

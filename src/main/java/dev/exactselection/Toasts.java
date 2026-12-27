@@ -53,7 +53,7 @@ final class Toasts extends UiPart {
         SelectionHistory.Action step = ui.history.undoTop();
         show(item, title, text, ui.tr("toast_undo"), () -> {
             // A later change is not what the message offers to take back.
-            if (ui.history.undoTop() == step) ui.undo();
+            if (ui.history.undoTop() == step) ui.undoStored();
         });
         shown.get(shown.size() - 1).step = step;
     }

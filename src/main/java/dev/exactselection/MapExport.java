@@ -256,10 +256,6 @@ final class MapExport extends UiPart {
         }
     }
 
-    AreaGeometry target() {
-        return target;
-    }
-
     /** The saved area to export without its fill, or null when every area keeps its fill. */
     String unfilledArea() {
         return targetArea != null && preferences.areas && !preferences.ownFill ? targetArea : null;

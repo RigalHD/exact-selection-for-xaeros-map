@@ -72,6 +72,13 @@ final class ColorPick extends UiPart {
         return popup && shown();
     }
 
+    /** A picker whose window is gone is gone with it: it must not be there when the window opens again. */
+    void forgetClosed() {
+        if (base == null || owner == ui.dialog) return;
+        base = null;
+        held = Held.NONE;
+    }
+
     private boolean shown() {
         return base != null && owner == ui.dialog;
     }

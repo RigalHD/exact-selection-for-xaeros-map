@@ -653,6 +653,20 @@ final class AreaChecks {
         require(!toasts.shown.contains(offer), "A message offers to undo a step that another has followed");
         controller.undo();
         controller.undo();
+        // With a contour begun, the message's Undo still takes back the import and leaves the knot.
+        press(controller, "areaImport");
+        readFiles(controller);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        offer = toasts.shown.get(toasts.shown.size() - 1);
+        set(polygon(controller), "mode", true);
+        List<?> begun = (List<?>) get(polygon(controller), "draft");
+        List.class.getMethod("add", Object.class).invoke(begun, new GridPoint(70, 70));
+        offer.run.run();
+        require(
+                store.state().equals(ungrouped) && begun.size() == 1,
+                "The message's Undo took a knot instead of the import");
+        set(polygon(controller), "mode", false);
+        begun.clear();
         Files.delete(broken);
         Files.delete(file);
         store.replace(before);
@@ -788,6 +802,15 @@ final class AreaChecks {
                 store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId())),
                 "Undo did not restore group assignment");
         press(controller, "managementRedo");
+        groupWindow(controller, thirdGroup);
+        text(controller, 5).setValue("Harbour");
+        controller.suspend();
+        require(
+                store.state().groups().stream().anyMatch(g -> g.name().equals("Harbour")),
+                "A typed group name was lost with the map screen");
+        controller.undo();
+        controller.updateVisibility();
+        press(controller, "areasButton");
         groupWindow(controller, thirdGroup);
         press(controller, "groupDelete");
         require(

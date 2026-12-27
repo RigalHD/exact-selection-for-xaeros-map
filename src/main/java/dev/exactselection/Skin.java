@@ -24,12 +24,10 @@ final class Skin {
     private static final int TIP_BACKGROUND = 0xF212061A, TIP_BORDER = 0xFF5A2DBE;
     private static final Identifier WINDOW = sprite("window");
 
-    /** The window's frame and padding: nothing is placed closer to its edge. */
-    static final int PADDING = 8;
     /** The side of a slot in a window and of a slot in the hotbar. */
     static final int SLOT = 18, HOTBAR_SLOT = 20;
 
-    static final int BUTTON_HEIGHT = 20, FIELD_HEIGHT = 18, ROW_HEIGHT = 19;
+    static final int FIELD_HEIGHT = 18;
 
     /** What a button is for; it decides the button's colors. */
     enum Kind {

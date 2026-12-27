@@ -118,7 +118,6 @@ public final class ExactSelectionController {
 
     Button modalCancel;
     ModSettings autosave;
-    Button managementClose, managementUndo, managementRedo;
     /** A press whose pointer moves less than this many GUI pixels is a click, not a move or resize. */
     static final double CLICK_SLOP = 3;
 
@@ -268,7 +267,7 @@ public final class ExactSelectionController {
         dragging = false;
         actionWheel.closeMenu();
         rulerTool.endPress();
-        if (dialog == Dialog.AREAS) areaEdits.flushDraft();
+        if (dialog == Dialog.AREAS || dialog == Dialog.GROUP) areaEdits.flushDraft();
         dropdown.close();
         windowPressed = false;
         waypointsWindow.dropPending();
@@ -368,14 +367,6 @@ public final class ExactSelectionController {
 
     SkinButton button(String key, String tooltipKey, Runnable action) {
         return addButton(tr(key), tooltipKey, action);
-    }
-
-    SkinButton iconButton(String tooltipKey, Runnable action) {
-        return addButton(Component.empty(), tooltipKey, action);
-    }
-
-    SkinButton arrowButton(String arrow, Runnable action) {
-        return addButton(Component.literal(arrow), null, action);
     }
 
     EditBox field(DialogField field) {
@@ -596,6 +587,11 @@ public final class ExactSelectionController {
             say("draft_cancelled");
             return;
         }
+        undoStored();
+    }
+
+    /** Takes back the latest finished step, leaving whatever is being drawn as it is. */
+    void undoStored() {
         if (!history.canUndo()) return;
         try {
             history.undo();
@@ -838,7 +834,7 @@ public final class ExactSelectionController {
     private void drawInterface(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         MapBridge.Frame frame = checkedFrame();
         updateVisibility();
-        if (enabled() && frame != null && !windows.hidesHotbar()) {
+        if (enabled() && frame != null) {
             g.nextStratum();
             hotbar.render(g);
             // The wheel takes the middle of the map for itself; the tip would lie under its names.
@@ -887,6 +883,7 @@ public final class ExactSelectionController {
         if (hotbar.toggle == null) return;
         for (AbstractWidget widget : widgets) widget.visible = false;
         if (!dropdown.isOpen()) dropdown.close();
+        colorPick.forgetClosed();
         hotbar.update();
         actionWheel.update();
         // Exact numbers are a selection's; without one there is nothing to edit.

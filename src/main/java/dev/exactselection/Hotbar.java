@@ -157,11 +157,10 @@ final class Hotbar extends UiPart {
 
     /** Places the hotbar and sets what its slots show and allow; it runs after every event and every frame. */
     void update() {
-        boolean free = !ui.windows.hidesHotbar();
         // Beside a docked window the hotbar needs the width of its three groups; a narrower screen hides it.
-        boolean main = ui.enabled() && free && (!docked() || ui.screen.width - DOCKED_END >= BESIDE);
+        boolean main = ui.enabled() && (!docked() || ui.screen.width - DOCKED_END >= BESIDE);
         layout(main);
-        toggle.visible = free;
+        toggle.visible = true;
         // Off and without a map frame, there is nothing to turn the tool on for.
         toggle.active = ui.enabled() || ui.bridge.exactselection$frame() != null;
         ui.show(main, undo, redo);

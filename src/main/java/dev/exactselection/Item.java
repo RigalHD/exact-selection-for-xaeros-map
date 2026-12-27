@@ -19,7 +19,6 @@ enum Item {
     CHEST,
     TAG,
     LAVA,
-    WATER,
     EYE,
     EYEOFF,
     COMPASS,

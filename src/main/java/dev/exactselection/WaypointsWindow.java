@@ -79,11 +79,6 @@ final class WaypointsWindow extends UiPart {
         }
 
         @Override
-        boolean titleOnLeft() {
-            return true;
-        }
-
-        @Override
         void show() {
             ui.show(true, ui.field(DialogField.POINT_SEARCH), pointVisibility, pointColor, scopeSelection, scopeAll);
             ui.show(renaming, ui.field(DialogField.RENAME));

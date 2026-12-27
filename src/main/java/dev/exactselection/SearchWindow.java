@@ -69,11 +69,6 @@ final class SearchWindow extends UiPart {
         }
 
         @Override
-        boolean keepsHotbar() {
-            return true;
-        }
-
-        @Override
         int width() {
             return WIDTH;
         }

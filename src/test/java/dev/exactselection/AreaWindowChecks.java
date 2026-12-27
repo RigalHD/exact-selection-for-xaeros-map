@@ -97,6 +97,16 @@ final class AreaWindowChecks {
                     store.state().areas().get(0).color() == 5 && recent.equals(List.of(5, 4, 3, 2)),
                     "Own colors were not applied or remembered: " + recent);
 
+            // A popup left open goes with its window.
+            ownColor(controller, 0);
+            key(controller, InputConstants.KEY_8, 0);
+            controller.updateVisibility();
+            require(window(controller).equals("SETTINGS"), "The settings slot did not open");
+            key(controller, InputConstants.KEY_4, 0);
+            controller.updateVisibility();
+            require(window(controller).equals("AREAS") && !pick.isOpen(), "The color popup outlived its window");
+            row(controller, 0, false);
+
             // A list closes on Esc, or on a press beside it that goes no further.
             Dropdown dropdown = (Dropdown) get(controller, "dropdown");
             press(controller, "groupAssign");

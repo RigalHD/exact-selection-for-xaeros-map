@@ -12,8 +12,8 @@ import net.minecraft.network.chat.Component;
 final class ToolToggle extends Button {
     /** Xaero's tints for its map buttons: resting, under the pointer and unavailable. */
     private static final int XAERO_ICON = 0xFFFCFCFC, XAERO_HOVER = 0xFFE6E6E6, XAERO_INACTIVE = 0xFF404040;
-    /** {@link Theme#ACCENT} dimmed under the pointer as Xaero dims its white. */
-    private static final int ACCENT_HOVER = 0xFF51CFBC;
+    /** The teal of the tool that is on, and the same dimmed under the pointer as Xaero dims its white. */
+    private static final int ACCENT = 0xFF59E3CE, ACCENT_HOVER = 0xFF51CFBC;
 
     private final ExactSelectionController ui;
 
@@ -33,9 +33,8 @@ final class ToolToggle extends Button {
     // spotless:on
         boolean on = ui.enabled(), raised = active && isHovered();
         String[] icon = on ? PixelIcons.TOOL_ON : PixelIcons.TOOL;
-        int color = !active
-                ? XAERO_INACTIVE
-                : on ? (raised ? ACCENT_HOVER : Theme.ACCENT) : raised ? XAERO_HOVER : XAERO_ICON;
+        int color =
+                !active ? XAERO_INACTIVE : on ? (raised ? ACCENT_HOVER : ACCENT) : raised ? XAERO_HOVER : XAERO_ICON;
         PixelIcons.renderIcon(
                 g,
                 icon,

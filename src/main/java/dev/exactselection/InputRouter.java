@@ -328,7 +328,7 @@ final class InputRouter extends UiPart {
 
     /** Enter in a text field does what its window is for. */
     private void enterInField(EditBox field) {
-        if ((ui.dialog == Dialog.AREA_NAME) && ui.modalApply.active) ui.windows.applyDialog();
+        if (ui.dialog == Dialog.AREA_NAME && ui.modalApply.active) ui.newAreaWindow.saveArea();
         else if (ui.dialog == Dialog.AREAS && field == ui.field(DialogField.AREA_NAME))
             ui.areaEdits.commitDraft(
                     ui.autosave.covers(ModSettings.Field.NAME) ? f -> f == ModSettings.Field.NAME : f -> true);

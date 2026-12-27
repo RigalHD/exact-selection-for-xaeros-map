@@ -2,7 +2,6 @@ package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.place;
 import static dev.exactselection.ModLog.LOG;
-import static dev.exactselection.SelectionTip.shown;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
@@ -30,10 +29,13 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
+import net.minecraft.util.Util;
 
 /** Area exchange files: exporting areas and groups, and the window that lists files and adds one of them. */
 final class TransferWindow extends UiPart {
-    private static final int LIST_TOP = 30, ROW = 29, MIN_ROWS = 2, MAX_ROWS = 5;
+    private static final int ROW = 29, MAX_ROWS = 5, TEXT_WIDTH = 218, HALF = 107, SECOND = 119;
+    /** How often the open window looks for new files. */
+    private static final long WATCH_MILLIS = 1000;
 
     /** What reading a file gave: its areas, or the translation key of why it cannot be read; {@code when} may be 0. */
     record FileInfo(State state, String error, long when) {}
@@ -45,12 +47,17 @@ final class TransferWindow extends UiPart {
             importKeep,
             importReplace,
             importAdd,
-            exportEverything;
-    /** Exchange files listed by the window, newest first; refreshed each time it opens. */
+            exportEverything,
+            exportChosen;
+    /** Exchange files listed by the window, newest first; refreshed while it is open. */
     List<Path> importFiles = List.of();
     /** Each listed file as it is read in the background; the list does not wait for it. */
     Map<Path, CompletableFuture<FileInfo>> importInfos = Map.of();
 
+    /** When the folder was last looked at, and what each listed file was then. */
+    long listedAt;
+
+    private Map<Path, Stamp> stamps = Map.of();
     int importScroll;
     /** The file picked in the list; null picks the newest one that can be read. */
     Path importPick;
@@ -61,6 +68,9 @@ final class TransferWindow extends UiPart {
 
     /** What the chosen file would do, worked out again only when the file, the areas or the choice change. */
     private State previewFile, previewAreas;
+
+    /** A file changes when it is written again. */
+    private record Stamp(long time, long size) {}
 
     private boolean previewReplace;
     private AreaTransfer.Preview preview;
@@ -89,18 +99,23 @@ final class TransferWindow extends UiPart {
 
         @Override
         void show() {
+            if (Util.getMillis() - listedAt >= WATCH_MILLIS) listFiles();
             refresh();
             boolean matches = preview != null && !preview.sameName().isEmpty();
             ui.show(!importFiles.isEmpty(), importAdd);
             ui.show(matches, importKeep, importReplace);
-            ui.show(true, importOpenFolder, exportEverything);
+            ui.show(true, importOpenFolder, exportEverything, exportChosen);
             importKeep.on = !replaceSameName;
             importReplace.on = replaceSameName;
             int count =
                     preview == null ? 0 : preview.added() + preview.sameName().size();
             importAdd.setMessage(ui.tr("import_add", count));
             importAdd.active = count > 0 && !ui.loadFailed;
+            int chosen = ui.areasWindow.selectedAreas().size();
+            exportEverything.setMessage(ui.tr("export_everything", ui.areas().size()));
+            exportChosen.setMessage(ui.tr("export_chosen", chosen));
             exportEverything.active = !ui.loadFailed && !ui.areas().isEmpty();
+            exportChosen.active = !ui.loadFailed && chosen > 0;
         }
 
         @Override
@@ -108,14 +123,12 @@ final class TransferWindow extends UiPart {
             Plan plan = arrange();
             importScroll = Math.min(importScroll, Math.max(0, importFiles.size() - plan.rows()));
             int x = r.x() + 8, y = r.y();
-            place(importKeep, x, y + plan.choiceY(), 108, 18);
-            place(importReplace, x + 110, y + plan.choiceY(), 108, 18);
-            if (importFiles.isEmpty()) place(importOpenFolder, x, y + plan.addY(), 218, 19);
-            else {
-                place(importAdd, x, y + plan.addY(), 145, 19);
-                place(importOpenFolder, x + 148, y + plan.addY(), 70, 19);
-            }
-            place(exportEverything, x, y + plan.exportY(), 218, 18);
+            place(exportEverything, x, y + plan.giveY(), HALF, 18);
+            place(exportChosen, r.x() + SECOND, y + plan.giveY(), HALF, 18);
+            place(importOpenFolder, x, y + plan.folderY(), TEXT_WIDTH, plan.folderHeight());
+            place(importKeep, x, y + plan.choiceY(), HALF, 18);
+            place(importReplace, r.x() + SECOND, y + plan.choiceY(), HALF, 18);
+            place(importAdd, x, y + plan.addY(), TEXT_WIDTH, plan.addHeight());
         }
 
         @Override
@@ -187,7 +200,7 @@ final class TransferWindow extends UiPart {
             Path file = AreaTransfer.export(transferFolder(), label, areas, ui.groups());
             ui.message = "";
             ui.mapExport.announceFile(Item.BOOK, ui.tr("areas_exported", areas.size()), file);
-            // The exchange window shows the new file at once.
+            // The window shows the new file at once.
             if (ui.dialog == Dialog.IMPORT) listFiles();
         } catch (Exception e) {
             ui.sayError("areas_export_failed");
@@ -199,6 +212,8 @@ final class TransferWindow extends UiPart {
         if (ui.loadFailed) return;
         importReturn = returnTo;
         ui.areaEdits.flushDraft();
+        stamps = Map.of();
+        importFiles = List.of();
         listFiles();
         importScroll = 0;
         importPick = null;
@@ -208,15 +223,28 @@ final class TransferWindow extends UiPart {
         ui.focus(null);
     }
 
+    /** Takes what is in the folder now; a file that has not changed is not read again. */
     private void listFiles() {
+        listedAt = Util.getMillis();
+        List<Path> files;
+        Map<Path, Stamp> found = new HashMap<>();
         try {
-            importFiles = AreaTransfer.list(transferFolder());
+            files = AreaTransfer.list(transferFolder());
+            for (Path file : files)
+                found.put(file, new Stamp(Files.getLastModifiedTime(file).toMillis(), Files.size(file)));
         } catch (Exception e) {
-            importFiles = List.of();
+            files = List.of();
             LOG.warn("Could not list the exchange files in {}", transferFolder(), e);
         }
-        importInfos = new HashMap<>();
-        for (Path file : importFiles) importInfos.put(file, CompletableFuture.supplyAsync(() -> read(file)));
+        if (files.equals(importFiles) && found.equals(stamps)) return;
+        Map<Path, CompletableFuture<FileInfo>> infos = new HashMap<>();
+        for (Path file : files) {
+            boolean same = found.containsKey(file) && found.get(file).equals(stamps.get(file));
+            infos.put(file, same ? importInfos.get(file) : CompletableFuture.supplyAsync(() -> read(file)));
+        }
+        importFiles = files;
+        importInfos = infos;
+        stamps = found;
     }
 
     private static FileInfo read(Path file) {
@@ -302,36 +330,69 @@ final class TransferWindow extends UiPart {
     // ---- the window
 
     /** Where the parts of the window stand, down from its top. */
-    private record Plan(int rows, int infoY, int choiceY, int addY, int exportY, int height) {}
+    private record Plan(
+            int rows,
+            int giveY,
+            int takeHead,
+            int folderY,
+            int folderHeight,
+            int listY,
+            int questionY,
+            int choiceY,
+            int addY,
+            int addHeight,
+            int height) {}
 
-    private List<String> emptyText() {
-        return ui.mc.font.getSplitter().splitLines(ui.tr("import_empty"), 218, Style.EMPTY).stream()
+    private List<String> wrapped(Component text) {
+        return ui.mc.font.getSplitter().splitLines(text, TEXT_WIDTH, Style.EMPTY).stream()
                 .map(FormattedText::getString)
                 .toList();
     }
 
+    /** "«Port» and 2 more are already here. What now?" */
+    private Component question() {
+        List<String> names = preview.sameName();
+        return names.size() == 1
+                ? ui.tr("share_same", names.get(0))
+                : ui.tr("share_same_more", names.get(0), names.size() - 1);
+    }
+
     private Plan arrange() {
         refresh();
-        boolean info = preview != null, matches = info && !preview.sameName().isEmpty();
-        // What stands under the list: the two lines, the choice and the two rows of buttons.
-        int below = (info ? matches ? 61 : 27 : 9) + 23 + 26;
-        int rows = 0, listBottom;
-        if (importFiles.isEmpty()) listBottom = LIST_TOP + emptyText().size() * 10;
-        else {
-            int fit = (ui.screen.height - 8 - LIST_TOP - below) / ROW;
-            rows = Math.min(importFiles.size(), Math.max(MIN_ROWS, Math.min(MAX_ROWS, fit)));
-            listBottom = LIST_TOP + rows * ROW - 1;
-        }
-        int infoY = listBottom + 9;
-        int choiceY = infoY + 26;
-        int addY = info ? matches ? choiceY + 26 : infoY + 18 : infoY;
-        int exportY = addY + 23;
-        return new Plan(rows, infoY, choiceY, addY, exportY, exportY + 26);
+        int available = ui.screen.height - 8;
+        // A screen too low for the roomy window with two files gets the parts closer together.
+        Plan roomy = plan(true, Math.min(importFiles.size(), 2));
+        boolean fits = roomy.height() <= available;
+        int bare = plan(fits, 0).height();
+        int rows = importFiles.isEmpty()
+                ? 0
+                : Math.min(importFiles.size(), Math.max(1, Math.min(MAX_ROWS, (available - bare) / ROW)));
+        return plan(fits, rows);
+    }
+
+    private Plan plan(boolean roomy, int rows) {
+        boolean matches = preview != null && !preview.sameName().isEmpty();
+        int give = wrapped(ui.tr("share_give_text")).size() * 10;
+        int take = wrapped(ui.tr("share_take_text")).size() * 10;
+        int giveY = (roomy ? 41 : 32) + give + (roomy ? 5 : 1);
+        int takeHead = giveY + 18 + (roomy ? 20 : 8);
+        int folderY = takeHead + (roomy ? 11 : 10) + take + (roomy ? 4 : 1);
+        int folderHeight = roomy ? 20 : 18;
+        int listY = folderY + folderHeight + (roomy ? 5 : 3);
+        int listBottom = rows == 0 ? folderY + folderHeight : listY + rows * ROW - 1;
+        int questionY = listBottom + (roomy ? 8 : 4);
+        int choiceY = matches ? questionY + wrapped(question()).size() * 10 + (roomy ? 4 : 1) : listBottom;
+        int addY = matches ? choiceY + (roomy ? 23 : 21) : listBottom + (roomy ? 8 : 4);
+        int addHeight = roomy ? 20 : 19;
+        int height = importFiles.isEmpty() ? listBottom + 8 : addY + addHeight + (roomy ? 8 : 5);
+        return new Plan(
+                rows, giveY, takeHead, folderY, folderHeight, listY, questionY, choiceY, addY, addHeight, height);
     }
 
     Rect rowRect(Rect r, int i) {
-        boolean scrolled = importFiles.size() > arrange().rows();
-        return new Rect(r.x() + 8, r.y() + LIST_TOP + i * ROW, scrolled ? 206 : 218, 28);
+        Plan plan = arrange();
+        boolean scrolled = importFiles.size() > plan.rows();
+        return new Rect(r.x() + 8, r.y() + plan.listY() + i * ROW, scrolled ? 206 : TEXT_WIDTH, 28);
     }
 
     private String when(long time) {
@@ -360,12 +421,12 @@ final class TransferWindow extends UiPart {
     private void renderExchange(GuiGraphicsExtractor g, Rect r) {
         Font font = ui.mc.font;
         Plan plan = arrange();
-        if (importFiles.isEmpty()) {
-            List<String> lines = emptyText();
-            for (int i = 0; i < lines.size(); i++)
-                g.text(font, lines.get(i), r.x() + 8, r.y() + LIST_TOP + i * 10, Skin.MUTED, false);
-            return;
-        }
+        boolean roomy = plan.folderHeight() == 20;
+        int x = r.x() + 8;
+        block(g, x, r.y() + (roomy ? 30 : 22), "share_give", "share_give_text", roomy ? 11 : 10);
+        int separator = r.y() + plan.takeHead() - (roomy ? 9 : 4);
+        g.fill(x, separator, x + TEXT_WIDTH, separator + 1, 0xFF5E5E69);
+        block(g, x, r.y() + plan.takeHead(), "share_take", "share_take_text", roomy ? 11 : 10);
         Path chosen = chosenFile();
         for (int i = 0; i < plan.rows() && i + importScroll < importFiles.size(); i++) {
             Path file = importFiles.get(i + importScroll);
@@ -396,30 +457,21 @@ final class TransferWindow extends UiPart {
             Skin.scrollbar(
                     g,
                     r.x() + 216,
-                    r.y() + LIST_TOP,
+                    r.y() + plan.listY(),
                     plan.rows() * ROW - 1,
                     (double) plan.rows() / importFiles.size(),
                     (double) importScroll / (importFiles.size() - plan.rows()));
-        if (preview == null) return;
-        line(g, r, plan.infoY(), ui.tr("import_new").getString(), shown(Integer.toString(preview.added())));
-        if (!preview.sameName().isEmpty())
-            line(g, r, plan.infoY() + 12, ui.tr("import_same").getString(), sameText(preview.sameName()));
+        if (preview == null || preview.sameName().isEmpty()) return;
+        List<String> lines = wrapped(question());
+        for (int i = 0; i < lines.size(); i++)
+            g.text(font, lines.get(i), x, r.y() + plan.questionY() + i * 10, Skin.TEXT, true);
     }
 
-    /** A label at the left and its value at the right, which is cut when there is no room for both. */
-    private void line(GuiGraphicsExtractor g, Rect r, int y, String label, String value) {
-        Font font = ui.mc.font;
-        g.text(font, label, r.x() + 8, r.y() + y, Skin.MUTED, false);
-        String fitted = Skin.fit(font, value, r.width() - 24 - font.width(label));
-        g.text(font, fitted, r.right() - 8 - font.width(fitted), r.y() + y, Skin.TEXT, false);
-    }
-
-    /** "3: Port, Mill and 1 more". */
-    private String sameText(List<String> names) {
-        String listed = String.join(", ", names.subList(0, Math.min(2, names.size())));
-        if (names.size() > 2)
-            listed = ui.tr("import_more", listed, names.size() - 2).getString();
-        return names.size() + ": " + listed;
+    /** A heading with its explanation under it. */
+    private void block(GuiGraphicsExtractor g, int x, int y, String head, String text, int gap) {
+        g.text(ui.mc.font, ui.tr(head), x, y, Skin.TITLE, true);
+        List<String> lines = wrapped(ui.tr(text));
+        for (int i = 0; i < lines.size(); i++) g.text(ui.mc.font, lines.get(i), x, y + gap + i * 10, Skin.MUTED, false);
     }
 
     void createTransferWidgets() {
@@ -431,16 +483,19 @@ final class TransferWindow extends UiPart {
                 SkinButton.of(Skin.Kind.NORMAL, Item.PAPER, ui.tr("button_to_file"), button -> exportGroupFile()));
         ui.tip(groupExport, ui.tr("group_export_tooltip"));
         importOpenFolder = ui.add(
-                SkinButton.of(Skin.Kind.NORMAL, Item.CHEST, ui.tr("button_folder"), button -> openTransferFolder()));
+                SkinButton.of(Skin.Kind.NORMAL, Item.CHEST, ui.tr("share_folder"), button -> openTransferFolder()));
         importKeep =
                 ui.add(SkinButton.of(Skin.Kind.NORMAL, null, ui.tr("import_keep"), button -> replaceSameName = false));
         importReplace = ui.add(
                 SkinButton.of(Skin.Kind.NORMAL, null, ui.tr("import_replace"), button -> replaceSameName = true));
-        importAdd = ui.add(SkinButton.of(Skin.Kind.PRIMARY, Item.BOOK, ui.tr("import_add", 0), button -> addPicked()));
+        importAdd =
+                ui.add(SkinButton.of(Skin.Kind.PRIMARY, Item.EMERALD, ui.tr("import_add", 0), button -> addPicked()));
         exportEverything = ui.add(SkinButton.of(
                 Skin.Kind.NORMAL,
                 Item.PAPER,
-                ui.tr("export_everything"),
+                ui.tr("export_everything", 0),
                 button -> exportTransfer("areas", ui.areas())));
+        exportChosen = ui.add(
+                SkinButton.of(Skin.Kind.NORMAL, Item.PAPER, ui.tr("export_chosen", 0), button -> exportAreaFile()));
     }
 }

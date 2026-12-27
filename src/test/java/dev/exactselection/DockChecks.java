@@ -107,6 +107,18 @@ final class DockChecks {
                     hotbar.bar != null && !hotbar.bar.overlaps(new Rect(rect[0], rect[1], rect[2], rect[3])),
                     "The hotbar lies under the window: " + hotbar.bar);
 
+            // A file put into the folder while the window is open appears by itself.
+            int listed = transfer.importFiles.size();
+            Files.writeString(folder.resolve("dock late.json"), "{}");
+            controller.updateVisibility();
+            require(transfer.importFiles.size() == listed, "The folder is read on every frame");
+            transfer.listedAt = 0;
+            controller.updateVisibility();
+            require(transfer.importFiles.size() == listed + 1, "A new file did not appear in the open window");
+            Files.delete(folder.resolve("dock late.json"));
+            transfer.listedAt = 0;
+            controller.updateVisibility();
+
             // The wheel: beside the window it is the map's, over the window it scrolls the list.
             require(!controller.mouseScrolled(500, 100, -1), "The wheel beside the window did not reach the map");
             require((int) get(controller, "importScroll") == 0, "The wheel beside the window scrolled the list");

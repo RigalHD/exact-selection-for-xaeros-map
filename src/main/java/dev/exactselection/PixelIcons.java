@@ -68,6 +68,9 @@ final class PixelIcons {
         "...###..."
     };
 
+    /** Closes a window. */
+    static final String[] CLOSE = {"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
+
     /** The arrow of a button that opens a list. */
     static final String[] DROP = {"#####", ".###.", "..#.."};
 

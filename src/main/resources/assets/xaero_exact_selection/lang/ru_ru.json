@@ -2,6 +2,7 @@
   "exactselection.title": "Точное выделение",
   "exactselection.clear": "Сбросить",
   "exactselection.cancel": "Отмена",
+  "exactselection.close": "Закрыть",
   "exactselection.vertices_count": "Вершин: %s",
   "exactselection.copy_perimeter_tooltip": "Скопировать периметр области",
   "exactselection.copy_coordinates_tooltip": "Скопировать координаты вершин: X Z",

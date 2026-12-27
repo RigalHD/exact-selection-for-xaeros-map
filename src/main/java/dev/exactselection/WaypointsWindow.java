@@ -64,6 +64,11 @@ final class WaypointsWindow extends UiPart {
 
     final Window window = new Window() {
         @Override
+        boolean closeCross() {
+            return false;
+        }
+
+        @Override
         int width() {
             return Windows.DOCKED_WIDTH;
         }

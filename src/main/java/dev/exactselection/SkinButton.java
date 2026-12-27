@@ -82,7 +82,11 @@ class SkinButton extends Button {
         boolean hovered = active && isHoveredOrFocused();
         int x = getX(), y = getY(), width = getWidth(), height = getHeight();
         switch (look) {
-            case PLAIN -> {}
+            case PLAIN -> {
+                if (glyph == null) return;
+                if (hovered) g.fill(x, y, x + width, y + height, 0x30FFFFFF);
+                picture(g, x, y, width, height);
+            }
             case WHEEL -> {
                 Skin.wheelSlot(g, x, y, width, height, on);
                 int size = on ? 24 : Item.SIZE;

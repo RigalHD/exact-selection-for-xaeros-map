@@ -2,6 +2,7 @@
   "exactselection.title": "Exact selection",
   "exactselection.clear": "Clear",
   "exactselection.cancel": "Cancel",
+  "exactselection.close": "Close",
   "exactselection.vertices_count": "Vertices: %s",
   "exactselection.copy_perimeter_tooltip": "Copy the area perimeter",
   "exactselection.copy_coordinates_tooltip": "Copy vertex coordinates: X Z",

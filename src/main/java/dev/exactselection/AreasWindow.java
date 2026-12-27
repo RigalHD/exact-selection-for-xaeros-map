@@ -157,6 +157,11 @@ final class AreasWindow extends UiPart {
 
     final Window window = new Window() {
         @Override
+        boolean closeCross() {
+            return false;
+        }
+
+        @Override
         int width() {
             return WIDTH;
         }
@@ -1565,8 +1570,16 @@ final class AreasWindow extends UiPart {
             return;
         }
         Area area = !several() && cardShown() ? selectedArea() : null;
-        if (area != null && shapeRect().contains(x, y))
-            tooltip(g, details(area), r.right() + 4, shapeRect().y());
+        if (area != null && shapeRect().contains(x, y)) {
+            Skin.Tip tip = details(area);
+            // Left of a window that was dragged to the right edge.
+            int beside = r.right() + 4, width = tip.width(ui.mc.font);
+            tooltip(
+                    g,
+                    tip,
+                    beside + width > ui.screen.width - 4 ? r.x() - 4 - width : beside,
+                    shapeRect().y());
+        }
     }
 
     private void tooltip(GuiGraphicsExtractor g, Skin.Tip tip, int x, int y) {

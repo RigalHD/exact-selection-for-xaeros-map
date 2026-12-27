@@ -5,11 +5,84 @@ import static dev.exactselection.UiHarness.*;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import xaero.map.gui.GuiMap;
 
 /** A window docked at the left edge: it keeps what is over it, and the map beside it stays live. */
 final class DockChecks {
     private DockChecks() {}
+
+    private static MouseButtonEvent left(double x, double y) {
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+    }
+
+    private static void drag(ExactSelectionController controller, double x, double y, double toX, double toY) {
+        controller.mouseClicked(left(x, y), false);
+        controller.mouseReleased(left(toX, toY));
+        controller.updateVisibility();
+    }
+
+    /** A window goes where its title is dragged, stays on the screen and keeps the place; the hotbar stands. */
+    static void checkMovedWindow(ExactSelectionController controller, GuiMap map) throws Exception {
+        int width = map.width, height = map.height;
+        UiState uiState = (UiState) get(controller, "uiState");
+        Hotbar hotbar = (Hotbar) get(controller, "hotbar");
+        SelectionState selection = (SelectionState) get(controller, "state");
+        boolean enabled = selection.enabled();
+        try {
+            if (!enabled) selection.enable();
+            map.width = 960;
+            map.height = 540;
+            controller.windows.openDialog(ExactSelectionController.Dialog.SETTINGS);
+            controller.updateVisibility();
+            int centered = 480 - 140;
+            require(hotbar.bar.x() == centered, "The hotbar moved on a wide screen: " + hotbar.bar);
+            int[] start = dialogRect(controller);
+            drag(controller, start[0] + 40, start[1] + 8, start[0] + 41, start[1] + 9);
+            require(uiState.places.isEmpty(), "A click on the title moved the window");
+
+            drag(controller, start[0] + 40, start[1] + 8, start[0] + 540, start[1] - 2);
+            int[] moved = dialogRect(controller);
+            require(moved[0] == start[0] + 500 && moved[1] == start[1] - 10, "The window did not follow its title");
+            require(uiState.places.containsKey("SETTINGS"), "The window's place was not kept");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            controller.windows.openDialog(ExactSelectionController.Dialog.SETTINGS);
+            controller.updateVisibility();
+            require(dialogRect(controller)[0] == moved[0], "The window forgot its place");
+
+            drag(controller, moved[0] + 40, moved[1] + 8, 5000, 5000);
+            int[] corner = dialogRect(controller);
+            require(
+                    corner[0] + corner[2] == map.width && corner[1] + corner[3] == map.height - 4,
+                    "A dragged window left the screen");
+            require(
+                    hotbar.bar != null && !hotbar.bar.overlaps(new Rect(corner[0], corner[1], corner[2], corner[3])),
+                    "The hotbar stayed under a window dragged onto it: " + hotbar.bar);
+            map.width = 480;
+            map.height = 270;
+            controller.updateVisibility();
+            int[] small = dialogRect(controller);
+            require(small[0] + small[2] <= 480 && small[1] + small[3] <= 266, "A smaller screen lost the window");
+            map.width = 960;
+            map.height = 540;
+
+            controller.mouseClicked(left(corner[0] + 40, corner[1] + 8), true);
+            controller.mouseReleased(left(corner[0] + 40, corner[1] + 8));
+            controller.updateVisibility();
+            require(dialogRect(controller)[0] == 26 && uiState.places.isEmpty(), "A double click did not put it back");
+
+            press(controller, "close");
+            require(window(controller).equals("NONE"), "The cross did not close the window");
+        } finally {
+            uiState.places.clear();
+            map.width = width;
+            map.height = height;
+            if (!enabled) controller.disable();
+            controller.updateVisibility();
+        }
+        System.out.println("PASS: windows are dragged by their titles, keep their places and the screen");
+    }
 
     static void checkDockedImport(ExactSelectionController controller, GuiMap map) throws Exception {
         SelectionState selection = (SelectionState) get(controller, "state");
@@ -31,8 +104,8 @@ final class DockChecks {
             checkLayout(controller);
             Hotbar hotbar = (Hotbar) get(controller, "hotbar");
             require(
-                    hotbar.bar != null && hotbar.bar.x() >= rect[0] + rect[2],
-                    "The hotbar does not stand beside the window: " + hotbar.bar);
+                    hotbar.bar != null && !hotbar.bar.overlaps(new Rect(rect[0], rect[1], rect[2], rect[3])),
+                    "The hotbar lies under the window: " + hotbar.bar);
 
             // The wheel: beside the window it is the map's, over the window it scrolls the list.
             require(!controller.mouseScrolled(500, 100, -1), "The wheel beside the window did not reach the map");

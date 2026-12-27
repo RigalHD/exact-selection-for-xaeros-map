@@ -26,8 +26,8 @@ final class Hotbar extends UiPart {
     private static final int HISTORY = 42, TOOLS = 182, UNITS = 42, GROUP_GAP = 7;
 
     private static final int HEIGHT = 22, FROM_BOTTOM = 38, HINTS_FROM_BOTTOM = 64, HINT_HEIGHT = 18;
-    /** Where a docked window's side of the screen ends, and the least width the hotbar needs beside it. */
-    private static final int DOCKED_END = 260, BESIDE = 294;
+    /** The room the hotbar needs beside a window it cannot stay under, and the gap it keeps from any window. */
+    private static final int BESIDE = 294, MARGIN = 8;
 
     private static final int GROUP_EDGE = 0xFF0B0B0D, CURRENT = 0xFFF2F2F2, STRIP = 0xB80A0A0C;
     private static final long MESSAGE_MILLIS = 5000;
@@ -40,6 +40,9 @@ final class Hotbar extends UiPart {
 
     /** The hotbar and the strip above it; null while they are not shown. */
     Rect bar, strip;
+
+    /** The middle of the hotbar and the strip, and the widest the strip may be. */
+    private int middle, widest;
 
     /** The message in the strip and when it appeared. */
     private String messageText = "";
@@ -159,10 +162,11 @@ final class Hotbar extends UiPart {
 
     /** Places the hotbar and sets what its slots show and allow; it runs after every event and every frame. */
     void update() {
-        // Beside a docked window the hotbar needs the width of its three groups; a narrower screen hides it.
-        boolean main = ui.enabled() && (!docked() || ui.screen.width - DOCKED_END >= BESIDE);
+        Rect window = ui.windows.obstacle();
+        boolean main = stand(window) && ui.enabled();
         layout(main);
-        toggle.visible = true;
+        // A window dragged over the switch keeps its own clicks and picture.
+        toggle.visible = window == null || !window.overlaps(new Rect(4, 30, 21, 16));
         // Off and without a map frame, there is nothing to turn the tool on for.
         toggle.active = ui.enabled() || ui.bridge.exactselection$frame() != null;
         ui.show(main, undo, redo);
@@ -183,8 +187,8 @@ final class Hotbar extends UiPart {
             return;
         }
         boolean units = ui.screen.width >= 300;
-        int width = HISTORY + GROUP_GAP + TOOLS + (units ? GROUP_GAP + UNITS : 0);
-        int x = center() - width / 2, y = ui.screen.height - FROM_BOTTOM;
+        int width = width();
+        int x = middle - width / 2, y = ui.screen.height - FROM_BOTTOM;
         bar = new Rect(x, y, width, HEIGHT);
         place(undo, x + 1, y + 1, 20, 20);
         place(redo, x + 21, y + 1, 20, 20);
@@ -359,31 +363,43 @@ final class Hotbar extends UiPart {
         return fitted;
     }
 
-    /** Whether a window stands at the left edge; one drawn over the map takes no side of the screen. */
-    private boolean docked() {
-        Window open = ui.windows.window();
-        return open != null && open.mode() == Window.Mode.DOCKED;
+    private int width() {
+        return HISTORY + GROUP_GAP + TOOLS + (ui.screen.width >= 300 ? GROUP_GAP + UNITS : 0);
     }
 
-    /** The middle of the part of the screen that no docked window takes. */
-    private int center() {
-        return docked() ? (DOCKED_END + ui.screen.width) / 2 : ui.screen.width / 2;
-    }
-
-    private int stripWidthLimit() {
-        return ui.screen.width - (docked() ? 270 : 60);
+    /**
+     * Where the hotbar and the strip stand: in the middle of the screen unless {@code window} is in their way, then
+     * on the wider side of it. False when there is no room there for the hotbar.
+     */
+    private boolean stand(Rect window) {
+        middle = ui.screen.width / 2;
+        widest = ui.screen.width - 60;
+        if (window == null) return true;
+        Rect kept = new Rect(
+                window.x() - MARGIN, window.y() - MARGIN, window.width() + 2 * MARGIN, window.height() + 2 * MARGIN);
+        int width = width();
+        if (!kept.overlaps(new Rect(middle - width / 2, ui.screen.height - FROM_BOTTOM, width, HEIGHT))) {
+            Rect hints = stripRect();
+            if (hints == null || !kept.overlaps(hints)) return true;
+            // A long strip loses its last hints before anything has to move.
+            int gap = window.right() <= middle ? middle - kept.right() : kept.x() - middle;
+            if (2 * gap >= width) {
+                widest = 2 * gap;
+                return true;
+            }
+        }
+        int left = window.x(), right = ui.screen.width - window.right();
+        middle = right >= left ? window.right() + right / 2 : left / 2;
+        widest = Math.max(left, right) - 10;
+        return Math.max(left, right) >= BESIDE;
     }
 
     /** The message in lines; through the splitter, which the checks can measure. */
     private List<String> messageLines() {
-        List<String> lines = ui
-                .mc
-                .font
-                .getSplitter()
-                .splitLines(ui.message, Math.min(360, stripWidthLimit() - 14), Style.EMPTY)
-                .stream()
-                .map(FormattedText::getString)
-                .toList();
+        List<String> lines =
+                ui.mc.font.getSplitter().splitLines(ui.message, Math.min(360, widest - 14), Style.EMPTY).stream()
+                        .map(FormattedText::getString)
+                        .toList();
         return lines.size() > 3 ? lines.subList(0, 3) : lines;
     }
 
@@ -401,12 +417,12 @@ final class Hotbar extends UiPart {
             // A low screen keeps the room for the map.
             if (ui.screen.height < SelectionTip.LOW_SCREEN) return null;
             Component name = toolName();
-            width = Skin.hintsWidth(font, name, fitted(font, name, hints(), stripWidthLimit()));
+            width = Skin.hintsWidth(font, name, fitted(font, name, hints(), widest));
         }
         int y = ui.dialog == Dialog.EXACT
                 ? ui.screen.height - ExactNumbers.PANEL_FROM_BOTTOM - height - 4
                 : ui.screen.height - HINTS_FROM_BOTTOM + HINT_HEIGHT - height;
-        return new Rect(center() - width / 2, y, width, height);
+        return new Rect(middle - width / 2, y, width, height);
     }
 
     /** Every frame with the hotbar on screen: a new message starts its time, an old one goes away. */
@@ -428,7 +444,7 @@ final class Hotbar extends UiPart {
         Font font = ui.mc.font;
         Component name = toolName();
         int x = strip.x() + 7 + font.width(name);
-        for (Skin.Hint hint : fitted(font, name, hints(), stripWidthLimit())) {
+        for (Skin.Hint hint : fitted(font, name, hints(), widest)) {
             int width = Skin.capWidth(font, hint.key()) + 4 + font.width(hint.action());
             if (hint.key().equals(key)) return new Rect(x + 10, strip.y(), width, strip.height());
             x += 10 + width;
@@ -452,14 +468,14 @@ final class Hotbar extends UiPart {
         Font font = ui.mc.font;
         if (ui.message.isEmpty()) {
             Component name = toolName();
-            Skin.hints(g, font, name, fitted(font, name, hints(), stripWidthLimit()), center(), strip.y());
+            Skin.hints(g, font, name, fitted(font, name, hints(), widest), middle, strip.y());
             return;
         }
         g.fill(strip.x(), strip.y(), strip.right(), strip.bottom(), STRIP);
         int color = ui.message.equals(ui.errorMessage) ? Skin.RED : Skin.TITLE;
         List<String> lines = messageLines();
         for (int i = 0; i < lines.size(); i++)
-            g.centeredText(font, Component.literal(lines.get(i)), center(), strip.y() + 5 + i * 10, color);
+            g.centeredText(font, Component.literal(lines.get(i)), middle, strip.y() + 5 + i * 10, color);
     }
 
     /** The frame of the current slot again, over the neighbors drawn after it. */

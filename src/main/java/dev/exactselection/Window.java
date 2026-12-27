@@ -43,6 +43,11 @@ abstract class Window {
         return 9;
     }
 
+    /** Whether a docked window's title row has room for the cross that closes it. */
+    boolean closeCross() {
+        return mode() == Mode.DOCKED;
+    }
+
     /** Where a docked window starts when there is room, and the highest it may go. */
     int top() {
         return 75;

@@ -11,7 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the interface remembers between game sessions, shared by all worlds: the units, snapping, the style of the
@@ -31,6 +33,8 @@ final class UiState {
     int exactStep;
     /** Which of the frame's nine points stays when its size is typed; 0 is corner A. */
     int exactAnchor;
+    /** Where the player left each window and the tooltip, by name; one that is absent stands at its usual place. */
+    final Map<String, int[]> places = new LinkedHashMap<>();
     /** The last colors of one's own, newest first. */
     final List<Integer> recentColors = new ArrayList<>();
 
@@ -62,6 +66,13 @@ final class UiState {
             if (json.has("exactAnchor"))
                 state.exactAnchor =
                         Math.max(0, Math.min(8, json.get("exactAnchor").getAsInt()));
+            if (json.has("places"))
+                for (var place : json.getAsJsonObject("places").entrySet()) {
+                    JsonArray at = place.getValue().getAsJsonArray();
+                    state.places.put(
+                            place.getKey(),
+                            new int[] {at.get(0).getAsInt(), at.get(1).getAsInt()});
+                }
             if (json.has("recentColors"))
                 for (JsonElement color : json.getAsJsonArray("recentColors"))
                     if (state.recentColors.size() < 4) state.recentColors.add(color.getAsInt() & 0xFFFFFF);
@@ -80,6 +91,14 @@ final class UiState {
         json.addProperty("newAreaOpacity", newAreaOpacity);
         json.addProperty("exactStep", exactStep);
         json.addProperty("exactAnchor", exactAnchor);
+        JsonObject left = new JsonObject();
+        places.forEach((name, at) -> {
+            JsonArray pair = new JsonArray();
+            pair.add(at[0]);
+            pair.add(at[1]);
+            left.add(name, pair);
+        });
+        json.add("places", left);
         JsonArray recent = new JsonArray();
         recentColors.forEach(recent::add);
         json.add("recentColors", recent);

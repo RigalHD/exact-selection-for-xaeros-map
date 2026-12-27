@@ -396,7 +396,10 @@ final class UiHarness {
                         .filter(w -> !(w instanceof SkinButton button && button.look == SkinButton.Look.TAB))
                         .filter(w -> bar == null || !bar.contains(w.getX(), w.getY()))
                         .toList();
-        if (bar != null) require(bar.x() >= rect[0] + rect[2], "The window lies over the hotbar: " + bar);
+        if (bar != null)
+            require(
+                    !bar.overlaps(new Rect(rect[0], rect[1], rect[2], rect[3])),
+                    "The window lies over the hotbar: " + bar);
         for (AbstractWidget widget : visible) {
             require(
                     widget.getX() >= rect[0]

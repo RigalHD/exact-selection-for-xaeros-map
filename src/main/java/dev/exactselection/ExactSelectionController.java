@@ -270,6 +270,7 @@ public final class ExactSelectionController {
         if (dialog == Dialog.AREAS || dialog == Dialog.GROUP) areaEdits.flushDraft();
         dropdown.close();
         windowPressed = false;
+        windows.dropTitle();
         waypointsWindow.dropPending();
         dialog = Dialog.NONE;
     }
@@ -676,7 +677,8 @@ public final class ExactSelectionController {
         toasts.tick(mouseX, mouseY);
         if (windowPressed) {
             colorPick.drag(mouseX, mouseY);
-            if (dialog != Dialog.NONE) windows.window().drag(mouseX, mouseY);
+            if (!windows.dragTitle(mouseX, mouseY) && dialog != Dialog.NONE)
+                windows.window().drag(mouseX, mouseY);
         }
         if (frame != null && dragging && waypointsWindow.pending == null && !windows.modal())
             bridge.exactselection$pan(mouseX - lastMouseX, mouseY - lastMouseY);
@@ -884,10 +886,10 @@ public final class ExactSelectionController {
         for (AbstractWidget widget : widgets) widget.visible = false;
         if (!dropdown.isOpen()) dropdown.close();
         colorPick.forgetClosed();
-        hotbar.update();
-        actionWheel.update();
         // Exact numbers are a selection's; without one there is nothing to edit.
         if (dialog == Dialog.EXACT && state.phase() != SelectionState.Phase.SELECTED) dialog = Dialog.NONE;
+        hotbar.update();
+        actionWheel.update();
         windows.showWindowWidgets();
         waypointsWindow.updateWaypointWidgets();
         windows.updateWindowWidgets();

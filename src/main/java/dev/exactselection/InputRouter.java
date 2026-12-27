@@ -44,6 +44,7 @@ final class InputRouter extends UiPart {
             }
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            if (ui.windows.pressTitle(event.x(), event.y(), twice)) return;
             ui.windowPressed = true;
             ui.windows.window().click(event, ui.windows.dialogRect());
         } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT)
@@ -112,7 +113,8 @@ final class InputRouter extends UiPart {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.windowPressed) {
             ui.windowPressed = false;
             ui.colorPick.release();
-            if (ui.dialog != Dialog.NONE) ui.windows.window().release(event.x(), event.y());
+            if (!ui.windows.releaseTitle(event.x(), event.y()) && ui.dialog != Dialog.NONE)
+                ui.windows.window().release(event.x(), event.y());
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.actionWheel.wheelHeld) {
             ui.actionWheel.release(event.x(), event.y());
@@ -318,8 +320,10 @@ final class InputRouter extends UiPart {
     }
 
     private void moveFocus(int step) {
-        List<AbstractWidget> available =
-                ui.widgets.stream().filter(w -> w.visible && w.active).toList();
+        // Tab goes through what a window asks for, not to its cross.
+        List<AbstractWidget> available = ui.widgets.stream()
+                .filter(w -> w.visible && w.active && w != ui.windows.close)
+                .toList();
         int index = available.indexOf(ui.screen.getFocused());
         if (!available.isEmpty())
             ui.focus(available.get(

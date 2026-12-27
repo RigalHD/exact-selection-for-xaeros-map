@@ -592,13 +592,6 @@ final class UiHarness {
         return Enum.valueOf((Class) field(controller.getClass(), "dialog").getType(), name);
     }
 
-    /** A rectangle of the color picker for the window at {@code r}, as {x, y, width, height}. */
-    static int[] pickerRect(String name, int[] r) throws Exception {
-        Method method = declared(name, int.class, int.class, int.class, int.class);
-        method.setAccessible(true);
-        return array((Rect) method.invoke(null, r[0], r[1], r[2], r[3]));
-    }
-
     /** The Areas window's copy buttons in the order of {@code AreasWindow.AreaCopy}. */
     @SuppressWarnings("unchecked")
     static AreasWindow areas(ExactSelectionController controller) throws Exception {

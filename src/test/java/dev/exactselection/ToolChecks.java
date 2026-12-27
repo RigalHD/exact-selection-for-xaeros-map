@@ -339,8 +339,8 @@ final class ToolChecks {
             require(
                     (boolean) get(routes, "quickMenu")
                             && ((Button) get(routes, "quickMenuHide")).visible
-                            && !((Button) get(routes, "quickMenuEdit")).visible
-                            && !((Button) get(routes, "quickMenuOpacity")).visible,
+                            && !((Button) get(routes, "quickMenuEdit")).active
+                            && !((Button) get(routes, "quickMenuPicture")).active,
                     "The route's menu is wrong");
             key(routes, InputConstants.KEY_ESCAPE, 0);
             // In the Areas window it shows its length and cannot be edited or exported as a territory.
@@ -409,6 +409,18 @@ final class ToolChecks {
                     "Enter on a found area did not open the areas window at it");
             call(keys, "cancelDialog");
             call(keys, "updateVisibility");
+            press(keys, "searchButton");
+            ((EditBox) get(keys, "searchField")).setValue("пор");
+            call(keys, "updateVisibility");
+            SearchWindow search = (SearchWindow) get(keys, "searchWindow");
+            Rect found = search.choiceRect(0);
+            mapClick(keys, found.x() + 40, found.y() + 8, InputConstants.MOUSE_BUTTON_RIGHT);
+            ActionWheel wheel = (ActionWheel) get(keys, "actionWheel");
+            require(
+                    window(keys).equals("NONE") && port.id().equals(wheel.namedArea()),
+                    "A right click on a found area did not open its wheel");
+            key(keys, InputConstants.KEY_ESCAPE, 0);
+            require(!wheel.quickMenu, "Esc did not close the wheel of a found area");
             press(keys, "searchButton");
             ((EditBox) get(keys, "searchField")).setValue("4 4");
             call(keys, "updateVisibility");

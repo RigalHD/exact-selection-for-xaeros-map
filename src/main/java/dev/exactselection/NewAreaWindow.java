@@ -301,6 +301,13 @@ final class NewAreaWindow extends UiPart {
     }
 
     void createNewAreaWidgets() {
+        ui.field(DialogField.HEX).setResponder(value -> {
+            if (ui.syncing) return;
+            // The new-area window takes a typed color as soon as it is complete.
+            int color = AreaPalette.parse(value);
+            if (ui.dialog == Dialog.AREA_NAME && color >= 0) useColor(color);
+            ui.colorPick.typed(value);
+        });
         newAreaGroup = ui.add(
                 new SkinButton(SkinButton.Look.DROPDOWN, Item.PAPER, ui.tr("group_none"), button -> openGroups()));
     }

@@ -47,7 +47,7 @@ final class AreaChecks {
             mapClick(zones, 335, 195, right);
             require((boolean) get(zones, "quickMenu"), "The menu did not open on a saved area");
             require(
-                    ((SavedAreaStore.Area) call(get(zones, "rightClickMenu"), "menuArea"))
+                    ((SavedAreaStore.Area) call(get(zones, "actionWheel"), "menuArea"))
                             .id()
                             .equals(small.id()),
                     "The menu did not take the smallest area");
@@ -56,41 +56,32 @@ final class AreaChecks {
                     !store.state().areas().get(1).visible() && !(boolean) get(zones, "quickMenu"),
                     "Hide did not hide the area");
 
-            // A hidden area no longer catches the pointer; Fill stays in the menu, Color applies at once.
+            // A hidden area no longer catches the pointer.
             mapClick(zones, 335, 195, right);
             require(
-                    ((SavedAreaStore.Area) call(get(zones, "rightClickMenu"), "menuArea"))
+                    ((SavedAreaStore.Area) call(get(zones, "actionWheel"), "menuArea"))
                             .id()
                             .equals(saved.id()),
                     "A hidden area caught the right click");
-            // Its details are rows of the menu; a click copies the value and leaves the menu open.
+            // The middle of the wheel shows the area; a press on it copies the number and leaves the wheel open.
             Object keyboardBefore = get(minecraft, "keyboardHandler");
             ClipboardKeyboard keyboard = (ClipboardKeyboard) unsafe.allocateInstance(ClipboardKeyboard.class);
             set(minecraft, "keyboardHandler", keyboard);
             try {
-                require(!((Button) get(zones, "quickInfoGroup")).visible, "An area without a group shows a group row");
-                press(zones, "quickInfoName");
+                mapClick(zones, (Integer) get(zones, "ringX"), (Integer) get(zones, "ringY"), left);
                 require(
-                        saved.name().equals(keyboard.copied) && (boolean) get(zones, "quickMenu"),
-                        "The name row did not copy the name: " + keyboard.copied);
-                press(zones, "quickInfoSize");
+                        Long.toString((long) saved.geometry().area()).equals(keyboard.copied)
+                                && (boolean) get(zones, "quickMenu"),
+                        "The middle did not copy the area: " + keyboard.copied);
                 require(
-                        Long.toString((long) saved.geometry().area()).equals(keyboard.copied),
-                        "The size row did not copy the area: " + keyboard.copied);
+                        ((List<?>) get(zones, "middleLines"))
+                                .contains(SelectionTip.shown(SelectionTip.formatNumber(
+                                        saved.geometry().area()))),
+                        "The middle does not write the area with its digits grouped");
             } finally {
                 set(minecraft, "keyboardHandler", keyboardBefore);
             }
-            press(zones, "quickMenuOpacity");
-            require(
-                    store.state().areas().get(0).opacity() == 50 && (boolean) get(zones, "quickMenu"),
-                    "Fill did not change the area");
-            press(zones, "quickMenuColor");
-            text(zones, ExactSelectionController.DialogField.HEX.ordinal()).setValue("#FF0000");
-            press(zones, "colorHexApply");
-            require(
-                    store.state().areas().get(0).color() == 0xFF0000
-                            && window(zones).equals("NONE"),
-                    "Color did not change the area");
+            key(zones, InputConstants.KEY_ESCAPE, 0);
 
             // Edit opens the area; a right click on it then acts on the selection, as before.
             mapClick(zones, 340, 220, right);
@@ -115,18 +106,30 @@ final class AreaChecks {
             // Its details are for the right-click menu; hovering, with the tool on or off, draws nothing extra.
             ExactSelectionController hover = toolOn(map, bridge, minecraft, directory, context, true, "hover");
             require(
-                    !drawsLabel(hover, unsafe, "exactselection.area", 340, 220),
+                    !drawsLabel(
+                            hover,
+                            unsafe,
+                            SelectionTip.shown(
+                                    SelectionTip.formatNumber(saved.geometry().area())),
+                            340,
+                            220),
                     "Hovering a saved area showed its details");
             call(hover, "toggle");
             require(
-                    !drawsLabel(hover, unsafe, "exactselection.area", 340, 220),
+                    !drawsLabel(
+                            hover,
+                            unsafe,
+                            SelectionTip.shown(
+                                    SelectionTip.formatNumber(saved.geometry().area())),
+                            340,
+                            220),
                     "Hovering with the tool off showed its details");
         } finally {
             set(map, "children", children);
             map.setFocused(null);
         }
         System.out.println(
-                "PASS: right-click menu on saved areas, smallest area first, hide, fill, color, edit, delete; hover label");
+                "PASS: action wheel on saved areas, smallest area first, hide, copy, edit, delete; hover shows nothing");
     }
 
     static void checkAreaDraftAndAutosave(

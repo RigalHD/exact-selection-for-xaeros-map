@@ -192,7 +192,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         at(420, 210);
         double contour = msPerFrame(count + " zones, Polygon tool");
         key(InputConstants.KEY_O);
-        key(InputConstants.KEY_J);
+        press("areasButton");
         double window = msPerFrame(count + " zones, Areas window");
         shot("b02_zone_limit_areas_window");
         long t = System.nanoTime();
@@ -266,13 +266,12 @@ public class BugHuntGameTest extends MapUiGameTest {
         shot("b10_broken_panel");
         check(!ui.hotbar.canSave(), "nothing can be saved over a broken file");
         rightClick(440, 290);
-        check(ui.rightClickMenu.quickMenu, "the menu still opens");
-        press("quickMenuSave");
-        check(ui.dialog == Dialog.NONE || !w("modalApply").active, "the menu cannot save either: window=" + ui.dialog);
+        check(ui.actionWheel.quickMenu, "the menu still opens");
+        check(!w("quickMenuSave").active, "the menu cannot save either: its slot is faded");
         key(InputConstants.KEY_ESCAPE);
         if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> ui.reset());
-        key(InputConstants.KEY_J);
+        press("areasButton");
         check(ui.dialog == Dialog.AREAS && w("areaRestore").visible, "Areas offers to restore");
         shot("b11_broken_areas");
         check(Files.readString(file).equals("{ broken"), "the broken file was left alone");
@@ -307,7 +306,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         saveZone("Overworld zone", 400, 120, 480, 200);
         selectRect(400, 240, 520, 340);
-        key(InputConstants.KEY_J);
+        press("areasButton");
         check(ui.dialog == Dialog.AREAS, "Areas is open when the player changes dimension");
         teleport("the_nether", 100);
         shot("b20_nether_after_tp");
@@ -445,7 +444,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         Object focused = ui.screen == null ? null : ui.screen.getFocused();
         if (focused instanceof AbstractWidget x && ui.widgets.contains(x) && !x.visible)
             problem("focus stays on hidden " + nameOf(x) + " in window " + ui.dialog + " after " + op.split(" ")[0]);
-        if (ui.rightClickMenu.quickMenu && ui.dialog != Dialog.NONE) problem("menu open behind window " + ui.dialog);
+        if (ui.actionWheel.quickMenu && ui.dialog != Dialog.NONE) problem("menu open behind window " + ui.dialog);
         if (!ui.polygonTool.draft.isEmpty() && !ui.polygonTool.mode)
             problem("contour without the Polygon tool after " + op.split(" ")[0]);
         if (ui.gesture instanceof MapGesture.Held && ui.dialog != Dialog.NONE)
@@ -454,7 +453,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         if (!ui.enabled()
                 && (ui.polygonTool.mode || ui.rulerTool.mode || ui.dialog != Dialog.NONE || ui.state.bounds() != null))
             problem("tool off with state: window " + ui.dialog);
-        if (ui.waypointsWindow.pending != null && ui.dialog != Dialog.WAYPOINTS && ui.dialog != Dialog.COLOR)
+        if (ui.waypointsWindow.pending != null && ui.dialog != Dialog.WAYPOINTS)
             problem("waypoint snapshot held in window " + ui.dialog);
         if (ui.screen != null)
             for (AbstractWidget x : ui.widgets) {

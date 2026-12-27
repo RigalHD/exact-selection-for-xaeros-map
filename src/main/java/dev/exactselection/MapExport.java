@@ -152,7 +152,7 @@ final class MapExport extends UiPart {
         if (area != null) exportArea(area, Dialog.AREAS);
     }
 
-    private void exportArea(Area area, Dialog returnTo) {
+    void exportArea(Area area, Dialog returnTo) {
         if (ui.checkedFrame() == null || ui.loadFailed || exportRunning) return;
         ui.areaEdits.flushDraft();
         open(area.geometry(), returnTo, area.id());

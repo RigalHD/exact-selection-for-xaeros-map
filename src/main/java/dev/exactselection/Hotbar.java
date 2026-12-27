@@ -259,6 +259,7 @@ final class Hotbar extends UiPart {
 
     /** The name in front of the hints: the tool in use or the area whose borders are edited. */
     Component toolName() {
+        if (ui.actionWheel.quickMenu) return ui.tr("search_actions");
         if (ui.dialog == Dialog.IMPORT) return ui.tr("tool_exchange");
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
         if (ui.dialog == Dialog.GROUP) return ui.tr("group_title");
@@ -275,6 +276,7 @@ final class Hotbar extends UiPart {
 
     /** What the keys do now. */
     List<Skin.Hint> hints() {
+        if (ui.actionWheel.quickMenu) return List.of(hint(cap("cap_right"), "hint_hold"), hint("1–8", "hint_at_once"));
         // One chosen area: the wheel and Del act on it. Otherwise how to choose several.
         if (ui.dialog == Dialog.AREAS)
             return ui.areasWindow.selectedAreaIds.size() == 1

@@ -1,6 +1,7 @@
 package dev.exactselection;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.exactselection.ExactSelectionController.Dialog;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -64,37 +65,48 @@ public class ZoneMenuGameTest extends MapUiGameTest {
         shot("z0_hover");
         rightClick(480, 190);
         check(
-                ui.rightClickMenu.quickMenu
-                        && w("quickInfoName").visible
-                        && w("quickInfoGroup").visible
+                ui.actionWheel.quickMenu
+                        && w("quickMenuEdit").visible
+                        && w("quickMenuName").visible
                         && w("quickInfoSize").visible,
-                "the zone's details are in its menu");
+                "a right click on a zone opens its wheel");
         shot("z1_menu");
-        press("quickInfoName");
-        check(
-                zone.name().equals(clipboard()) && ui.rightClickMenu.quickMenu,
-                "a click copies the name and keeps the menu");
-        press("quickInfoGroup");
-        check("Магазины".equals(clipboard()), "a click copies the group");
         press("quickInfoSize");
         check(
-                Long.toString((long) zone.geometry().area()).equals(clipboard()),
-                "a click copies the area: " + clipboard());
+                Long.toString((long) zone.geometry().area()).equals(clipboard()) && ui.actionWheel.quickMenu,
+                "a click in the middle copies the area and keeps the wheel: " + clipboard());
         shot("z2_copied");
-        press("quickMenuOpacity");
-        check(ui.rightClickMenu.quickMenu, "the actions still work");
+        press("quickMenuName");
+        check(
+                ui.dialog == Dialog.AREAS
+                        && ui.screen.getFocused() == ui.field(ExactSelectionController.DialogField.AREA_NAME),
+                "Name opens the Areas window at the zone's name");
         key(InputConstants.KEY_ESCAPE);
-        check(!ui.rightClickMenu.quickMenu, "Esc closes the menu");
+        rightClick(480, 190);
+        press("quickMenuGroup");
+        check(ui.dialog == Dialog.AREAS && ui.dropdown.isOpen(), "Group opens the list of groups");
+        shot("z2b_group");
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
+        rightClick(480, 190);
+        press("quickMenuColor");
+        check(ui.dialog == Dialog.AREAS && ui.colorPick.isOpen(), "Color opens the popup for a color of one's own");
+        shot("z2c_color");
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_ESCAPE);
+        rightClick(480, 190);
+        key(InputConstants.KEY_ESCAPE);
+        check(!ui.actionWheel.quickMenu, "Esc closes the wheel");
         SavedAreaStore.Area route = ui.areas().get(1);
         GridPoint a = route.geometry().vertices().get(0),
                 b = route.geometry().vertices().get(1);
         rightClick((sx(a.x()) + sx(b.x())) / 2, (sy(a.z()) + sy(b.z())) / 2);
         check(
-                ui.rightClickMenu.quickMenu
+                ui.actionWheel.quickMenu
                         && w("quickInfoSize").visible
-                        && !w("quickInfoGroup").visible
-                        && !w("quickMenuEdit").visible,
-                "a route's menu has its details");
+                        && !w("quickMenuEdit").active
+                        && !w("quickMenuPicture").active,
+                "a route's borders and picture are not offered");
         shot("z3_route");
         press("quickInfoSize");
         check(
@@ -132,7 +144,7 @@ public class ZoneMenuGameTest extends MapUiGameTest {
         rightClick(ui.screen.width - 50, ui.screen.height - 40);
         var d = w("quickMenuDelete");
         check(
-                ui.rightClickMenu.quickMenu
+                ui.actionWheel.quickMenu
                         && d.getY() + d.getHeight() <= ui.screen.height
                         && d.getX() + d.getWidth() <= ui.screen.width,
                 "the menu stays on screen in a corner");

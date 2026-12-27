@@ -27,8 +27,9 @@ final class MapOverlays extends UiPart {
         Map<String, Group> groups = new HashMap<>();
         for (Group group : ui.groups()) groups.put(group.id(), group);
         boolean names = ui.areaStore.state().showNames();
-        // The search box writes the name of the area it highlights itself.
-        String highlighted = ui.searchWindow.highlightedArea();
+        // The search box and the wheel write the name of their area themselves.
+        String searched = ui.searchWindow.highlightedArea();
+        String unnamed = searched != null ? searched : ui.actionWheel.namedArea();
         // The corners of the areas chosen in the Areas window, drawn over every shape.
         List<ScreenPoint> handles = new ArrayList<>();
         // One draw for all of them, in layer order.
@@ -61,7 +62,7 @@ final class MapOverlays extends UiPart {
                 ScreenPoint anchor = geometry.closed()
                         ? polygonLabelAnchor(frame, geometry, geometryBounds)
                         : routeLabelAnchor(frame, geometry);
-                if (anchor != null && (names || chosen) && !area.id().equals(highlighted))
+                if (anchor != null && (names || chosen) && !area.id().equals(unnamed))
                     mapLabels.add(new MapLabel(
                             area.name(),
                             clamp(anchor.x(), 0, ui.screen.width - 1),
@@ -79,7 +80,7 @@ final class MapOverlays extends UiPart {
             if (chosen)
                 for (double[] corner : new double[][] {{left, top}, {right, top}, {left, bottom}, {right, bottom}})
                     handles.add(new ScreenPoint(corner[0], corner[1]));
-            if ((names || chosen) && !area.id().equals(highlighted) && (x2 - x1) > 50 && (y2 - y1) > 14)
+            if ((names || chosen) && !area.id().equals(unnamed) && (x2 - x1) > 50 && (y2 - y1) > 14)
                 mapLabels.add(new MapLabel(area.name(), (x1 + x2) / 2, y1 + 9, labelColor, chosen));
         }
         shapes.submit(g);
@@ -330,6 +331,8 @@ final class MapOverlays extends UiPart {
 
     /** The width above the top side and the length beside the right one; inside the frame with no room outside. */
     private void renderSizes(GuiGraphicsExtractor g, SelectionBounds b, int x1, int y1, int x2, int y2) {
+        // The wheel's middle already shows the size, and its names need the room.
+        if (ui.actionWheel.quickMenu) return;
         Rect[] labels = sizeLabels(b, x1, y1, x2, y2);
         long[] sizes = {b.width(), b.length()};
         for (int i = 0; i < labels.length; i++)

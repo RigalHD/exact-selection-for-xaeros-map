@@ -289,18 +289,6 @@ public class MapUiGameTest implements FabricClientGameTest {
         pause();
     }
 
-    void clickSwatch(int index, int count) {
-        int[] r = rect();
-        for (int y = r[1]; y < r[1] + r[3]; y += 2)
-            for (int x = r[0]; x < r[0] + r[2]; x += 2) {
-                if (ui().colorWindows.swatchAt(r[0], r[1], r[2], count, x, y) == index) {
-                    click(x, y);
-                    return;
-                }
-            }
-        check(false, "No swatch " + index);
-    }
-
     /** Whether ES_SECTIONS, a comma-separated list of parts of section names, asks for one of these sections. */
     static boolean wanted(String... names) {
         String only = System.getenv("ES_SECTIONS");
@@ -331,7 +319,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.runOnClient(mc -> {
             ExactSelectionController ui = ui();
             if (!ui.enabled()) return;
-            ui.rightClickMenu.quickMenu = false;
+            ui.actionWheel.closeMenu();
             ui.rulerTool.setRulerMode(false);
             ui.polygonTool.discardDraft();
             ui.polygonTool.mode = false;
@@ -596,21 +584,43 @@ public class MapUiGameTest implements FabricClientGameTest {
         selectRect(400, 120, 560, 300);
         SelectionBounds b = ui.state.bounds();
         rightClick(480, 210);
-        check(ui.rightClickMenu.quickMenu && w("quickMenuSave").visible, "a right click opens the menu");
+        check(ui.actionWheel.quickMenu && w("quickMenuSave").visible, "a right click opens the menu");
         check(
                 w("sizeButton").visible && w("moveButton").visible && w("centerButton").visible,
                 "the menu has Size, Move, Center");
         shot("06_menu");
         key(InputConstants.KEY_ESCAPE);
-        check(!ui.rightClickMenu.quickMenu && b.equals(ui.state.bounds()), "Esc closes only the menu");
+        at(480, 210);
+        in.holdMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        c.waitTick();
+        pause();
+        // The game draws a frame only while the test waits for ticks.
+        c.waitTicks(3);
+        check(ui.actionWheel.quickMenu, "a held right button opens the wheel");
+        AbstractWidget save = w("quickMenuSave");
+        at(save.getX() + save.getWidth() / 2.0, save.getY() + save.getHeight() / 2.0);
+        c.waitTicks(2);
+        shot("06b_wheel_held");
+        in.releaseMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+        pause();
+        check(ui.dialog == Dialog.AREA_NAME, "letting go over a slot does its action: " + ui.dialog);
+        key(InputConstants.KEY_ESCAPE);
+        rightClick(480, 210);
+        key(InputConstants.KEY_3);
+        pause();
+        check(ui.dialog == Dialog.EXACT, "a digit does what its slot does");
+        key(InputConstants.KEY_ESCAPE);
+        rightClick(480, 210);
+        key(InputConstants.KEY_ESCAPE);
+        check(!ui.actionWheel.quickMenu && b.equals(ui.state.bounds()), "Esc closes only the menu");
         check(!w("quickMenuSave").visible, "the menu's buttons went away with it");
         rightClick(480, 210);
         click(700, 400);
-        check(!ui.rightClickMenu.quickMenu && b.equals(ui.state.bounds()), "a click elsewhere closes only the menu");
+        check(!ui.actionWheel.quickMenu && b.equals(ui.state.bounds()), "a click elsewhere closes only the menu");
         rightClick(480, 210);
         in.scroll(1);
         c.waitTicks(40);
-        check(!ui.rightClickMenu.quickMenu, "zooming closes the menu");
+        check(!ui.actionWheel.quickMenu, "zooming closes the menu");
         // The zoom moved the map: find the selection again.
         rightClick((sx(b.minX()) + sx(b.maxX() + 1L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
         press("sizeButton");
@@ -878,7 +888,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTick();
         pause();
         check(sx(0) > origin + 20, "the right button moves the map beside the window");
-        check(ui.dialog == Dialog.IMPORT && !ui.rightClickMenu.quickMenu, "the window stays open");
+        check(ui.dialog == Dialog.IMPORT && !ui.actionWheel.quickMenu, "the window stays open");
         shot("27b_map_moved");
         at(600, 200);
         in.scroll(-1);
@@ -1037,7 +1047,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "the polygon is still there or back: " + ui.state.geometry());
         AreaGeometry shape = ui.state.geometry();
         rightClick(500, 190);
-        check(ui.rightClickMenu.quickMenu, "a right click on the polygon opens the menu");
+        check(ui.actionWheel.quickMenu, "a right click on the polygon opens the menu");
         shot("35_polygon_menu");
         press("quickMenuSave");
         EditBox name = ui.field(ExactSelectionController.DialogField.NEW_AREA);
@@ -1116,7 +1126,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         double px = (sx(poly.bounds().minX()) + sx(poly.bounds().maxX())) / 2,
                 py = (sy(poly.bounds().minZ()) + sy(poly.bounds().maxZ())) / 2;
         rightClick(px, py);
-        check(ui.rightClickMenu.quickMenu && w("quickMenuEdit").visible, "a right click on a zone opens its menu");
+        check(ui.actionWheel.quickMenu && w("quickMenuEdit").visible, "a right click on a zone opens its menu");
         shot("44_zone_menu");
         press("quickMenuHide");
         check(!ui.areasWindow.area(poly.id()).visible(), "Hide hides the zone");
@@ -1545,6 +1555,17 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "Enter on an area opens the Areas window at it");
         check(Math.abs(frame().cameraX() - port.geometry().bounds().centerX()) < 4, "and takes the map there");
         shot("90b_search_opened");
+        key(InputConstants.KEY_ESCAPE);
+
+        press("searchButton");
+        searchFor("пор");
+        Rect found = box.choiceRect(0);
+        rightClick(found.x() + 40, found.y() + 8);
+        c.waitTicks(20);
+        check(
+                ui.dialog == Dialog.NONE && ui.actionWheel.quickMenu && w("quickMenuEdit").visible,
+                "a right click on a found area opens its wheel");
+        shot("90c_search_wheel");
         key(InputConstants.KEY_ESCAPE);
 
         press("searchButton");

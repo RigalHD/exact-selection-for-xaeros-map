@@ -31,7 +31,6 @@ public final class ExactSelectionController {
     final RulerTool rulerTool = new RulerTool(this);
     final PolygonTool polygonTool = new PolygonTool(this);
     final MapOverlays mapOverlays = new MapOverlays(this);
-    final ColorWindows colorWindows = new ColorWindows(this);
     final WaypointsWindow waypointsWindow = new WaypointsWindow(this);
     final GroupsWindow groupsWindow = new GroupsWindow(this);
     final AreasWindow areasWindow = new AreasWindow(this);
@@ -46,7 +45,7 @@ public final class ExactSelectionController {
     final ColorPick colorPick = new ColorPick(this);
     final MapPointer mapPointer = new MapPointer(this);
     final ExactNumbers exactNumbers = new ExactNumbers(this);
-    final RightClickMenu rightClickMenu = new RightClickMenu(this);
+    final ActionWheel actionWheel = new ActionWheel(this);
     final ZoneSnap zoneSnap = new ZoneSnap(this);
     final AreaEdits areaEdits = new AreaEdits(this);
     final NewAreaWindow newAreaWindow = new NewAreaWindow(this);
@@ -87,12 +86,10 @@ public final class ExactSelectionController {
         GROUP,
         AREA_NAME,
         WAYPOINTS,
-        COLOR,
         IMPORT,
         EXPORT,
         SETTINGS,
-        SEARCH,
-        PICKER
+        SEARCH
     }
     /**
      * Xaero builds a new screen for every map opening; the tool outlives them, so its selection and history survive.
@@ -269,7 +266,7 @@ public final class ExactSelectionController {
     public void suspend() {
         if (holding()) cancelGesture();
         dragging = false;
-        rightClickMenu.closeMenu();
+        actionWheel.closeMenu();
         rulerTool.endPress();
         if (dialog == Dialog.AREAS) areaEdits.flushDraft();
         dropdown.close();
@@ -331,8 +328,7 @@ public final class ExactSelectionController {
         areasWindow.createTabWidgets();
         transferWindow.createTransferWidgets();
         waypointsWindow.createWaypointWidgets();
-        colorWindows.createColorWidgets();
-        rightClickMenu.createMenuWidgets();
+        actionWheel.createMenuWidgets();
         mapExport.createExportWidgets();
         settingsWindow.createSettingsWidgets();
         searchWindow.createSearchWidgets();
@@ -357,6 +353,10 @@ public final class ExactSelectionController {
 
     /** Sets a tooltip that follows the state; called every frame, it makes a new one only when the text changed. */
     void tip(AbstractWidget widget, Component text) {
+        if (text == null) {
+            if (tooltips.remove(widget) != null) widget.setTooltip(null);
+            return;
+        }
         String shown = text.getString();
         if (shown.equals(tooltips.put(widget, shown))) return;
         widget.setTooltip(Tooltip.create(text));
@@ -675,10 +675,7 @@ public final class ExactSelectionController {
             if (dialog == Dialog.WAYPOINTS) waypointsWindow.dragWaypointScrollbar(mouseY);
             else waypointsWindow.endScrollbarDrag();
         }
-        if (colorWindows.pickerDrag != ColorWindows.PickerDrag.NONE) {
-            if (dialog == Dialog.PICKER) colorWindows.dragPicker(mouseX, mouseY);
-            else colorWindows.endPickerDrag();
-        }
+
         MapBridge.Frame frame = checkedFrame();
         toasts.tick(mouseX, mouseY);
         if (windowPressed) {
@@ -715,6 +712,7 @@ public final class ExactSelectionController {
         }
         lastMouseX = mouseX;
         lastMouseY = mouseY;
+        actionWheel.tick();
     }
 
     // Render callbacks get whole GUI pixels while clicks carry the fractional cursor. At high zoom one GUI pixel
@@ -843,19 +841,20 @@ public final class ExactSelectionController {
         if (enabled() && frame != null && !windows.hidesHotbar()) {
             g.nextStratum();
             hotbar.render(g);
-            if (!windows.modal()) selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
+            // The wheel takes the middle of the map for itself; the tip would lie under its names.
+            if (!windows.modal() && !actionWheel.quickMenu) selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
         }
         if (dialog != Dialog.NONE) windows.renderDialog(g);
-        List<Button> menu = rightClickMenu.quickMenu ? rightClickMenu.quickMenuButtons() : List.of();
+
         EditBox code = field(DialogField.HEX);
         for (AbstractWidget widget : widgets) {
             // The code field of the color popup is drawn over the popup, with it.
-            if (widget.visible && !menu.contains(widget) && (widget != code || !colorPick.isOpen()))
+            if (widget.visible && !actionWheel.owns(widget) && (widget != code || !colorPick.isOpen()))
                 draw(widget, g, mouseX, mouseY, delta);
         }
         g.nextStratum();
         hotbar.renderCurrent(g);
-        if (rightClickMenu.quickMenu) rightClickMenu.renderQuickMenu(g, menu, mouseX, mouseY);
+        actionWheel.render(g, mouseX, mouseY, delta);
         if (dialog != Dialog.NONE && !windows.modal()) {
             g.nextStratum();
             windows.window().renderOver(g, windows.dialogRect());
@@ -870,7 +869,7 @@ public final class ExactSelectionController {
         toasts.render(g);
     }
 
-    private static void draw(AbstractWidget widget, GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    static void draw(AbstractWidget widget, GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         // spotless:off
         //? if >=26.1 {
         widget.extractRenderState(g, mouseX, mouseY, delta);
@@ -889,7 +888,7 @@ public final class ExactSelectionController {
         for (AbstractWidget widget : widgets) widget.visible = false;
         if (!dropdown.isOpen()) dropdown.close();
         hotbar.update();
-        rightClickMenu.update();
+        actionWheel.update();
         // Exact numbers are a selection's; without one there is nothing to edit.
         if (dialog == Dialog.EXACT && state.phase() != SelectionState.Phase.SELECTED) dialog = Dialog.NONE;
         windows.showWindowWidgets();

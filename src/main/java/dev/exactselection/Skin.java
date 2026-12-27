@@ -154,6 +154,16 @@ final class Skin {
         return font.width(key) + 7;
     }
 
+    /** A slot of the action wheel, edged in black; the picked one is lit and framed in gold. */
+    static void wheelSlot(GuiGraphicsExtractor g, int x, int y, int width, int height, boolean chosen) {
+        g.fill(x - 1, y - 1, x + width + 1, y + height + 1, 0xFF000000);
+        g.fill(x, y, x + width, y + height, chosen ? CHOSEN : 0xFF1B1B20);
+        if (chosen) {
+            g.outline(x, y, width, height, GOLD);
+            g.outline(x + 1, y + 1, width - 2, height - 2, GOLD);
+        } else bevel(g, x, y, width, height, 0xFF55555F, 0xFF0A0A0C);
+    }
+
     /** A place in the hotbar; the current one is framed in white. */
     static void hotbarSlot(GuiGraphicsExtractor g, int x, int y, boolean current) {
         g.fill(x, y, x + HOTBAR_SLOT, y + HOTBAR_SLOT, 0xC7101013);
@@ -167,10 +177,14 @@ final class Skin {
 
     /** Text with a dark outline, readable over an icon; {@code right} and {@code bottom} are where it ends. */
     static void digit(GuiGraphicsExtractor g, Font font, String text, int right, int bottom) {
+        digit(g, font, text, right, bottom, TITLE);
+    }
+
+    static void digit(GuiGraphicsExtractor g, Font font, String text, int right, int bottom, int color) {
         int x = right - font.width(text), y = bottom - 8;
         for (int dx = -1; dx <= 1; dx++)
             for (int dy = -1; dy <= 1; dy++) if (dx != 0 || dy != 0) g.text(font, text, x + dx, y + dy, INK, false);
-        g.text(font, text, x, y, TITLE, false);
+        g.text(font, text, x, y, color, false);
     }
 
     /** A name on the map, centred on a point; the chosen one has a gold ring. */

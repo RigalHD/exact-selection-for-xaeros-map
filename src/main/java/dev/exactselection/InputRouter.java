@@ -79,10 +79,8 @@ final class InputRouter extends UiPart {
         }
         if (ui.hotbar.toggle.mouseClicked(event, twice)) return true;
         if (!ui.enabled()) return false;
-        if (ui.rightClickMenu.quickMenu) {
-            for (Button item : ui.rightClickMenu.quickMenuButtons())
-                if (item.visible && item.mouseClicked(event, twice)) return true;
-            ui.rightClickMenu.closeMenu();
+        if (ui.actionWheel.quickMenu) {
+            ui.actionWheel.click(event);
             return true;
         }
         if (ui.overInterface(event.x(), event.y())) {
@@ -116,20 +114,19 @@ final class InputRouter extends UiPart {
             ui.colorPick.release();
             if (ui.dialog != Dialog.NONE) ui.windows.window().release(event.x(), event.y());
         }
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.actionWheel.wheelHeld) {
+            ui.actionWheel.release(event.x(), event.y());
+            return true;
+        }
         if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.dragging) {
             ui.dragging = false;
             // A right click that did not pan the map opens the quick actions of the selection or saved area under it.
             if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) < 4
                     && ui.enabled()
                     && (ui.dialog == Dialog.NONE || ui.dialog == Dialog.AREAS)
-                    && ui.rightClickMenu.openQuickMenu(ui.checkedFrame(), event.x(), event.y())) return true;
+                    && ui.actionWheel.openQuickMenu(ui.checkedFrame(), event.x(), event.y())) return true;
         }
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
-                && ui.colorWindows.pickerDrag != ColorWindows.PickerDrag.NONE) {
-            ui.colorWindows.dragPicker(event.x(), event.y());
-            ui.colorWindows.endPickerDrag();
-            return true;
-        }
+
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.waypointsWindow.scrollbarDragging) {
             ui.waypointsWindow.dragWaypointScrollbar(event.y());
             ui.waypointsWindow.endScrollbarDrag();
@@ -150,7 +147,7 @@ final class InputRouter extends UiPart {
 
     boolean mouseScrolled(double x, double y, double vertical) {
         // Zooming moves the selection away from the menu, which stays where it opened.
-        ui.rightClickMenu.closeMenu();
+        ui.actionWheel.closeMenu();
         int step = vertical > 0 ? 1 : vertical < 0 ? -1 : 0;
         if (ui.dropdown.isOpen()) {
             ui.dropdown.scroll(step);
@@ -214,10 +211,11 @@ final class InputRouter extends UiPart {
                     && (!ui.polygonTool.draft.isEmpty() || ui.state.phase() != SelectionState.Phase.SELECTED);
             if (closing) {
                 if (!ui.holding()) ui.polygonTool.finishPolygon();
-            } else if (!ui.rightClickMenu.quickMenu && ui.hotbar.canSave()) ui.hotbar.quickSave();
+            } else if (!ui.actionWheel.quickMenu && ui.hotbar.canSave()) ui.hotbar.quickSave();
             return true;
         }
-        if (!ui.windows.modal() && !editing && !ui.rightClickMenu.quickMenu && pressSlot(event)) return true;
+        if (ui.actionWheel.quickMenu && ui.actionWheel.pressDigit(slotKey(event))) return true;
+        if (!ui.windows.modal() && !editing && !ui.actionWheel.quickMenu && pressSlot(event)) return true;
         // Other windows work on what they opened with; an undo would change it behind them.
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS
@@ -270,17 +268,21 @@ final class InputRouter extends UiPart {
         return true;
     }
 
+    /** The place of the digit key in the row, from 0; -1 for another key or with a shortcut's modifier. */
+    private static int slotKey(KeyEvent event) {
+        int modifiers = InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER | InputConstants.MOD_ALT;
+        if ((event.modifiers() & modifiers) != 0) return -1;
+        for (int i = 0; i < SLOT_KEYS.length; i++) if (event.key() == SLOT_KEYS[i]) return i;
+        return -1;
+    }
+
     /** The number keys press the hotbar's slots. */
     private boolean pressSlot(KeyEvent event) {
-        int modifiers = InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER | InputConstants.MOD_ALT;
-        if ((event.modifiers() & modifiers) != 0) return false;
-        for (int i = 0; i < SLOT_KEYS.length; i++) {
-            if (event.key() != SLOT_KEYS[i]) continue;
-            Button slot = ui.hotbar.slots.get(i);
-            if (slot.active) press(slot, event);
-            return true;
-        }
-        return false;
+        int i = slotKey(event);
+        if (i < 0) return false;
+        Button slot = ui.hotbar.slots.get(i);
+        if (slot.active) press(slot, event);
+        return true;
     }
 
     /** A key that opens a window must not type its own character into the field the window focuses. */
@@ -294,7 +296,7 @@ final class InputRouter extends UiPart {
      * itself.
      */
     private void escape() {
-        if (ui.rightClickMenu.quickMenu) ui.rightClickMenu.closeMenu();
+        if (ui.actionWheel.quickMenu) ui.actionWheel.closeMenu();
         else if (ui.gesture instanceof MapGesture.VertexDrag) {
             ui.cancelGesture();
             ui.say("draft_cancelled");
@@ -333,9 +335,9 @@ final class InputRouter extends UiPart {
         else if (ui.dialog == Dialog.GROUP) {
             ui.groupsWindow.commitName();
             ui.focus(null);
-        } else if (ui.dialog == Dialog.COLOR && field == ui.field(DialogField.HEX)) ui.colorWindows.applyHexColor();
-        else if (ui.dialog == Dialog.WAYPOINTS && field == ui.field(DialogField.RENAME) && ui.waypointsWindow.renaming)
-            ui.waypointsWindow.renamePoints();
+        } else if (ui.dialog == Dialog.WAYPOINTS
+                && field == ui.field(DialogField.RENAME)
+                && ui.waypointsWindow.renaming) ui.waypointsWindow.renamePoints();
     }
 
     boolean charTyped(CharacterEvent event) {

@@ -23,7 +23,9 @@ class SkinButton extends Button {
         /** A tab over a window, which the window itself may light as a drop target. */
         TAB,
         /** Nothing at all: the button lies over words that its window draws. */
-        PLAIN
+        PLAIN,
+        /** A slot of the action wheel, larger while the pointer picks it. */
+        WHEEL
     }
 
     final Look look;
@@ -62,6 +64,7 @@ class SkinButton extends Button {
             case DROPDOWN -> 24 + text + (item == null ? 0 : 17);
             case LAMP -> 21 + text;
             case SLOT -> Skin.SLOT;
+            case WHEEL -> Skin.SLOT + 10;
             case HOTBAR -> Skin.HOTBAR_SLOT;
             case TAB, PLAIN -> width;
         };
@@ -80,6 +83,12 @@ class SkinButton extends Button {
         int x = getX(), y = getY(), width = getWidth(), height = getHeight();
         switch (look) {
             case PLAIN -> {}
+            case WHEEL -> {
+                Skin.wheelSlot(g, x, y, width, height, on);
+                int size = on ? 24 : Item.SIZE;
+                item.draw(g, x + (width - size) / 2, y + (height - size) / 2, size, itemColor, active ? 1 : 0.35F);
+                Skin.digit(g, font, digit, x + width - 2, y + height - 1, on ? Skin.GOLD : Skin.TITLE);
+            }
             case SLOT -> {
                 Skin.slot(g, x, y, width, height, on);
                 if (hovered && !on) g.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0x30FFFFFF);

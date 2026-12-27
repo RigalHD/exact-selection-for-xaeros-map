@@ -6,9 +6,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.joml.Matrix3x2fStack;
 import xaero.map.gui.GuiMap;
@@ -270,83 +272,121 @@ final class GestureChecks {
             call(controller, "updateVisibility");
             controller.mouseClicked(right(450, 280), false);
             controller.mouseReleased(right(490, 280));
-            require(!(Boolean) get(controller, "quickMenu"), "Panning with the right button opened the quick menu");
-            controller.mouseClicked(right(450, 280), false);
-            controller.mouseReleased(right(450, 280));
+            require(!(Boolean) get(controller, "quickMenu"), "Panning with the right button opened the wheel");
+            openWheel(controller);
             require(
                     (Boolean) get(controller, "quickMenu")
                             && ((Button) get(controller, "quickMenuSave")).visible
                             && !((Button) get(controller, "quickMenuDelete")).visible,
-                    "A new selection did not offer Save and Clear");
+                    "A new selection did not offer the selection's slots");
             key(controller, InputConstants.KEY_ESCAPE, 0);
             require(
                     !(Boolean) get(controller, "quickMenu") && selection.bounds() != null,
-                    "Esc did not just close the quick menu");
-            // Size, Move and Center moved from the panel into this menu; a polygon has no Size.
-            controller.mouseClicked(right(450, 280), false);
-            controller.mouseReleased(right(450, 280));
+                    "Esc did not just close the wheel");
+            require(!((Button) get(controller, "sizeButton")).visible, "Size is still shown without the wheel");
+
+            openWheel(controller);
             require(
-                    ((Button) get(controller, "sizeButton")).visible
-                            && ((Button) get(controller, "centerButton")).visible,
-                    "Size and Center are not in the quick menu");
+                    ((Button) get(controller, "sizeButton")).active
+                            && ((Button) get(controller, "centerButton")).active,
+                    "Size and Center are not offered");
             press(controller, "moveButton");
             require(
                     window(controller).equals("EXACT") && !(Boolean) get(controller, "quickMenu"),
-                    "Quick Move did not open the exact numbers");
+                    "Move did not open the exact numbers");
             key(controller, InputConstants.KEY_ESCAPE, 0);
-            require(!((Button) get(controller, "sizeButton")).visible, "Size is still shown outside the quick menu");
+
+            // A digit does what its slot does.
+            openWheel(controller);
+            key(controller, InputConstants.KEY_3, 0);
+            require(window(controller).equals("EXACT"), "The third digit did not open the size");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            // A press beside the wheel only closes it.
+            openWheel(controller);
+            controller.mouseClicked(left(8, 8, 0), false);
+            controller.mouseReleased(left(8, 8, 0));
+            require(
+                    !(Boolean) get(controller, "quickMenu")
+                            && window(controller).equals("NONE")
+                            && selection.bounds() != null,
+                    "A press beside the wheel did more than close it");
+
+            // The button held still opens the wheel under it; letting go over a slot does its action.
+            holdWheel(controller);
+            require((Boolean) get(controller, "quickMenu"), "Holding the right button did not open the wheel");
+            int x = (Integer) get(controller, "ringX"), y = (Integer) get(controller, "ringY");
+            controller.mouseReleased(right(x, y));
+            require((Boolean) get(controller, "quickMenu"), "Letting go in the middle closed the wheel");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            holdWheel(controller);
+            controller.mouseReleased(right(x, y - 56));
+            require(window(controller).equals("AREA_NAME"), "Letting go over Save did not ask for a name");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            // A contour has no width and length to set.
             selection.setGeometry(new PolygonGeometry(List.of(
                     new GridPoint(80, 80), new GridPoint(239, 80), new GridPoint(239, 239), new GridPoint(80, 239))));
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 280), false);
-            controller.mouseReleased(right(450, 280));
+            openWheel(controller);
             require(
-                    !((Button) get(controller, "sizeButton")).visible
-                            && ((Button) get(controller, "moveButton")).visible,
-                    "A polygon's quick menu offered Size or lost Move");
+                    !((Button) get(controller, "sizeButton")).active && ((Button) get(controller, "moveButton")).active,
+                    "A contour's wheel offered Size or lost Move");
             key(controller, InputConstants.KEY_ESCAPE, 0);
 
             var area = SavedAreaStore.create("Edited", new SelectionBounds(80, 80, 239, 239), 0x123456, 25, null);
-            store.replace(new SavedAreaStore.State(List.of(area), List.of(), true, true));
+            var under = SavedAreaStore.create("Under", new SelectionBounds(80, 80, 239, 239), 0x654321, 25, null);
+            store.replace(new SavedAreaStore.State(List.of(under, area), List.of(), true, true));
             selection.load(area.geometry(), area.id());
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 280), false);
-            controller.mouseReleased(right(450, 280));
-            press(controller, "quickMenuOpacity");
+            openWheel(controller);
+            Button save = (Button) get(controller, "quickMenuSave");
             require(
-                    store.state().areas().get(0).opacity() == 50 && (Boolean) get(controller, "quickMenu"),
-                    "Quick fill did not apply at once or closed the menu");
+                    save.getMessage().getString().contains("wheel_update") && !save.active,
+                    "Unchanged borders offered an update");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            // The edited area's old shape keeps its own wheel outside the new borders.
+            var away = SavedAreaStore.create("Away", new SelectionBounds(-200, -100, -190, -90), 0, 25, null);
+            selection.load(away.geometry(), area.id());
+            call(controller, "updateVisibility");
+            openWheel(controller);
+            require(
+                    ((Button) get(controller, "quickMenuLower")).visible
+                            && !((Button) get(controller, "quickMenuRaise")).visible,
+                    "The layer slot does not lower");
+            controller.keyPressed(new KeyEvent(InputConstants.KEY_LSHIFT, 0, InputConstants.MOD_SHIFT));
+            call(controller, "updateVisibility");
+            require(
+                    ((Button) get(controller, "quickMenuRaise")).visible
+                            && !((Button) get(controller, "quickMenuLower")).visible,
+                    "Shift did not turn the layer slot around");
+            controller.keyReleased(new KeyEvent(InputConstants.KEY_LSHIFT, 0, 0));
+            call(controller, "updateVisibility");
             press(controller, "quickMenuColor");
-            require(window(controller).equals("COLOR"), "Quick color did not open the palette");
-            controller.mouseClicked(
-                    left(
-                            (Integer) call(
-                                            controller,
-                                            "swatchX",
-                                            (dialogRect(controller))[0],
-                                            (dialogRect(controller))[2],
-                                            2)
-                                    + 2,
-                            (dialogRect(controller))[1] + 36,
-                            0),
-                    false);
             require(
-                    window(controller).equals("NONE")
-                            && store.state().areas().get(0).color() == AreaPalette.COLORS[2],
-                    "A quick color pick was not applied to the territory");
-            controller.mouseClicked(right(450, 280), false);
-            controller.mouseReleased(right(450, 280));
+                    window(controller).equals("AREAS")
+                            && ((Set<?>) get(controller, "selectedAreaIds")).equals(Set.of(area.id())),
+                    "Color did not open the areas window at the area");
+            text(controller, ExactSelectionController.DialogField.HEX.ordinal()).setValue("#FF0000");
+            key(controller, InputConstants.KEY_RETURN, 0);
+            require(store.state().areas().get(1).color() == 0xFF0000, "The typed color was not applied");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            selection.load(away.geometry(), area.id());
+            call(controller, "updateVisibility");
+            openWheel(controller);
             press(controller, "quickMenuDelete");
             require(window(controller).equals("NONE"), "A quick delete did not stay on the map");
             require(
-                    store.state().areas().isEmpty() && selection.bounds() == null,
+                    store.state().areas().size() == 1 && selection.bounds() == null,
                     "Quick delete kept the zone or the selection");
             require(!((Toasts) get(controller, "toasts")).shown.isEmpty(), "A quick delete offers no Undo");
             call(controller, "updateVisibility");
             press(controller, "undo");
             press(controller, "undo");
             require(
-                    store.state().areas().size() == 1 && selection.source() != null,
+                    store.state().areas().size() == 2 && selection.source() != null,
                     "Undo did not bring the deleted zone back");
         } finally {
             set(controller, "quickMenu", false);
@@ -356,7 +396,18 @@ final class GestureChecks {
             call(controller, "updateVisibility");
         }
         System.out.println(
-                "PASS: right-click quick menu: pan does not open it, save/clear for new, fill/color/delete for an edited zone, Esc, undo");
+                "PASS: action wheel: a drag pans, a click or a held button opens it, slots, digits, Esc, Shift, undo");
+    }
+
+    private static void openWheel(ExactSelectionController controller) throws Exception {
+        controller.mouseClicked(right(450, 280), false);
+        controller.mouseReleased(right(450, 280));
+    }
+
+    private static void holdWheel(ExactSelectionController controller) throws Exception {
+        controller.mouseClicked(right(450, 280), false);
+        Thread.sleep(200);
+        controller.beforeRender(450, 280);
     }
 
     /** Sizes around a chosen point, corners as text, arrows by a step, Tab and a refused value. */

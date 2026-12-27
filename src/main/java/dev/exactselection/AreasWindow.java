@@ -373,6 +373,35 @@ final class AreasWindow extends UiPart {
         return ui.areas().stream().filter(a -> selectedAreaIds.contains(a.id())).toList();
     }
 
+    /** Opens the window at the area, with its card shown; false when the window could not open. */
+    private boolean openAt(Area area) {
+        ui.windows.openDialog(Dialog.AREAS);
+        if (ui.dialog != Dialog.AREAS) return false;
+        checkOnly(area);
+        scrollTo(area);
+        syncNameField();
+        cardPage = paged();
+        ui.updateVisibility();
+        return true;
+    }
+
+    /** The window at the area with its name ready to be typed. */
+    void editName(Area area) {
+        if (openAt(area)) ui.focus(ui.field(DialogField.AREA_NAME));
+    }
+
+    /** The window at the area with the list of groups open. */
+    void editGroup(Area area) {
+        if (openAt(area)) openGroups();
+    }
+
+    /** The window at the area with the popup for a color of one's own. */
+    void editColor(Area area) {
+        if (!openAt(area)) return;
+        Rect r = ui.windows.dialogRect();
+        ui.colorPick.open(r.x() + 2, dyesTop(r) - ColorPick.POPUP_HEIGHT - 2, area.color() & 0xFFFFFF, this::color);
+    }
+
     void loadArea(Area area) {
         if (area == null) return;
         ui.areaEdits.flushDraft();

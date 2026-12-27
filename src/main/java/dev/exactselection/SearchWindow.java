@@ -118,6 +118,12 @@ final class SearchWindow extends UiPart {
         }
 
         @Override
+        void rightClick(MouseButtonEvent event, Rect r) {
+            Result result = resultAt(r, event.x(), event.y());
+            if (result != null && result.area() != null) openWheel(result.area());
+        }
+
+        @Override
         void scroll(int step, Rect r, double x, double y) {
             searchScroll = Math.max(0, Math.min(lastScroll(), searchScroll - step));
         }
@@ -298,7 +304,7 @@ final class SearchWindow extends UiPart {
             int side = Math.floorMod(Math.round((float) (Math.toDegrees(Math.atan2(dx, -dz)) / 45)), 8);
             away = text(
                     "search_away",
-                    SelectionTip.formatNumber(Math.round(Math.hypot(dx, dz))),
+                    SelectionTip.shown(Long.toString(Math.round(Math.hypot(dx, dz)))),
                     text("side_" + SIDES[side]));
         }
         row(result(Item.COMPASS, text("search_go"), away, () -> {
@@ -434,6 +440,15 @@ final class SearchWindow extends UiPart {
             ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, groups), "show_hidden");
             ui.windows.cancelDialog();
         });
+    }
+
+    /** Takes the map to the area and opens the action wheel over it. */
+    private void openWheel(Area area) {
+        opened(area.id());
+        ui.windows.cancelDialog();
+        ui.areasWindow.moveMapTo(area);
+        ui.actionWheel.openFor(area);
+        ui.updateVisibility();
     }
 
     /** Opens the areas window at the area and takes the map there. */

@@ -58,16 +58,20 @@ public class LayersGameTest extends MapUiGameTest {
                 rz = sy(red.geometry().bounds().minZ() + 20);
         rightClick(rx, rz);
         check(
-                ui.rightClickMenu.quickMenu && w("quickMenuRaise").visible && w("quickMenuLower").visible,
-                "the menu offers the layers");
-        check(w("quickMenuRaise").active && !w("quickMenuLower").active, "red can only go up");
+                ui.actionWheel.quickMenu && w("quickMenuLower").visible && !w("quickMenuRaise").visible,
+                "the wheel offers to move down");
+        check(!w("quickMenuLower").active, "red cannot go down");
+        in.holdKey(InputConstants.KEY_LSHIFT);
         c.waitTicks(2);
+        check(w("quickMenuRaise").visible && w("quickMenuRaise").active, "with Shift it goes up");
         shot("l1_menu");
-        press("quickMenuRaise");
+        keyMods(InputConstants.KEY_7, InputConstants.MOD_SHIFT);
+        c.waitTicks(2);
         check(order().equals(List.of("Синяя", "Красная")), "red is now above blue: " + order());
-        check(
-                ui.rightClickMenu.quickMenu && !w("quickMenuRaise").active && w("quickMenuLower").active,
-                "the menu stays open and up is over");
+        check(ui.actionWheel.quickMenu && !w("quickMenuRaise").active, "the wheel stays open and up is over");
+        in.releaseKey(InputConstants.KEY_LSHIFT);
+        c.waitTicks(2);
+        check(w("quickMenuLower").visible && w("quickMenuLower").active, "and it can go back down");
         key(InputConstants.KEY_ESCAPE);
         at(20, 20);
         c.waitTicks(3);

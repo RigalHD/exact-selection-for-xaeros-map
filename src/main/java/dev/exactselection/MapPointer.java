@@ -55,6 +55,7 @@ final class MapPointer extends UiPart {
             ui.dragging = true;
             ui.lastMouseX = rightPressX = event.x();
             ui.lastMouseY = rightPressY = event.y();
+            ui.actionWheel.press(frame, event.x(), event.y());
         } else if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) pressLeft(frame, event, twice);
         return true;
     }

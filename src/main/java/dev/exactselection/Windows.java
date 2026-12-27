@@ -37,8 +37,7 @@ final class Windows extends UiPart {
             case EXACT -> ui.exactNumbers.window;
             case AREAS -> ui.areasWindow.window;
             case AREA_NAME -> ui.newAreaWindow.window;
-            case PICKER -> ui.colorWindows.pickerWindow;
-            case COLOR -> ui.colorWindows.colorWindow;
+
             case IMPORT -> ui.transferWindow.importWindow;
             case GROUP -> ui.groupsWindow.window;
             case WAYPOINTS -> ui.waypointsWindow.window;
@@ -146,10 +145,6 @@ final class Windows extends UiPart {
     void applyDialog() {
         if (ui.dialog == Dialog.AREA_NAME) {
             ui.newAreaWindow.saveArea();
-            return;
-        }
-        if (ui.dialog == Dialog.PICKER) {
-            ui.colorWindows.applyPicker();
             return;
         }
     }

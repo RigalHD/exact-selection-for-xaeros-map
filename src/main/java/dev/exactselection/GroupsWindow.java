@@ -292,7 +292,7 @@ final class GroupsWindow extends UiPart {
         }
         List<Area> members = groupAreas(group.id());
         line(g, r, y + 80, ui.tr("areas_count"), Integer.toString(members.size()));
-        line(g, r, y + 91, ui.tr("tip_area"), formatLength(totalArea(members)));
+        line(g, r, y + 91, ui.tr("tip_area"), SelectionTip.shown(formatLength(totalArea(members))));
         boolean taken = nameTaken();
         Component note = taken
                 ? ui.tr(

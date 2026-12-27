@@ -108,7 +108,8 @@ final class AreaTransfer {
                     .findFirst()
                     .orElse(null);
             if (existing == null) {
-                existing = new Group(UUID.randomUUID().toString(), groupName, group.visible());
+                existing = new Group(
+                        UUID.randomUUID().toString(), groupName, group.visible(), group.icon(), group.minimap());
                 groups.add(existing);
                 groupsAdded++;
             }

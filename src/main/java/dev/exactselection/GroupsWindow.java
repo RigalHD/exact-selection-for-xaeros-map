@@ -254,8 +254,9 @@ final class GroupsWindow extends UiPart {
         String name = ui.field(DialogField.GROUP_NAME).getValue().trim();
         if (current == null || name.isEmpty() || ui.loadFailed || nameTaken(name, current.id())) return;
         List<Group> groups = new ArrayList<>(ui.groups());
-        groups.replaceAll(
-                group -> group.id().equals(current.id()) ? new Group(group.id(), name, group.visible()) : group);
+        groups.replaceAll(group -> group.id().equals(current.id())
+                ? new Group(group.id(), name, group.visible(), group.icon(), group.minimap())
+                : group);
         State next = ui.areaEdits.areaState(ui.areas(), groups);
         if (!ui.areaStore.state().equals(next) && !ui.areaEdits.changeAreas(next, "group_rename")) return;
         ui.dialog = Dialog.GROUPS;
@@ -267,7 +268,8 @@ final class GroupsWindow extends UiPart {
         Group g = selectedGroup();
         if (g == null || ui.loadFailed) return;
         List<Group> groups = new ArrayList<>(ui.groups());
-        groups.replaceAll(v -> v.id().equals(g.id()) ? new Group(v.id(), v.name(), !v.visible()) : v);
+        groups.replaceAll(
+                v -> v.id().equals(g.id()) ? new Group(v.id(), v.name(), !v.visible(), v.icon(), !v.visible()) : v);
         if (ui.areaEdits.changeAreas(ui.areaEdits.areaState(ui.areas(), groups), "group_toggle"))
             ui.say(g.visible() ? "group_hidden" : "group_shown", g.name());
     }

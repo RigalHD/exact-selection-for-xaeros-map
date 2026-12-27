@@ -109,7 +109,7 @@ public final class MinimapAreaOverlay {
         Matrix4f matrix = graphics.pose().last().pose();
         List<Point> viewport = viewport(halfViewW, halfViewH, circle);
         Map<String, Boolean> groupVisibility = new HashMap<>();
-        for (Group group : state.groups()) groupVisibility.put(group.id(), group.visible());
+        for (Group group : state.groups()) groupVisibility.put(group.id(), group.minimap());
         List<Projected> projected = new ArrayList<>();
         for (Area area : state.areas()) {
             if (!area.visible()) continue;

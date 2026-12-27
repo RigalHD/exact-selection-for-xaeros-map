@@ -138,7 +138,24 @@ public final class SavedAreaStoreCheck {
                 "An imported name kept its formatting sign or line break");
     }
 
+    /** Icons and the Minimap switch of groups: absent values read as before, and defaults are not written. */
+    private static void checkGroupPictures() {
+        var plain = new SavedAreaStore.Group("a", "Plain", false);
+        require(plain.icon().equals("chest") && !plain.minimap(), "A group does not default to 1.4's look");
+        var chosen = new SavedAreaStore.Group("b", "Chosen", true, "anvil", false);
+        var state = new SavedAreaStore.State(List.of(), List.of(plain, chosen), true, true);
+        var written = SavedAreaStore.encode(state);
+        var first = written.getAsJsonArray("groups").get(0).getAsJsonObject();
+        require(!first.has("icon") && !first.has("minimap"), "Default values changed the file of 1.4: " + first);
+        require(SavedAreaStore.decode(written).groups().equals(state.groups()), "Icons did not survive a round trip");
+        first.addProperty("icon", "no_such_item");
+        require(
+                SavedAreaStore.decode(written).groups().get(0).icon().equals("chest"),
+                "An unknown icon was not replaced by the chest");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkGroupPictures();
         Path directory = Files.createTempDirectory("exact-selection-store-");
         try {
             MapBridge.Context context = new MapBridge.Context(new Object(), "store-check", null, "main");

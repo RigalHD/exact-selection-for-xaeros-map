@@ -190,9 +190,7 @@ final class InputRouter extends UiPart {
                 || (event.modifiers() & InputConstants.MOD_ALT) != 0;
         if (!ui.enabled()) return false;
         if (ui.dropdown.key(event.key()) || ui.colorPick.key(event.key())) return true;
-        if (ui.dialog != Dialog.NONE
-                && !ui.windows.modal()
-                && ui.windows.window().key(event)) return true;
+        if (ui.dialog != Dialog.NONE && ui.windows.window().key(event)) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             escape();
             return true;
@@ -251,8 +249,8 @@ final class InputRouter extends UiPart {
                     ? ui.hotbar.polygonModeButton
                     : ToolKeys.RULER.matches(event)
                             ? ui.hotbar.rulerButton
-                            : ToolKeys.AREAS.matches(event)
-                                    ? ui.hotbar.areasButton
+                            : ToolKeys.SEARCH.matches(event)
+                                    ? ui.hotbar.searchButton
                                     : ToolKeys.UNITS.matches(event) ? ui.hotbar.chunkMode : null;
             if (bound != null) {
                 if (bound.active) press(bound, event);

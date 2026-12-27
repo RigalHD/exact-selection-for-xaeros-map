@@ -14,7 +14,7 @@ public final class ToolKeys implements ClientModInitializer {
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath("xaero_exact_selection", "tool"));
     static final KeyMapping POLYGON = key("polygon", InputConstants.KEY_O);
     static final KeyMapping RULER = key("ruler", InputConstants.KEY_R);
-    static final KeyMapping AREAS = key("areas", InputConstants.KEY_J);
+    static final KeyMapping SEARCH = key("search", InputConstants.KEY_J);
     static final KeyMapping UNITS = key("units", InputConstants.KEY_N);
 
     private static KeyMapping key(String name, int code) {
@@ -23,7 +23,7 @@ public final class ToolKeys implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        for (KeyMapping key : List.of(POLYGON, RULER, AREAS, UNITS)) KeyMappingHelper.registerKeyMapping(key);
+        for (KeyMapping key : List.of(POLYGON, RULER, SEARCH, UNITS)) KeyMappingHelper.registerKeyMapping(key);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ExactSelectionController.forget());
     }
 }

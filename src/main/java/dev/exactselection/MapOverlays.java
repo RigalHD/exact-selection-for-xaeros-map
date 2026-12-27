@@ -27,6 +27,8 @@ final class MapOverlays extends UiPart {
         Map<String, Group> groups = new HashMap<>();
         for (Group group : ui.groups()) groups.put(group.id(), group);
         boolean names = ui.areaStore.state().showNames();
+        // The search box writes the name of the area it highlights itself.
+        String highlighted = ui.searchWindow.highlightedArea();
         // The corners of the areas chosen in the Areas window, drawn over every shape.
         List<ScreenPoint> handles = new ArrayList<>();
         // One draw for all of them, in layer order.
@@ -59,7 +61,7 @@ final class MapOverlays extends UiPart {
                 ScreenPoint anchor = geometry.closed()
                         ? polygonLabelAnchor(frame, geometry, geometryBounds)
                         : routeLabelAnchor(frame, geometry);
-                if (anchor != null && (names || chosen))
+                if (anchor != null && (names || chosen) && !area.id().equals(highlighted))
                     mapLabels.add(new MapLabel(
                             area.name(),
                             clamp(anchor.x(), 0, ui.screen.width - 1),
@@ -77,7 +79,7 @@ final class MapOverlays extends UiPart {
             if (chosen)
                 for (double[] corner : new double[][] {{left, top}, {right, top}, {left, bottom}, {right, bottom}})
                     handles.add(new ScreenPoint(corner[0], corner[1]));
-            if ((names || chosen) && (x2 - x1) > 50 && (y2 - y1) > 14)
+            if ((names || chosen) && !area.id().equals(highlighted) && (x2 - x1) > 50 && (y2 - y1) > 14)
                 mapLabels.add(new MapLabel(area.name(), (x1 + x2) / 2, y1 + 9, labelColor, chosen));
         }
         shapes.submit(g);
@@ -88,6 +90,22 @@ final class MapOverlays extends UiPart {
             g.fill(x - 3, y - 3, x + 4, y + 4, Skin.GOLD);
             g.fill(x - 2, y - 2, x + 3, y + 3, 0xFF2A2A31);
         }
+    }
+
+    /** One saved area drawn over the darkened map, with its name in a gold ring. */
+    void renderHighlight(GuiGraphicsExtractor g, MapBridge.Frame frame, Area area) {
+        AreaGeometry geometry = area.geometry();
+        GeometryBounds bounds = geometry.bounds();
+        if (!onScreen(frame, bounds)) return;
+        int rgb = area.color() & 0xFFFFFF, fill = geometry.closed() ? area.opacity() * 255 / 100 << 24 | rgb : 0;
+        GeometryScreenRenderer.Batch shape =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        shape.add(frame, geometry, fill, 0xFF000000 | rgb, 2.0);
+        shape.submit(g);
+        ScreenPoint anchor =
+                geometry.closed() ? polygonLabelAnchor(frame, geometry, bounds) : routeLabelAnchor(frame, geometry);
+        g.nextStratum();
+        mapLabel(g, area.name(), (int) Math.round(anchor.x()), (int) Math.round(anchor.y()), Skin.readable(rgb), true);
     }
 
     /** The shape being named, in the color and fill it is about to be saved with, with its name and sizes. */

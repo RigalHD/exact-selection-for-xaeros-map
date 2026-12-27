@@ -37,6 +37,7 @@ public final class ExactSelectionController {
     final AreasWindow areasWindow = new AreasWindow(this);
     final TransferWindow transferWindow = new TransferWindow(this);
     final SettingsWindow settingsWindow = new SettingsWindow(this);
+    final SearchWindow searchWindow = new SearchWindow(this);
     final MapExport mapExport = new MapExport(this);
     final Hotbar hotbar = new Hotbar(this);
     final SelectionTip selectionTip = new SelectionTip(this);
@@ -90,6 +91,7 @@ public final class ExactSelectionController {
         IMPORT,
         EXPORT,
         SETTINGS,
+        SEARCH,
         PICKER
     }
     /**
@@ -333,6 +335,7 @@ public final class ExactSelectionController {
         rightClickMenu.createMenuWidgets();
         mapExport.createExportWidgets();
         settingsWindow.createSettingsWidgets();
+        searchWindow.createSearchWidgets();
         exactNumbers.createWidgets();
         for (AbstractWidget widget : widgets) screen.addWidget(widget);
         if (dialogDraft != null) {
@@ -508,6 +511,7 @@ public final class ExactSelectionController {
             history.clear();
             historyContext = frame.context();
             areasWindow.forgetAreas();
+            searchWindow.forgetRecent();
             groupsWindow.forgetGroups();
             areasStale = true;
         }
@@ -791,6 +795,12 @@ public final class ExactSelectionController {
                 drawLabels(g, mapLabels);
                 g.nextStratum();
                 mapExport.renderViewfinder(g, frame);
+            } else if (dialog == Dialog.SEARCH) {
+                if (state.bounds() != null && polygonTool.draft.isEmpty())
+                    mapOverlays.renderBounds(g, frame, mouseX, mouseY);
+                drawLabels(g, mapLabels);
+                g.nextStratum();
+                searchWindow.renderMarks(g, frame);
             } else {
                 if (state.bounds() != null && polygonTool.draft.isEmpty())
                     mapOverlays.renderBounds(g, frame, mouseX, mouseY);
@@ -830,10 +840,10 @@ public final class ExactSelectionController {
     private void drawInterface(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         MapBridge.Frame frame = checkedFrame();
         updateVisibility();
-        if (enabled() && frame != null && !windows.modal()) {
+        if (enabled() && frame != null && !windows.hidesHotbar()) {
             g.nextStratum();
             hotbar.render(g);
-            selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
+            if (!windows.modal()) selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
         }
         if (dialog != Dialog.NONE) windows.renderDialog(g);
         List<Button> menu = rightClickMenu.quickMenu ? rightClickMenu.quickMenuButtons() : List.of();

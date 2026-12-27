@@ -266,9 +266,16 @@ final class ExactNumbers extends UiPart {
             ui.say("minimap_missing");
             return;
         }
-        String name = ui.tr("center_waypoint_default").getString();
-        int x = (int) Math.floor(b.centerX()), z = (int) Math.floor(b.centerZ());
         int y = ui.mc.player == null ? 0 : ui.mc.player.blockPosition().getY();
+        createWaypoint(
+                (int) Math.floor(b.centerX()),
+                y,
+                (int) Math.floor(b.centerZ()),
+                ui.tr("center_waypoint_default").getString());
+    }
+
+    /** A new waypoint as one undo step. */
+    void createWaypoint(int x, int y, int z, String name) {
         try {
             WaypointAccess.Point[] point = {ui.waypoints.create(ui.context, x, y, z, name)};
             ui.history.recordApplied(new SelectionHistory.Action() {
@@ -291,7 +298,7 @@ final class ExactNumbers extends UiPart {
             ui.updateSelection();
         } catch (Exception e) {
             ui.sayError("save_failed");
-            LOG.error("Could not create the center waypoint", e);
+            LOG.error("Could not create a waypoint", e);
         }
     }
 

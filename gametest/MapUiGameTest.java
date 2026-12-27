@@ -7,6 +7,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.TestInput;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -382,6 +384,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "ruler",
                 "zone menu and snapping",
                 "waypoints",
+                "search",
                 "export",
                 "close and reopen",
                 "resize",
@@ -412,6 +415,7 @@ public class MapUiGameTest implements FabricClientGameTest {
             section("ruler", this::ruler);
             section("zone menu and snapping", this::zones);
             section("waypoints", this::waypoints);
+            section("search", this::search);
             section("export", this::export);
             section("close and reopen", this::reopen);
             section("resize", this::resize);
@@ -665,8 +669,8 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void areasWindow() throws Exception {
         ExactSelectionController ui = ui();
-        key(InputConstants.KEY_J);
-        check(ui.dialog == Dialog.AREAS, "J opens Areas");
+        press("areasButton");
+        check(ui.dialog == Dialog.AREAS, "the chest opens Areas");
         check(w("areaSearch").visible && w("saveSelectionButton").visible, "the window's widgets show");
         check(!w("editShapeButton").visible, "nothing is checked at first");
         shot("09_areas");
@@ -779,7 +783,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.dialog == Dialog.NONE, "a double click on a row closes the window to show the area");
         shot("17_shown");
         c.waitTicks(20);
-        key(InputConstants.KEY_J);
+        press("areasButton");
         row(0);
         press("editShapeButton");
         check(
@@ -790,7 +794,7 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void groups() throws Exception {
         ExactSelectionController ui = ui();
-        key(InputConstants.KEY_J);
+        press("areasButton");
         row(0);
         press("newGroupTab");
         check(ui.dialog == Dialog.GROUP && ui.groups().size() == 1, "\"+\" makes a group and opens its window");
@@ -850,7 +854,7 @@ public class MapUiGameTest implements FabricClientGameTest {
 
     void transfer() throws Exception {
         ExactSelectionController ui = ui();
-        key(InputConstants.KEY_J);
+        press("areasButton");
         row(0);
         press("areaImport");
         press("exportEverything");
@@ -912,7 +916,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                         null));
             ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_save");
         });
-        key(InputConstants.KEY_J);
+        press("areasButton");
         at(rect()[0] + 60, rect()[1] + 100);
         in.scroll(-1);
         c.waitTick();
@@ -1333,7 +1337,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         selectRect(400, 120, 560, 300);
         SelectionBounds b = ui.state.bounds();
-        key(InputConstants.KEY_J);
+        press("areasButton");
         if (!ui.areaStore.state().showOnMinimap()) {
             press("settingsButton");
             press("areaMinimapVisibility");
@@ -1388,7 +1392,7 @@ public class MapUiGameTest implements FabricClientGameTest {
     void resize() throws Exception {
         ExactSelectionController ui = ui();
         selectRect(400, 120, 560, 300);
-        key(InputConstants.KEY_J);
+        press("areasButton");
         row(0);
         EditBox name = ui.field(ExactSelectionController.DialogField.AREA_NAME);
         clickWidget(name);
@@ -1466,6 +1470,140 @@ public class MapUiGameTest implements FabricClientGameTest {
         c.waitTicks(3);
     }
 
+    /** Areas in a group, one of them hidden, and a waypoint, placed in the part of the map that shows. */
+    SavedAreaStore.Area searchData() throws Exception {
+        ExactSelectionController ui = ui();
+        MapBridge.Frame frame = frame();
+        int left = (int) frame.worldX(560), top = (int) frame.worldZ(110);
+        int right = (int) frame.worldX(690), bottom = (int) frame.worldZ(190);
+        int low = (int) frame.worldZ(230), lower = (int) frame.worldZ(300);
+        String roads = UUID.randomUUID().toString();
+        SavedAreaStore.Area port =
+                SavedAreaStore.create("Порт", new SelectionBounds(left, top, right, bottom), 0x3CB4C8, 25, roads);
+        c.runOnClient(mc -> {
+            List<SavedAreaStore.Area> areas = List.of(
+                    port,
+                    SavedAreaStore.create("Маяк", new SelectionBounds(left, low, right, lower), 0xE0B84C, 25, null),
+                    SavedAreaStore.create(
+                                    "Склад", new SelectionBounds(right, low, right + 40, lower), 0x5CB85C, 25, roads)
+                            .withVisible(false));
+            List<SavedAreaStore.Group> groups =
+                    List.of(new SavedAreaStore.Group(roads, "Транспорт", true, "piston", true));
+            ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, groups), "area_save");
+            if (ui.waypoints.all(ui.context).points().stream()
+                    .noneMatch(p -> p.name().equals("Порт"))) ui.exactNumbers.createWaypoint(left, 70, bottom, "Порт");
+            ui.toasts.shown.clear();
+        });
+        c.waitTick();
+        return port;
+    }
+
+    void searchFor(String text) {
+        EditBox box = ui().searchWindow.searchField;
+        c.runOnClient(mc -> box.setValue(""));
+        in.typeChars(text);
+        c.waitTicks(2);
+    }
+
+    /** A click on the choice of the search box at {@code index}. */
+    void choice(int index) {
+        Rect r = c.computeOnClient(mc -> ui().searchWindow.choiceRect(index));
+        check(r != null, "choice " + index + " shows");
+        if (r != null) click(r);
+    }
+
+    /** The search box: by name, by coordinates, with nothing typed and with nothing found. */
+    void search() throws Exception {
+        ExactSelectionController ui = ui();
+        SavedAreaStore.Area port = searchData();
+        SearchWindow box = ui.searchWindow;
+        // The key and its character arrive as a keyboard sends them.
+        in.holdKey(InputConstants.KEY_J);
+        in.typeChar('j');
+        c.waitTick();
+        in.releaseKey(InputConstants.KEY_J);
+        pause();
+        check(ui.dialog == Dialog.SEARCH, "J opens the search box");
+        check(
+                box.searchField.getValue().isEmpty() && ui.screen.getFocused() == box.searchField,
+                "the field is focused and the key's letter is not in it: '" + box.searchField.getValue() + "'");
+        check(w("areasButton").visible && w("searchButton").visible, "the hotbar stays under the box");
+        searchFor("пор");
+        shot("90_search_found");
+        check(
+                box.searchChoices.size() >= 2
+                        && box.searchChoices.get(0).area() != null
+                        && box.searchChoices.get(1).point() != null,
+                "an area and a waypoint are found: " + box.searchChoices.size());
+        key(InputConstants.KEY_DOWN);
+        check(box.searchChosen == 1, "the down arrow moves on");
+        key(InputConstants.KEY_UP);
+        key(InputConstants.KEY_RETURN);
+        c.waitTicks(20);
+        check(
+                ui.dialog == Dialog.AREAS && ui.areasWindow.selectedAreaIds.equals(Set.of(port.id())),
+                "Enter on an area opens the Areas window at it");
+        check(Math.abs(frame().cameraX() - port.geometry().bounds().centerX()) < 4, "and takes the map there");
+        shot("90b_search_opened");
+        key(InputConstants.KEY_ESCAPE);
+
+        press("searchButton");
+        check(ui.dialog == Dialog.SEARCH && box.searchField.getValue().isEmpty(), "the slot opens it, empty");
+        shot("91_search_start");
+        check(box.searchChoices.get(0).name().equals("Порт"), "the area just opened is recent");
+        // Recent, the group, what is hidden, the settings.
+        check(box.searchChoices.size() == 4, "four things to choose: " + box.searchChoices.size());
+        choice(2);
+        check(
+                ui.dialog == Dialog.NONE && ui.areas().stream().allMatch(SavedAreaStore.Area::visible),
+                "the hidden areas are shown again");
+        cmd(InputConstants.KEY_Z);
+        check(ui.areas().stream().filter(area -> !area.visible()).count() == 1, "in one undo step");
+
+        press("searchButton");
+        choice(1);
+        check(ui.dialog == Dialog.AREAS && ui.areasWindow.tab.equals(port.groupId()), "a group's button opens its tab");
+        key(InputConstants.KEY_ESCAPE);
+
+        int x = (int) port.geometry().bounds().centerX(),
+                z = (int) port.geometry().bounds().centerZ();
+        key(InputConstants.KEY_J);
+        searchFor(x + " " + z);
+        shot("92_search_place");
+        check(
+                box.searchChoices.size() == 4 && box.searchChoices.get(3).name().equals("Порт"),
+                "coordinates offer three things and name the area there: " + box.searchChoices.size());
+        int before = points().size();
+        choice(1);
+        check(points().size() == before + 1 && ui.dialog == Dialog.NONE, "a waypoint is placed there");
+        cmd(InputConstants.KEY_Z);
+        check(points().size() == before, "and undone");
+        key(InputConstants.KEY_J);
+        searchFor(x + " " + z);
+        choice(2);
+        check(ui.state.phase() == Phase.PREVIEW, "a corner of a selection is put there: " + ui.state.phase());
+        key(InputConstants.KEY_J);
+        searchFor((x + 30) + " " + (z + 20));
+        choice(2);
+        SelectionBounds made = ui.state.bounds();
+        check(
+                ui.state.phase() == Phase.SELECTED && made != null && made.minX() == x && made.maxZ() == z + 20,
+                "and the second one ends it: " + made);
+        c.runOnClient(mc -> ui.reset());
+
+        key(InputConstants.KEY_J);
+        searchFor("Маяг");
+        shot("93_search_nothing");
+        check(box.searchChoices.size() == 1, "nothing is found, a near name is offered");
+        key(InputConstants.KEY_RETURN);
+        check(box.searchField.getValue().equals("Маяк"), "Enter takes it");
+        key(InputConstants.KEY_ESCAPE);
+        check(ui.dialog == Dialog.NONE, "Esc closes the box");
+        press("searchButton");
+        press("searchButton");
+        check(ui.dialog == Dialog.NONE, "and so does its slot");
+    }
+
     void russian() throws Exception {
         ExactSelectionController ui = ui();
         c.runOnClient(mc -> {
@@ -1483,9 +1621,25 @@ public class MapUiGameTest implements FabricClientGameTest {
         press("quickMenuSave");
         shot("73_ru_new_area");
         key(InputConstants.KEY_ESCAPE);
-        key(InputConstants.KEY_J);
+        press("areasButton");
         row(0);
         shot("74_ru_areas");
+        key(InputConstants.KEY_ESCAPE);
+        searchData();
+        selectRect(400, 320, 560, 400);
+        key(InputConstants.KEY_J);
+        searchFor("пор");
+        shot("81_ru_search_found");
+        key(InputConstants.KEY_RETURN);
+        c.waitTicks(20);
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_J);
+        shot("82_ru_search_start");
+        searchFor("496 -144");
+        shot("83_ru_search_place");
+        searchFor("Маяг");
+        shot("84_ru_search_nothing");
+        key(InputConstants.KEY_ESCAPE);
         press("settingsButton");
         shot("75_ru_settings");
         press("areasButton");
@@ -1503,11 +1657,20 @@ public class MapUiGameTest implements FabricClientGameTest {
         in.resizeWindow(854, 480);
         c.waitTicks(3);
         shot("78_ru_small_map");
-        key(InputConstants.KEY_J);
+        press("areasButton");
         shot("79_ru_small_areas");
         key(InputConstants.KEY_ESCAPE);
         press("settingsButton");
         shot("80_ru_small_settings");
+        key(InputConstants.KEY_ESCAPE);
+        key(InputConstants.KEY_J);
+        shot("85_ru_small_search_start");
+        searchFor("пор");
+        shot("86_ru_small_search_found");
+        check(
+                ui.windows.dialogRect().bottom() <= w("searchButton").getY(),
+                "on a low screen the box ends above the hotbar");
+        check(ui.searchWindow.choiceRect(2) != null, "and three lines of what was found show");
         key(InputConstants.KEY_ESCAPE);
     }
 }

@@ -17,7 +17,7 @@ for key in ru:
 
 # Keys the code names in full, and keys it builds from one of these beginnings.
 PREFIX = 'exactselection.'
-DYNAMIC = ('history_', 'autosave_field_', 'anchor_', 'area_sort_', 'rounding_', 'key_')
+DYNAMIC = ('history_', 'autosave_field_', 'anchor_', 'area_sort_', 'rounding_', 'key_', 'side_')
 # Built by adding this ending to another key.
 DYNAMIC_ENDINGS = ('_plain',)
 source = ''.join(path.read_text(encoding='utf-8') for path in (root / 'src/main/java').rglob('*.java'))

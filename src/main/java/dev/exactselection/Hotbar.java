@@ -92,7 +92,11 @@ final class Hotbar extends UiPart {
             closeWindow();
             if (!open) ui.windows.openDialog(Dialog.SETTINGS);
         });
-        searchButton = slot(Item.SPY, "tool_search", () -> {});
+        searchButton = slot(Item.SPY, "tool_search", () -> {
+            boolean open = ui.dialog == Dialog.SEARCH;
+            closeWindow();
+            if (!open) ui.searchWindow.openSearch();
+        });
         chunkMode = add(new SkinButton(SkinButton.Look.HOTBAR, Item.GRASS, Component.empty(), b -> ui.toggleChunks()));
         snapButton = glyph(PixelIcons.MAGNET, () -> {
             ui.uiState.snap = !ui.uiState.snap;
@@ -153,7 +157,7 @@ final class Hotbar extends UiPart {
 
     /** Places the hotbar and sets what its slots show and allow; it runs after every event and every frame. */
     void update() {
-        boolean free = !ui.windows.modal();
+        boolean free = !ui.windows.hidesHotbar();
         // Beside a docked window the hotbar needs the width of its three groups; a narrower screen hides it.
         boolean main = ui.enabled() && free && (!docked() || ui.screen.width - DOCKED_END >= BESIDE);
         layout(main);
@@ -204,7 +208,7 @@ final class Hotbar extends UiPart {
         pointsButton.active = idle && !contour && ui.waypoints != null;
         selectionExportButton.active =
                 idle && !contour && !ui.dragging && ui.gesture == null && !ui.loadFailed && !ui.mapExport.exportRunning;
-        searchButton.active = false;
+        searchButton.active = idle && !contour;
         chunkMode.active = !(ui.state.geometry() instanceof PolygonGeometry) && !contour && !ui.holding();
         chunkMode.item = ui.chunks ? Item.CHUNK : Item.GRASS;
         snapButton.glyphColor = ui.uiState.snap ? Skin.RED : 0xFF8F8C87;
@@ -215,6 +219,7 @@ final class Hotbar extends UiPart {
         SkinButton current = switch (ui.dialog) {
             case AREAS -> areasButton;
             case SETTINGS -> settingsButton;
+            case SEARCH -> searchButton;
             case GROUP -> areasButton;
             case WAYPOINTS -> pointsButton;
             case EXPORT -> selectionExportButton;
@@ -232,7 +237,7 @@ final class Hotbar extends UiPart {
         for (SkinButton slot : slots) {
             KeyMapping bound = slot == polygonModeButton
                     ? ToolKeys.POLYGON
-                    : slot == rulerButton ? ToolKeys.RULER : slot == areasButton ? ToolKeys.AREAS : null;
+                    : slot == rulerButton ? ToolKeys.RULER : slot == searchButton ? ToolKeys.SEARCH : null;
             ui.tip(slot, keyed(slot.getMessage(), slot.digit, bound));
         }
         ui.tip(chunkMode, keyed(ui.tr(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS));
@@ -367,8 +372,8 @@ final class Hotbar extends UiPart {
             width = lines.stream().mapToInt(font::width).max().orElse(0) + 14;
             height += (lines.size() - 1) * 10;
         } else {
-            // The plate of the exact numbers stands where the hints would.
-            if (ui.dialog == Dialog.EXACT) return null;
+            // The plate of the exact numbers stands where the hints would; the search box names its own keys.
+            if (ui.dialog == Dialog.EXACT || ui.dialog == Dialog.SEARCH) return null;
             // A low screen keeps the room for the map.
             if (ui.screen.height < SelectionTip.LOW_SCREEN) return null;
             Component name = toolName();

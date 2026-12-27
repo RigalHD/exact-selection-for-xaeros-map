@@ -44,6 +44,7 @@ final class Windows extends UiPart {
             case WAYPOINTS -> ui.waypointsWindow.window;
             case EXPORT -> ui.mapExport.window;
             case SETTINGS -> ui.settingsWindow.window;
+            case SEARCH -> ui.searchWindow.window;
             case NONE -> null;
         };
     }
@@ -62,6 +63,12 @@ final class Windows extends UiPart {
         return open != null && open.mode() == Window.Mode.MODAL;
     }
 
+    /** Whether the open window takes the hotbar's place on the screen. */
+    boolean hidesHotbar() {
+        Window open = window();
+        return open != null && open.mode() == Window.Mode.MODAL && !open.keepsHotbar();
+    }
+
     /** Where the open window sits, never larger than the screen allows: docked at the left, or else centred. */
     Rect dialogRect() {
         Window open = window();
@@ -74,6 +81,12 @@ final class Windows extends UiPart {
         }
         int width = Math.min(open == null ? 560 : open.width(), ui.screen.width - 20);
         int height = open == null ? 0 : Math.min(open.height(), ui.screen.height - 16);
+        if (open != null && open.keepsHotbar())
+            return new Rect(
+                    (ui.screen.width - width) / 2,
+                    Math.max(4, Math.min(open.top(), ui.screen.height - height - 4)),
+                    width,
+                    height);
         return new Rect((ui.screen.width - width) / 2, (ui.screen.height - height) / 2, width, height);
     }
 
@@ -155,6 +168,12 @@ final class Windows extends UiPart {
             Font font = ui.mc.font;
             Component heading = open.heading() == null ? ui.tr(open.title()) : open.heading();
             g.text(font, heading, x + 8, y + open.titleY(), Skin.TITLE, true);
+            open.render(g, r);
+            return;
+        }
+        // Its own map layer has already darkened what is behind such a window.
+        if (open.keepsHotbar()) {
+            Skin.window(g, x, y, w, h);
             open.render(g, r);
             return;
         }

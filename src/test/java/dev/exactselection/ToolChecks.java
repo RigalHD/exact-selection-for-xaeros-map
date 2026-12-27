@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -376,6 +377,8 @@ final class ToolChecks {
         Object children = get(map, "children");
         try {
             ExactSelectionController keys = toolOn(map, bridge, minecraft, directory, context, true, "keys");
+            // The game draws a frame before any key, which binds the areas to the map's world.
+            call(keys, "checkedFrame");
             key(keys, InputConstants.KEY_O, 0);
             require((boolean) get(polygon(keys), "mode"), "The Polygon key did not switch the tool on");
             key(keys, InputConstants.KEY_O, 0);
@@ -390,11 +393,34 @@ final class ToolChecks {
                     "The units key did not say the new units");
             key(keys, InputConstants.KEY_N, 0);
             key(keys, InputConstants.KEY_J, 0);
-            require(window(keys).equals("AREAS"), "The Areas key did not open the window");
+            require(window(keys).equals("SEARCH"), "The Search key did not open the search box");
             // A window or a text field keeps the keys.
             key(keys, InputConstants.KEY_R, 0);
             require(!(boolean) get(ruler(keys), "mode"), "A key acted behind a window");
+            SavedAreaStore store = (SavedAreaStore) get(keys, "areaStore");
+            SavedAreaStore.State saved = store.state();
+            var port = SavedAreaStore.create("Порт", new SelectionBounds(0, 0, 9, 9), 0x123456, 25, null);
+            store.replace(new SavedAreaStore.State(List.of(port), List.of(), true, true));
+            ((EditBox) get(keys, "searchField")).setValue("пор");
+            call(keys, "updateVisibility");
+            key(keys, InputConstants.KEY_RETURN, 0);
+            require(
+                    window(keys).equals("AREAS") && ((Set<?>) get(keys, "selectedAreaIds")).equals(Set.of(port.id())),
+                    "Enter on a found area did not open the areas window at it");
             call(keys, "cancelDialog");
+            call(keys, "updateVisibility");
+            press(keys, "searchButton");
+            ((EditBox) get(keys, "searchField")).setValue("4 4");
+            call(keys, "updateVisibility");
+            List<?> choices = (List<?>) get(keys, "searchChoices");
+            require(
+                    choices.stream().anyMatch(choice -> choice.toString().contains("search_go"))
+                            && choices.stream()
+                                    .anyMatch(choice -> choice.toString().contains("Порт")),
+                    "Coordinates did not offer to go there and name the area there: " + choices);
+            press(keys, "searchButton");
+            require(window(keys).equals("NONE"), "The search slot did not close its box");
+            store.replace(saved);
             call(keys, "updateVisibility");
             map.setFocused(((EditBox[]) get(keys, "dialogFields"))[0]);
             key(keys, InputConstants.KEY_O, 0);

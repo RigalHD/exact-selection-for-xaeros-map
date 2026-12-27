@@ -25,6 +25,11 @@ abstract class Window {
         return Mode.DOCKED;
     }
 
+    /** A modal window that leaves the hotbar shown under it and stands {@link #top()} down from the screen's top. */
+    boolean keepsHotbar() {
+        return false;
+    }
+
     /** The size the window wants; {@link Windows#dialogRect} fits it to the screen. */
     abstract int width();
 

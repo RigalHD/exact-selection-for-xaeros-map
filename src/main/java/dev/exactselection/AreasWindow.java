@@ -280,6 +280,7 @@ final class AreasWindow extends UiPart {
         selectedAreaIds.add(area.id());
         areaId = area.id();
         areaAnchorId = area.id();
+        ui.searchWindow.opened(area.id());
     }
 
     /** Scrolls so the area's row is visible; a row the search hides leaves the list where it was. */
@@ -340,7 +341,7 @@ final class AreasWindow extends UiPart {
     }
 
     /** The name field holds the name of the one checked area, and nothing otherwise. */
-    private void syncNameField() {
+    void syncNameField() {
         ui.setDialogValue(
                 DialogField.AREA_NAME,
                 selectedAreaIds.size() == 1 && selectedArea() != null
@@ -631,6 +632,7 @@ final class AreasWindow extends UiPart {
             selectedAreaIds.add(area.id());
             areaId = areaAnchorId = area.id();
             scrollTo(area);
+            ui.searchWindow.opened(area.id());
         }
         syncNameField();
         ui.focus(null);
@@ -638,6 +640,7 @@ final class AreasWindow extends UiPart {
 
     private void pressRow(Area area, MouseButtonEvent event) {
         ui.areaEdits.flushDraft();
+        ui.searchWindow.opened(area.id());
         boolean toggle = (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0;
         boolean range = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
         boolean plain = !toggle && !range;
@@ -1346,7 +1349,7 @@ final class AreasWindow extends UiPart {
     }
 
     /** The area's shape in its color, fitted into {@code r}. */
-    private void shape(GuiGraphicsExtractor g, Area area, Rect r, int margin) {
+    void shape(GuiGraphicsExtractor g, Area area, Rect r, int margin) {
         GeometryBounds b = area.geometry().bounds();
         double scale = Math.min(
                 (r.width() - 2.0 * margin) / Math.max(1, b.width()),

@@ -141,7 +141,7 @@ final class SettingsWindow extends UiPart {
 
     private List<Key> keys() {
         return List.of(
-                new Key(ToolKeys.AREAS, "tool_search", keySearch),
+                new Key(ToolKeys.SEARCH, "tool_search", keySearch),
                 new Key(ToolKeys.POLYGON, "tool_contour", keyContour),
                 new Key(ToolKeys.RULER, "tool_ruler", keyRuler),
                 new Key(ToolKeys.UNITS, "set_units_key", keyUnits));
@@ -165,7 +165,7 @@ final class SettingsWindow extends UiPart {
                 lamp("set_on_minimap", "area_minimap_tooltip", ui.areaEdits::toggleAreaMinimapVisibility);
         areaNames = lamp("set_names", "area_names_tooltip", ui.areaEdits::toggleAreaNames);
         controls = new SettingsControls(ui.autosave, ui::add);
-        keySearch = keyButton(ToolKeys.AREAS);
+        keySearch = keyButton(ToolKeys.SEARCH);
         keyContour = keyButton(ToolKeys.POLYGON);
         keyRuler = keyButton(ToolKeys.RULER);
         keyUnits = keyButton(ToolKeys.UNITS);

@@ -4,8 +4,11 @@
 
 ### Added
 
+- Search: J or the ninth slot opens a box that finds areas, waypoints and actions by name, offers to go to typed coordinates, place a waypoint or a selection corner there and names the areas at that place, and with nothing typed shows the recent areas, the groups and a way to bring back everything hidden.
+
 ### Changed
 
+- J opens the search box instead of the Areas window; the window is on 4.
 - A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.
 - The panel beside the map gave way to a hotbar at the bottom (tools on the number keys 1–9, undo and redo, blocks or chunks, snapping), a strip above it that says what the keys do now, and a tooltip beside the selection, the contour or the ruler with their numbers; click a line to copy it. Saving, exporting, importing and deleting are reported by messages at the top right, where an exported file can be opened and a deletion undone.
 - The exchange window stands at the left edge, with the map live beside it: each file says how many areas and groups it holds and when it was written, or why it cannot be read. Before adding, it shows the new areas on the map, names those that share a name with yours, and can keep both or replace yours (keeping its layer). Enter adds; the message offers Undo.

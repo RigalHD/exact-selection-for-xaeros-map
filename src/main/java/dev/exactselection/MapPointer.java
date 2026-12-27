@@ -203,31 +203,44 @@ final class MapPointer extends UiPart {
                         event.y());
                 return;
             }
-            boolean finishing = ui.state.phase() == SelectionState.Phase.PREVIEW;
-            SelectionState.Snapshot before = ui.historyBase();
-            if (finishing && ui.chunks) {
-                int originX = ui.chunkOriginX(), originZ = ui.chunkOriginZ();
-                int anchorX = ChunkSelection.anchor(originX, worldX);
-                int anchorZ = ChunkSelection.anchor(originZ, worldZ);
-                worldX = ChunkSelection.endpoint(worldX, originX);
-                worldZ = ChunkSelection.endpoint(worldZ, originZ);
-                ui.state.hover(anchorX, anchorZ, worldX, worldZ);
-            } else if (!finishing) {
-                int originX = worldX, originZ = worldZ;
-                if (ui.chunks) {
-                    worldX = ChunkSelection.anchor(originX, originX);
-                    worldZ = ChunkSelection.anchor(originZ, originZ);
-                }
-                ui.gesture = new MapGesture.Corners(before, originX, originZ);
-            }
-            ui.state.click(worldX, worldZ);
-            if (finishing && !(ui.gesture instanceof MapGesture.Corners corners && corners.finish(ui.gestureHost)))
-                ui.commitSelection(before, ui.state.snapshot(), "select");
-            ui.message = "";
-            ui.updateSelection();
+            clickCorner(worldX, worldZ);
         } catch (IllegalArgumentException e) {
             ui.sayError("invalid_coordinates");
         }
+    }
+
+    /** A corner of a selection put without a click on the map: the first, or the second after a first one. */
+    void placeCorner(int worldX, int worldZ) {
+        try {
+            clickCorner(worldX, worldZ);
+        } catch (IllegalArgumentException e) {
+            ui.sayError("invalid_coordinates");
+        }
+    }
+
+    private void clickCorner(int worldX, int worldZ) {
+        boolean finishing = ui.state.phase() == SelectionState.Phase.PREVIEW;
+        SelectionState.Snapshot before = ui.historyBase();
+        if (finishing && ui.chunks) {
+            int originX = ui.chunkOriginX(), originZ = ui.chunkOriginZ();
+            int anchorX = ChunkSelection.anchor(originX, worldX);
+            int anchorZ = ChunkSelection.anchor(originZ, worldZ);
+            worldX = ChunkSelection.endpoint(worldX, originX);
+            worldZ = ChunkSelection.endpoint(worldZ, originZ);
+            ui.state.hover(anchorX, anchorZ, worldX, worldZ);
+        } else if (!finishing) {
+            int originX = worldX, originZ = worldZ;
+            if (ui.chunks) {
+                worldX = ChunkSelection.anchor(originX, originX);
+                worldZ = ChunkSelection.anchor(originZ, originZ);
+            }
+            ui.gesture = new MapGesture.Corners(before, originX, originZ);
+        }
+        ui.state.click(worldX, worldZ);
+        if (finishing && !(ui.gesture instanceof MapGesture.Corners corners && corners.finish(ui.gestureHost)))
+            ui.commitSelection(before, ui.state.snapshot(), "select");
+        ui.message = "";
+        ui.updateSelection();
     }
 
     void releaseHeld(MouseButtonEvent event, MapGesture.Held held) {

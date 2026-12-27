@@ -17,6 +17,8 @@ final class Toasts extends UiPart {
         final Component title, text, action;
         final Runnable run;
         long shownAt = Util.getMillis();
+        /** The history step that the message's Undo takes back; null for a message without one. */
+        SelectionHistory.Action step;
 
         private Toast(Item item, Component title, Component text, Component action, Runnable run) {
             this.item = item;
@@ -52,6 +54,7 @@ final class Toasts extends UiPart {
             // A later change is not what the message offers to take back.
             if (ui.history.undoTop() == step) ui.undo();
         });
+        shown.get(shown.size() - 1).step = step;
     }
 
     /** Every frame: old messages go away; the one under the pointer waits. */
@@ -60,7 +63,9 @@ final class Toasts extends UiPart {
         int hovered = indexAt(mouseX, mouseY);
         if (hovered >= 0) shown.get(hovered).shownAt += now - lastFrame;
         lastFrame = now;
-        shown.removeIf(toast -> now - toast.shownAt > (toast.action == null ? SHORT_LIFE : LONG_LIFE));
+        // An offer to undo goes as soon as its step is no longer the latest: it was undone, or something followed it.
+        shown.removeIf(toast -> toast.step != null && ui.history.undoTop() != toast.step
+                || now - toast.shownAt > (toast.action == null ? SHORT_LIFE : LONG_LIFE));
     }
 
     Rect rect(int index) {

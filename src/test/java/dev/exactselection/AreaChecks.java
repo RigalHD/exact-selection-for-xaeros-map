@@ -635,6 +635,21 @@ final class AreaChecks {
         require(
                 store.state().areas().size() == ungrouped.areas().size() + 2,
                 "Enter did not add the chosen file keeping both");
+        // The offer to undo stays only while the import is the latest step.
+        Toasts.Toast offer = toasts.shown.get(toasts.shown.size() - 1);
+        toasts.tick(0, 0);
+        require(toasts.shown.contains(offer), "The offer to undo left at once");
+        controller.undo();
+        toasts.tick(0, 0);
+        require(!toasts.shown.contains(offer), "A message offers to undo what is already undone");
+        press(controller, "areaImport");
+        readFiles(controller);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        offer = toasts.shown.get(toasts.shown.size() - 1);
+        ((AreaEdits) get(controller, "areaEdits")).changeAreas(ungrouped, "area_update");
+        toasts.tick(0, 0);
+        require(!toasts.shown.contains(offer), "A message offers to undo a step that another has followed");
+        controller.undo();
         controller.undo();
         Files.delete(broken);
         Files.delete(file);

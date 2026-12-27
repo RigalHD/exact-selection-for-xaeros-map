@@ -51,10 +51,10 @@ Create rectangles or custom polygons, edit their boundaries, and display your sa
 
 | Minecraft | JAR | Java | Fabric Loader | Fabric API | Xaero’s World Map | Xaero’s Minimap |
 | --- | --- | --- | --- | --- | --- | --- |
-| 26.3 | `exact-selection-for-xaeros-map-1.4.0.1+26.3.jar` | 25 | 0.19.5+ | 0.167.0+ | 1.46.2 – 1.47.x | 26.5.1+ |
-| 26.2 | `exact-selection-for-xaeros-map-1.4.0+26.2.jar` | 25 | 0.19.5+ | 0.161.0+ | 1.41.0 – 1.47.x | 26.1.0+ |
-| 26.1, 26.1.1, 26.1.2 | `exact-selection-for-xaeros-map-1.4.0+26.1.jar` | 25 | 0.19.5+ | 0.145.1+ | 1.40.14 – 1.47.x | 25.3.10+ |
-| 1.21.11 | `exact-selection-for-xaeros-map-1.4.0+1.21.11.jar` | 21 | 0.17.3+ | 0.139.4+ | 1.40.4 – 1.47.x | 25.3.5+ |
+| 26.3 | `exact-selection-for-xaeros-map-2.0.0+26.3.jar` | 25 | 0.19.5+ | 0.167.0+ | 1.46.2 – 1.47.x | 26.5.1+ |
+| 26.2 | `exact-selection-for-xaeros-map-2.0.0+26.2.jar` | 25 | 0.19.5+ | 0.161.0+ | 1.41.0 – 1.47.x | 26.1.0+ |
+| 26.1, 26.1.1, 26.1.2 | `exact-selection-for-xaeros-map-2.0.0+26.1.jar` | 25 | 0.19.5+ | 0.145.1+ | 1.40.14 – 1.47.x | 25.3.10+ |
+| 1.21.11 | `exact-selection-for-xaeros-map-2.0.0+1.21.11.jar` | 21 | 0.17.3+ | 0.139.4+ | 1.40.4 – 1.47.x | 25.3.5+ |
 
 - Xaero’s World Map is required, together with the XaeroLib version that World Map asks for.
 - Xaero’s Minimap is optional. It enables minimap overlays and waypoint creation/editing/deletion. Every World Map and Minimap release for these Minecraft versions, up to World Map 1.47.2 and Minimap 26.6.2, has been checked. If a future Minimap changes the parts the addon uses, only the minimap overlay and waypoint features turn off; the game still starts.

@@ -269,7 +269,18 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(false, "No swatch " + index);
     }
 
+    /** Whether ES_SECTIONS, a comma-separated list of parts of section names, asks for one of these sections. */
+    static boolean wanted(String... names) {
+        String only = System.getenv("ES_SECTIONS");
+        if (only == null || only.isBlank()) return true;
+        for (String part : only.split(","))
+            for (String name : names) if (!part.isBlank() && name.contains(part.strip())) return true;
+        return false;
+    }
+
     void section(String name, Step step) {
+        // Every later section of the first scenario needs the tool this one turns on.
+        if (!name.equals("tool on") && !wanted(name)) return;
         System.out.println("E2E: == " + name);
         try {
             step.run();
@@ -326,6 +337,24 @@ public class MapUiGameTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         c = context;
         in = c.getInput();
+        if (!wanted(
+                "tool on",
+                "selection",
+                "panel",
+                "right-click menu and new area",
+                "areas window",
+                "groups",
+                "transfer",
+                "long list",
+                "contour",
+                "contour cancel",
+                "ruler",
+                "zone menu and snapping",
+                "waypoints",
+                "export",
+                "close and reopen",
+                "resize",
+                "russian")) return;
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         try (TestSingleplayerContext world = c.worldBuilder().create()) {

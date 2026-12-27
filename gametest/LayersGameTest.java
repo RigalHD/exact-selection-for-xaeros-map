@@ -13,6 +13,7 @@ public class LayersGameTest extends MapUiGameTest {
     public void runTest(ClientGameTestContext context) {
         c = context;
         in = c.getInput();
+        if (!wanted("layers and overlap", "shift on a vertex")) return;
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         try (TestSingleplayerContext w = c.worldBuilder().create()) {

@@ -17,6 +17,7 @@ public class ZoneMenuGameTest extends MapUiGameTest {
     public void runTest(ClientGameTestContext context) {
         c = context;
         in = c.getInput();
+        if (!wanted("zone menu")) return;
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         String saved = c.computeOnClient(mc -> mc.keyboardHandler.getClipboard());

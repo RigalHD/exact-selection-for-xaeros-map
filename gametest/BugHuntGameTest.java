@@ -79,6 +79,15 @@ public class BugHuntGameTest extends MapUiGameTest {
     public void runTest(ClientGameTestContext context) {
         c = context;
         in = c.getInput();
+        if (!wanted(
+                "limit and speed",
+                "broken file",
+                "unexplored export",
+                "dimensions",
+                "leaving a world",
+                "second world",
+                "back in the first world",
+                "random input, seed 4")) return;
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         TestWorldSave first;

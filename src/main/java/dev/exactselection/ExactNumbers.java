@@ -12,10 +12,11 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 
 /**
- * Exact numbers edited on the map itself: the sizes and the two corners beside the frame, arrows that move it by a
- * step, and a plate with the step, the point that stays when a size changes and the waypoint in the center.
+ * The window of the selection's size and place: the sizes, the point that stays when one changes, arrows that move the
+ * selection by a step, the two corners and the waypoint in the center.
  */
 final class ExactNumbers extends UiPart {
     /** A step in blocks; with chunk mode on, {@link #CHUNK_STEPS} chunks. */
@@ -25,9 +26,25 @@ final class ExactNumbers extends UiPart {
     private static final DialogField[] FIELDS = {
         DialogField.WIDTH, DialogField.LENGTH, DialogField.CORNER_A, DialogField.CORNER_B
     };
-    private static final int ARROW = 22, ARROW_INSET = 14, FIELD = 18, CENTER = 20, CELL = 12, PANEL = 52;
-    /** How far above the screen's bottom the plate starts. */
-    static final int PANEL_FROM_BOTTOM = 107;
+    private static final int ARROW = 20, CELL = 14, FIELD = 18, HALF = 107, SECOND = 119, BESIDE = 78;
+
+    /** Where each part stands under the window's top, and the window's height. */
+    private record Rows(
+            int sizeHead,
+            int sizeField,
+            int grid,
+            int moveHead,
+            int arrows,
+            int stepHead,
+            int stepButtons,
+            int cornerHead,
+            int cornerField,
+            int center,
+            int height) {}
+
+    private static final Rows ROOMY = new Rows(30, 43, 66, 117, 130, 135, 148, 179, 192, 218, 243);
+    /** The same parts closer together, for a screen too low for the roomy ones. */
+    private static final Rows COMPACT = new Rows(26, 37, 60, 106, 117, 120, 134, 162, 173, 196, 220);
 
     SkinButton moveUp, moveDown, moveLeft, moveRight, step1, step8, step16, centerCreate;
     /** The step's place in {@link #STEPS}. */
@@ -39,78 +56,69 @@ final class ExactNumbers extends UiPart {
     /** The field whose text was not taken, outlined in red until it is typed in again. */
     private DialogField invalid;
 
-    /** Where everything lies for the frame on screen; the fields' places are their frames, labels included. */
-    private record Places(
-            Rect[] fields, Rect center, Rect up, Rect down, Rect left, Rect right, Rect panel, Rect[] cells) {}
-
-    private Places places;
-
     final Window window = new Window() {
         @Override
-        Mode mode() {
-            return Mode.ON_MAP;
-        }
-
-        @Override
         int width() {
-            return 0;
+            return Windows.DOCKED_WIDTH;
         }
 
         @Override
         int height() {
-            return 0;
+            return rows().height;
+        }
+
+        @Override
+        int top() {
+            return 61;
         }
 
         @Override
         String title() {
-            return "tool_frame";
-        }
-
-        @Override
-        boolean covers(Rect r, double x, double y) {
-            if (places == null) return false;
-            for (Rect field : places.fields) if (field.contains(x, y)) return true;
-            for (Rect rect :
-                    new Rect[] {places.center, places.up, places.down, places.left, places.right, places.panel})
-                if (rect.contains(x, y)) return true;
-            return false;
+            return "exact_title";
         }
 
         @Override
         void show() {
-            if (ui.state.bounds() == null) return;
             for (DialogField field : FIELDS) ui.show(true, ui.field(field));
             ui.show(true, moveUp, moveDown, moveLeft, moveRight, step1, step8, step16, centerCreate);
         }
 
         @Override
         void layout(Rect r, int buttonY) {
-            arrange();
+            arrange(r);
         }
 
         @Override
         void render(GuiGraphicsExtractor g, Rect r) {
-            renderExact(g);
+            renderExact(g, r);
         }
 
         @Override
         void renderOver(GuiGraphicsExtractor g, Rect r) {
-            if (invalid == null || places == null) return;
-            Rect field = places.fields[invalid.ordinal() == DialogField.WIDTH.ordinal() ? 0 : indexOf(invalid)];
-            g.outline(field.x(), field.y(), field.width(), field.height(), Skin.RED);
+            if (invalid == null) return;
+            SkinField field = (SkinField) ui.field(invalid);
+            g.outline(
+                    field.getX() - field.lead,
+                    field.getY(),
+                    field.getWidth() + field.lead,
+                    field.getHeight(),
+                    Skin.RED);
         }
 
         @Override
         void click(MouseButtonEvent event, Rect r) {
-            if (places == null) return;
             double x = event.x(), y = event.y();
             // The label inside a field's frame is not part of the field, but a click on it means the field.
-            for (int i = 0; i < FIELDS.length; i++)
-                if (places.fields[i].contains(x, y) && ui.field(FIELDS[i]).active) select(FIELDS[i]);
+            for (DialogField field : FIELDS) {
+                SkinField box = (SkinField) ui.field(field);
+                Rect frame = new Rect(box.getX() - box.lead, box.getY(), box.lead, box.getHeight());
+                if (box.active && frame.contains(x, y)) select(field);
+            }
             SelectionBounds b = ui.state.bounds();
-            if (b != null && places.center.contains(x, y)) ui.selectionTip.copyToClipboard(centerText(b, " "));
-            for (int i = 0; i < places.cells.length; i++)
-                if (places.cells[i].contains(x, y)) {
+            if (b != null && centerRect(r, b).contains(x, y)) ui.selectionTip.copyToClipboard(centerText(b, " "));
+            if (ui.state.geometry() instanceof PolygonGeometry) return;
+            for (int i = 0; i < 9; i++)
+                if (anchorCell(i).contains(x, y)) {
                     anchor = i;
                     ui.uiState.exactAnchor = i;
                     ui.uiState.save();
@@ -143,16 +151,21 @@ final class ExactNumbers extends UiPart {
         }
     };
 
+    private Rows rows() {
+        return ui.screen.height - 8 >= ROOMY.height ? ROOMY : COMPACT;
+    }
+
     /** The cell of the 3x3 grid that keeps this point in place. */
     Rect anchorCell(int index) {
-        return places.cells[index];
+        Rect r = ui.windows.dialogRect();
+        return new Rect(r.x() + 9 + index % 3 * CELL, r.y() + rows().grid + index / 3 * CELL, CELL, CELL);
     }
 
     ExactNumbers(ExactSelectionController ui) {
         super(ui);
     }
 
-    /** Opens over the finished selection, with {@code field}, if any, ready to be typed over. */
+    /** Opens for the finished selection, with {@code field}, if any, ready to be typed over. */
     void open(DialogField field) {
         if (ui.state.phase() != SelectionState.Phase.SELECTED) return;
         ui.windows.openDialog(Dialog.EXACT);
@@ -165,7 +178,6 @@ final class ExactNumbers extends UiPart {
     void reset() {
         shown = null;
         invalid = null;
-        places = null;
     }
 
     private static int indexOf(DialogField field) {
@@ -351,9 +363,12 @@ final class ExactNumbers extends UiPart {
         boolean changed = !b.equals(shown);
         shown = b;
         if (changed) invalid = null;
-        String[] values = {
-            Long.toString(b.width()), Long.toString(b.length()), b.x1() + ", " + b.z1(), b.x2() + ", " + b.z2()
-        };
+        String[] values = {"", "", "", ""};
+        // A contour has no sides of its own to type a size or a corner for.
+        if (rectangle)
+            values = new String[] {
+                Long.toString(b.width()), Long.toString(b.length()), b.x1() + ", " + b.z1(), b.x2() + ", " + b.z2()
+            };
         for (int i = 0; i < FIELDS.length; i++) {
             EditBox field = ui.field(FIELDS[i]);
             field.active = editable && rectangle;
@@ -365,96 +380,31 @@ final class ExactNumbers extends UiPart {
         for (SkinButton button : new SkinButton[] {moveUp, moveDown, moveLeft, moveRight}) button.active = editable;
         SkinButton[] steps = {step1, step8, step16};
         for (int i = 0; i < steps.length; i++) {
-            steps[i].setMessage(Component.literal(Integer.toString(ui.chunks ? CHUNK_STEPS[i] : STEPS[i])));
+            steps[i].setMessage(Component.literal(Integer.toString(ui.chunks ? CHUNK_STEPS[i] * 16 : STEPS[i])));
             steps[i].on = i == step;
         }
         centerCreate.active = editable && ui.waypoints != null;
-        boolean narrow = ui.screen.width < 480;
-        centerCreate.setMessage(narrow ? Component.empty() : ui.tr("exact_waypoint"));
-        // The picture alone on a narrow screen: its name is in the tooltip.
-        if (narrow) ui.tip(centerCreate, ui.tr("exact_waypoint"));
-        else centerCreate.setTooltip(null);
+        ui.tip(centerCreate, ui.waypoints == null ? ui.tr("minimap_missing") : null);
     }
 
-    private Rect clamped(int x, int y, int width, int height, int bottom) {
-        return new Rect(
-                Math.max(2, Math.min(x, ui.screen.width - width - 2)),
-                Math.max(2, Math.min(y, bottom - height - 2)),
-                width,
-                height);
-    }
-
-    /** The width of a field's frame: its label and room for its value. */
-    private int fieldWidth(DialogField field) {
+    private void arrange(Rect r) {
+        Rows rows = rows();
+        int x = r.x() + 8, y = r.y();
         Font font = ui.mc.font;
-        SkinField box = (SkinField) ui.field(field);
-        box.lead = font.width(box.label) + 8;
-        return box.lead + Math.max(font.width(box.getValue()), font.width("99999")) + 12;
-    }
-
-    private void arrange() {
-        places = null;
-        MapBridge.Frame frame = ui.checkedFrame();
-        SelectionBounds b = ui.state.bounds();
-        if (frame == null || b == null) return;
-        int screenHeight = ui.screen.height, top = screenHeight - PANEL_FROM_BOTTOM;
-        int x1 = (int) Math.round(frame.screenX(b.minX())), y1 = (int) Math.round(frame.screenY(b.minZ()));
-        int x2 = (int) Math.round(frame.screenX((long) b.maxX() + 1));
-        int y2 = (int) Math.round(frame.screenY((long) b.maxZ() + 1));
-        int cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-        int[] widths = new int[4];
-        for (int i = 0; i < FIELDS.length; i++) widths[i] = fieldWidth(FIELDS[i]);
-        Font font = ui.mc.font;
-        int centerText = font.width(shownCenter(b)), centerWidth = centerText + Item.SIZE + 20;
-        // Inside the frame the plate stands between the arrows: short of room it keeps the numbers only.
-        int betweenArrows = x2 - x1 - 2 * (ARROW_INSET + ARROW) - 4;
-        Rect[] fields = new Rect[4];
-        Rect center, up, down, left, right;
-        if (betweenArrows < centerText + 10 || y2 - y1 < 2 * (ARROW_INSET + ARROW) + CENTER) {
-            // Too small for anything inside: a column beside the frame.
-            int column = Math.max(centerWidth, 4 * ARROW + 6);
-            for (int width : widths) column = Math.max(column, width);
-            int x = x2 + 8 + column <= ui.screen.width ? x2 + 8 : x1 - 8 - column;
-            int y = Math.max(2, Math.min(cy - 64, top - 131));
-            for (int i = 0; i < 4; i++) fields[i] = clamped(x, y + i * (FIELD + 3), widths[i], FIELD, top);
-            center = clamped(x, y + 84, centerWidth, CENTER, top);
-            left = clamped(x, y + 107, ARROW, ARROW, top);
-            up = clamped(x + 24, y + 107, ARROW, ARROW, top);
-            down = clamped(x + 48, y + 107, ARROW, ARROW, top);
-            right = clamped(x + 72, y + 107, ARROW, ARROW, top);
-        } else {
-            // A narrow frame has no room for the width beside a corner: the corner above goes a row higher.
-            int raise = x2 - x1 < 180 ? 22 : 0;
-            fields[0] = clamped(cx - widths[0] / 2, y1 - 26, widths[0], FIELD, top);
-            fields[1] = clamped(Math.max(x2 + 37 - widths[1] / 2, x2 + 5), cy - 9, widths[1], FIELD, top);
-            // A and B stand at their own corners: whichever is on the top side goes above it.
-            boolean aLeft = b.x1() <= b.x2(), aTop = b.z1() <= b.z2();
-            int aWidth = widths[2], bWidth = widths[3];
-            fields[2] = clamped((aLeft ? x1 : x2) - aWidth / 2, aTop ? y1 - 26 - raise : y2 + 8, aWidth, FIELD, top);
-            fields[3] = clamped((aLeft ? x2 : x1) - bWidth / 2, aTop ? y2 + 8 : y1 - 26 - raise, bWidth, FIELD, top);
-            // Against the top of the screen a raised corner cannot go higher: it makes way sideways.
-            for (int i = 2; i < 4; i++) {
-                if (!fields[i].overlaps(fields[0])) continue;
-                boolean onLeft = 2 * fields[i].x() + widths[i] < 2 * fields[0].x() + widths[0];
-                int x = onLeft ? fields[0].x() - widths[i] - 4 : fields[0].right() + 4;
-                fields[i] = clamped(x, fields[i].y(), widths[i], FIELD, top);
-            }
-            if (centerWidth > betweenArrows) centerWidth = centerText + 10;
-            center = clamped(cx - centerWidth / 2, cy - CENTER / 2, centerWidth, CENTER, top);
-            up = clamped(cx - ARROW / 2, y1 + ARROW_INSET, ARROW, ARROW, top);
-            down = clamped(cx - ARROW / 2, y2 - ARROW_INSET - ARROW, ARROW, ARROW, top);
-            left = clamped(x1 + ARROW_INSET, cy - ARROW / 2, ARROW, ARROW, top);
-            right = clamped(x2 - ARROW_INSET - ARROW, cy - ARROW / 2, ARROW, ARROW, top);
-        }
         for (int i = 0; i < FIELDS.length; i++) {
             SkinField box = (SkinField) ui.field(FIELDS[i]);
-            place(box, fields[i].x() + box.lead, fields[i].y(), widths[i] - box.lead, FIELD);
+            box.lead = font.width(box.label) + 8;
+            int top = y + (i < 2 ? rows.sizeField : rows.cornerField);
+            place(box, x + i % 2 * (SECOND - 8) + box.lead, top, HALF - box.lead, FIELD);
         }
-        place(moveUp, up.x(), up.y(), ARROW, ARROW);
-        place(moveDown, down.x(), down.y(), ARROW, ARROW);
-        place(moveLeft, left.x(), left.y(), ARROW, ARROW);
-        place(moveRight, right.x(), right.y(), ARROW, ARROW);
-        places = arrangePanel(fields, center, up, down, left, right);
+        place(moveUp, x + 1 + ARROW, y + rows.arrows, ARROW, ARROW);
+        place(moveLeft, x + 1, y + rows.arrows + ARROW, ARROW, ARROW);
+        place(moveDown, x + 1 + ARROW, y + rows.arrows + ARROW, ARROW, ARROW);
+        place(moveRight, x + 1 + 2 * ARROW, y + rows.arrows + ARROW, ARROW, ARROW);
+        place(step1, r.x() + BESIDE, y + rows.stepButtons, 30, 18);
+        place(step8, r.x() + BESIDE + 32, y + rows.stepButtons, 30, 18);
+        place(step16, r.x() + BESIDE + 64, y + rows.stepButtons, 30, 18);
+        place(centerCreate, r.x() + SECOND - 1, y + rows.center, r.right() - 7 - (r.x() + SECOND - 1), 18);
     }
 
     /** The name of the point that stays: A and B where the selection's own corners are. */
@@ -472,58 +422,48 @@ final class ExactNumbers extends UiPart {
         return ui.tr("anchor_" + anchor);
     }
 
-    /** The anchor's caption, or nothing on a screen too narrow for it. */
-    private int captionWidth() {
-        if (ui.screen.width < 380) return 0;
+    /** The line with the center, which a click copies. */
+    private Rect centerRect(Rect r, SelectionBounds b) {
         Font font = ui.mc.font;
-        return Math.max(font.width(caption()), font.width(ui.tr("exact_stays")));
+        int width = font.width(ui.tr("exact_center")) + 4 + font.width(shownCenter(b));
+        return new Rect(r.x() + 9, r.y() + rows().center + 2, width, 14);
     }
 
-    private Places arrangePanel(Rect[] fields, Rect center, Rect up, Rect down, Rect left, Rect right) {
-        Font font = ui.mc.font;
-        int caption = captionWidth(), stepLabel = font.width(ui.tr("exact_step"));
-        int waypoint = ui.screen.width < 480 ? 24 : centerCreate.fittingWidth(font);
-        int width = 8 + 3 * CELL + (caption == 0 ? 0 : 6 + caption) + 13 + stepLabel + 6 + 70 + 13 + waypoint + 8;
-        Rect panel = new Rect((ui.screen.width - width) / 2, ui.screen.height - PANEL_FROM_BOTTOM, width, PANEL);
-        Rect[] cells = new Rect[9];
-        for (int i = 0; i < cells.length; i++)
-            cells[i] = new Rect(panel.x() + 8 + i % 3 * CELL, panel.y() + 8 + i / 3 * CELL, CELL, CELL);
-        int x = panel.right() - 8 - waypoint, y = panel.y() + 17;
-        place(centerCreate, x, y, waypoint, 18);
-        x -= 13 + 70;
-        place(step1, x, y, 22, 18);
-        place(step8, x + 24, y, 22, 18);
-        place(step16, x + 48, y, 22, 18);
-        return new Places(fields, center, up, down, left, right, panel, cells);
-    }
-
-    private void renderExact(GuiGraphicsExtractor g) {
+    private void renderExact(GuiGraphicsExtractor g, Rect r) {
         SelectionBounds b = ui.state.bounds();
-        if (places == null || b == null) return;
+        if (b == null) return;
         Font font = ui.mc.font;
-        Rect center = places.center, panel = places.panel;
-        g.fill(center.x(), center.y(), center.right(), center.bottom(), 0xD90A0A0C);
-        String middle = shownCenter(ui.state.bounds());
-        if (center.width() > font.width(middle) + Item.SIZE) {
-            Item.COMPASS.draw(g, center.x() + 3, center.y() + (CENTER - Item.SIZE) / 2);
-            g.text(font, middle, center.x() + 5 + Item.SIZE, center.y() + 6, Skin.TITLE, true);
-            PixelIcons.renderIcon(g, PixelIcons.COPY, center.right() - 11, center.y() + 6, Skin.TITLE);
-        } else g.text(font, middle, center.x() + 5, center.y() + 6, Skin.TITLE, true);
-        Skin.window(g, panel.x(), panel.y(), panel.width(), panel.height());
-        for (int i = 0; i < places.cells.length; i++) {
-            Rect cell = places.cells[i];
-            Skin.slot(g, cell.x(), cell.y(), CELL, CELL, i == anchor);
-            if (i == anchor) PixelIcons.renderIcon(g, PixelIcons.CHECK, cell.x() + 1, cell.y() + 2, Skin.GOLD);
+        Rows rows = rows();
+        boolean contour = ui.state.geometry() instanceof PolygonGeometry;
+        int x = r.x() + 9, y = r.y();
+        g.text(font, ui.tr("exact_size"), x, y + rows.sizeHead, Skin.TEXT, true);
+        if (contour) {
+            var lines = font.getSplitter().splitLines(ui.tr("exact_no_size"), r.width() - 18, Style.EMPTY);
+            for (int i = 0; i < lines.size(); i++)
+                g.text(font, lines.get(i).getString(), x, y + rows.grid + 4 + 11 * i, Skin.GOLD, true);
+        } else {
+            for (int i = 0; i < 9; i++) {
+                Rect cell = anchorCell(i);
+                Skin.slot(g, cell.x(), cell.y(), CELL, CELL, i == anchor);
+                if (i == anchor) PixelIcons.renderIcon(g, PixelIcons.PIN, cell.x() + 4, cell.y() + 3, Skin.GOLD);
+            }
+            int beside = x + 3 * CELL + 7, room = r.right() - 8 - beside;
+            g.text(font, Skin.fit(font, caption().getString(), room), beside, y + rows.grid + 2, Skin.TEXT, true);
+            String[] notes = {"exact_others", "exact_any"};
+            for (int i = 0; i < notes.length; i++)
+                g.text(
+                        font,
+                        Skin.fit(font, ui.tr(notes[i]).getString(), room),
+                        beside,
+                        y + rows.grid + 14 + 11 * i,
+                        Skin.MUTED,
+                        true);
         }
-        int x = panel.x() + 8 + 3 * CELL, caption = captionWidth();
-        if (caption > 0) {
-            g.text(font, caption(), x + 6, panel.y() + 16, Skin.TEXT, true);
-            g.text(font, ui.tr("exact_stays"), x + 6, panel.y() + 27, Skin.MUTED, true);
-            x += 6 + caption;
-        }
-        g.fill(x + 6, panel.y() + 9, x + 7, panel.bottom() - 9, 0xFF5E5E69);
-        g.text(font, ui.tr("exact_step"), x + 13, panel.y() + 22, Skin.TEXT, true);
-        int second = step16.getX() + step16.getWidth() + 6;
-        g.fill(second, panel.y() + 9, second + 1, panel.bottom() - 9, 0xFF5E5E69);
+        g.text(font, ui.tr(contour ? "exact_move_contour" : "exact_move"), x, y + rows.moveHead, Skin.TEXT, true);
+        g.text(font, ui.tr("exact_step"), r.x() + BESIDE, y + rows.stepHead, Skin.MUTED, true);
+        g.text(font, ui.tr("exact_corners"), x, y + rows.cornerHead, Skin.TEXT, true);
+        Component label = ui.tr("exact_center");
+        g.text(font, label, x, y + rows.center + 5, Skin.TEXT, true);
+        g.text(font, shownCenter(b), x + font.width(label) + 4, y + rows.center + 5, Skin.MUTED, true);
     }
 }

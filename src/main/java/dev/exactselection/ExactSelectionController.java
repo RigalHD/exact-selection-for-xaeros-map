@@ -775,12 +775,6 @@ public final class ExactSelectionController {
             // With the tool on, saved areas always show: the Map switch is for the overlay outside it.
             g.nextStratum();
             mapOverlays.renderSavedAreas(g, frame, mapLabels);
-            if (dialog == Dialog.EXACT) {
-                // The map steps back behind the frame whose numbers are being edited.
-                g.nextStratum();
-                g.fill(0, 0, screen.width, screen.height, 0x2E08080A);
-                g.nextStratum();
-            }
             if (polygonTool.mode && !polygonTool.draft.isEmpty()) polygonTool.renderDraft(g, frame, mouseX, mouseY);
             // While a shape is being named it shows as it will be saved, without the selection's frame and handles.
             if (dialog == Dialog.AREA_NAME) newAreaWindow.renderPreview(g, frame, mapLabels);

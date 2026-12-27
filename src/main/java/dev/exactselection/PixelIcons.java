@@ -68,6 +68,9 @@ final class PixelIcons {
         "...###..."
     };
 
+    /** The point of a frame that stays. */
+    static final String[] PIN = {".###.", "#####", "##.##", "#####", ".###.", "..#..", "..#.."};
+
     /** Closes a window. */
     static final String[] CLOSE = {"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
 

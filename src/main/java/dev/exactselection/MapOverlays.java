@@ -269,9 +269,8 @@ final class MapOverlays extends UiPart {
         if (polygon) renderVertices(g, frame, geometry.vertices(), mouseX, mouseY);
         else {
             renderHandles(g, frame, b, mouseX, mouseY);
-            // The exact numbers put their fields where the sizes stand.
-            if (x1 < x2 && y1 < y2 && ui.dialog != ExactSelectionController.Dialog.EXACT)
-                renderSizes(g, b, x1, y1, x2, y2);
+            if (ui.dialog == ExactSelectionController.Dialog.EXACT) renderCorners(g, frame, b);
+            if (x1 < x2 && y1 < y2) renderSizes(g, b, x1, y1, x2, y2);
         }
         Area editing = ui.areasWindow.editedArea();
         // Above the frame and its size; with no room there, below them.
@@ -414,6 +413,27 @@ final class MapOverlays extends UiPart {
             if (x >= -5 && x <= ui.screen.width + 5 && y >= -5 && y <= ui.screen.height + 5)
                 handle(g, x, y, handle == hovered, Skin.GOLD);
         }
+    }
+
+    /** While the size is edited: the letters of the two typed corners and, filled, the point that stays. */
+    private void renderCorners(GuiGraphicsExtractor g, MapBridge.Frame frame, SelectionBounds b) {
+        double left = frame.screenX(b.minX()), right = frame.screenX((long) b.maxX() + 1);
+        double top = frame.screenY(b.minZ()), bottom = frame.screenY((long) b.maxZ() + 1);
+        int across = ui.exactNumbers.anchor % 3, down = ui.exactNumbers.anchor / 3;
+        int x = (int) (across == 0 ? left : across == 2 ? right : (left + right) / 2);
+        int y = (int) (down == 0 ? top : down == 2 ? bottom : (top + bottom) / 2);
+        g.fill(x - 6, y - 6, x + 7, y + 7, 0xFF141014);
+        g.fill(x - 4, y - 4, x + 5, y + 5, Skin.GOLD);
+        cornerLetter(g, "A", b.x1() <= b.x2() ? left : right, b.z1() <= b.z2() ? top : bottom, b.z1() <= b.z2());
+        cornerLetter(g, "B", b.x1() <= b.x2() ? right : left, b.z1() <= b.z2() ? bottom : top, b.z1() > b.z2());
+    }
+
+    private void cornerLetter(GuiGraphicsExtractor g, String letter, double x, double y, boolean above) {
+        if (x < -7 || x > ui.screen.width + 7 || y < -7 || y > ui.screen.height + 7) return;
+        int left = (int) x - 7, top = (int) y + (above ? -21 : 8);
+        g.fill(left, top, left + 14, top + 13, Skin.GOLD);
+        g.fill(left + 1, top + 1, left + 13, top + 12, 0xFF0D0D10);
+        g.text(ui.mc.font, letter, left + 7 - ui.mc.font.width(letter) / 2, top + 3, Skin.GOLD, false);
     }
 
     /** A handle of the selection: a dark square, 7 wide or 9 when hovered, in a colored frame. */

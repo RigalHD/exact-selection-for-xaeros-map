@@ -269,6 +269,7 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.IMPORT) return ui.tr("tool_exchange");
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
         if (ui.dialog == Dialog.GROUP) return ui.tr("group_title");
+        if (ui.dialog == Dialog.EXACT) return ui.tr("exact_title");
         if (ui.dialog == Dialog.WAYPOINTS) return ui.tr("tool_waypoints");
         if (ui.dialog == Dialog.SETTINGS) return ui.tr("tool_settings");
         if (ui.dialog == Dialog.EXPORT) return ui.tr(ui.mapExport.exportRunning ? "shot_running" : "tool_picture");
@@ -300,6 +301,7 @@ final class Hotbar extends UiPart {
             return ui.waypointsWindow.renaming
                     ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))
                     : List.of(hint(command() + "+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
+        if (ui.dialog == Dialog.EXACT) return List.of(hint("Enter", "hint_apply"), hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.IMPORT) return List.of(hint("Enter", "hint_add"), hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.EXPORT)
             return ui.mapExport.exportRunning
@@ -412,16 +414,14 @@ final class Hotbar extends UiPart {
             width = lines.stream().mapToInt(font::width).max().orElse(0) + 14;
             height += (lines.size() - 1) * 10;
         } else {
-            // The plate of the exact numbers stands where the hints would; the search box names its own keys.
-            if (ui.dialog == Dialog.EXACT || ui.dialog == Dialog.SEARCH) return null;
+            // The search box names its own keys.
+            if (ui.dialog == Dialog.SEARCH) return null;
             // A low screen keeps the room for the map.
             if (ui.screen.height < SelectionTip.LOW_SCREEN) return null;
             Component name = toolName();
             width = Skin.hintsWidth(font, name, fitted(font, name, hints(), widest));
         }
-        int y = ui.dialog == Dialog.EXACT
-                ? ui.screen.height - ExactNumbers.PANEL_FROM_BOTTOM - height - 4
-                : ui.screen.height - HINTS_FROM_BOTTOM + HINT_HEIGHT - height;
+        int y = ui.screen.height - HINTS_FROM_BOTTOM + HINT_HEIGHT - height;
         return new Rect(middle - width / 2, y, width, height);
     }
 

@@ -248,10 +248,18 @@ final class Hotbar extends UiPart {
             if (slot == pointsButton && ui.waypoints == null) ui.tip(slot, ui.tr("minimap_missing"));
             else ui.tip(slot, explained(keyed(slot.getMessage(), slot.digit, bound), slot.about));
         }
-        Component units = keyed(ui.tr(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS);
+        Component units = keyed(stated(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS);
         ui.tip(chunkMode, explained(units, ui.chunks ? "units_chunks_about" : "units_blocks_about"));
-        Component magnet = ui.tr(ui.uiState.snap ? "snap_on" : "snap_off");
+        Component magnet = stated(ui.uiState.snap ? "snap_on" : "snap_off");
         ui.tip(snapButton, explained(magnet, ui.uiState.snap ? "snap_on_about" : "snap_off_about"));
+    }
+
+    /** "Magnet: on", with what follows the colon in gold. */
+    private Component stated(String key) {
+        String title = ui.tr(key).getString();
+        int at = title.indexOf(':') + 1;
+        return Component.literal(title.substring(0, at))
+                .append(Component.literal(title.substring(at)).withColor(Skin.GOLD & 0xFFFFFF));
     }
 
     /** A tooltip: the name and under it, in grey, what it does. */

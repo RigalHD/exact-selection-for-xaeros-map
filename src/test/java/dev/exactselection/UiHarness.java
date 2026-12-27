@@ -109,7 +109,8 @@ final class UiHarness {
 
         @Override
         public void fill(int x1, int y1, int x2, int y2, int color) {
-            if (color != 0xB0101820) events.add(new DrawEvent(null, stratum));
+            // A map label's own background is drawn with it and covers nothing else.
+            if (color != 0x8C0A0A0C && color != 0xD90A0A0C) events.add(new DrawEvent(null, stratum));
         }
 
         @Override

@@ -11,8 +11,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 
 /** The ruler: measures the length of a line through block corners on the map, which can be saved as a route. */
 final class RulerTool extends UiPart {
-    /** The ruler is drawn in the warning yellow, which stands out against the teal selection. */
-    static final int COLOR = Theme.WARNING;
     /** Ruler: block corners A and B (B null while it follows the cursor); a press that drags sets B on release. */
     boolean mode;
 
@@ -157,33 +155,34 @@ final class RulerTool extends UiPart {
     void renderRuler(GuiGraphicsExtractor g, MapBridge.Frame frame) {
         List<GridPoint> route = route();
         if (route.isEmpty()) return;
-        for (int i = 1; i < route.size(); i++) {
-            GridPoint a = route.get(i - 1), b = route.get(i);
-            if (!a.equals(b))
-                GeometryScreenRenderer.drawSegment(
-                        g,
-                        frame.screenX(a.x()),
-                        frame.screenY(a.z()),
-                        frame.screenX(b.x()),
-                        frame.screenY(b.z()),
-                        ui.screen.width,
-                        ui.screen.height,
-                        COLOR);
-        }
+        GeometryScreenRenderer.Batch tape =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        List<ScreenGeometry.Point> line =
+                route.stream().map(point -> tape.project(point, frame)).toList();
+        for (int i = 1; i < line.size(); i++) tape.line(line.get(i - 1), line.get(i), 3, 0xFF141014);
+        for (int i = 1; i < line.size(); i++) tape.line(line.get(i - 1), line.get(i), 2, 0xFFE8C86A);
+        // A tick every eight units of the screen.
+        for (int i = 1; i < line.size(); i++) tape.dashed(line.get(i - 1), line.get(i), 2, 1, 7, 1, 0xFF5A3A1E);
+        tape.submit(g);
         g.nextStratum();
         for (GridPoint point : route) {
             double px = frame.screenX(point.x()), py = frame.screenY(point.z());
             if (px < -5 || px > ui.screen.width + 5 || py < -5 || py > ui.screen.height + 5) continue;
-            MapOverlays.marker(g, (int) px, (int) py, 2, COLOR);
+            MapOverlays.knot(g, (int) px, (int) py, 4, 0xFFFFB13D);
         }
-        if (distance() > 0) {
-            GridPoint a = route.get(route.size() - 2), b = route.getLast();
-            ui.mapOverlays.label(
+        for (int i = 1; i < route.size(); i++) {
+            GridPoint a = route.get(i - 1), b = route.get(i);
+            double ax = frame.screenX(a.x()), ay = frame.screenY(a.z());
+            double bx = frame.screenX(b.x()), by = frame.screenY(b.z());
+            if (Math.hypot(bx - ax, by - ay) <= 30) continue;
+            ui.mapOverlays.mapLabel(
                     g,
-                    ui.tr("ruler_label", formatLength(distance())),
-                    (int) ((frame.screenX(a.x()) + frame.screenX(b.x())) / 2),
-                    (int) ((frame.screenY(a.z()) + frame.screenY(b.z())) / 2) - 14,
-                    COLOR);
+                    ui.tr("ruler_label", Math.round(Math.hypot(b.x() - a.x(), b.z() - a.z())))
+                            .getString(),
+                    (int) ((ax + bx) / 2),
+                    (int) ((ay + by) / 2) - 13,
+                    Skin.TITLE,
+                    false);
         }
     }
 

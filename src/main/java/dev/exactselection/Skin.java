@@ -162,6 +162,38 @@ final class Skin {
         g.text(font, text, left + 3, top + 2, color, true);
     }
 
+    /** A size on a side of the selection, centred on a point. */
+    static void edgeLabel(GuiGraphicsExtractor g, Font font, String text, int x, int y) {
+        int width = edgeLabelWidth(font, text), left = x - width / 2, top = y - 7;
+        g.fill(left, top, left + width, top + 14, 0xFF5E5E69);
+        g.fill(left + 1, top + 1, left + width - 1, top + 13, 0xFF0D0D10);
+        g.text(font, text, left + 5, top + 3, TITLE, true);
+    }
+
+    static int edgeLabelWidth(Font font, String text) {
+        return font.width(text) + 10;
+    }
+
+    /**
+     * An area's color made light enough to read on a dark label: mixed with white until its relative luminance reaches
+     * 0.45. Returns an opaque color.
+     */
+    static int readable(int rgb) {
+        for (double white = 0; ; white += 0.05) {
+            int mixed = 0;
+            double luminance = 0;
+            double[] weights = {0.2126, 0.7152, 0.0722};
+            for (int i = 0; i < 3; i++) {
+                int shift = 16 - 8 * i;
+                int channel = (int) Math.round((rgb >> shift & 0xFF) * (1 - white) + 255 * white);
+                mixed |= channel << shift;
+                double s = channel / 255.0;
+                luminance += weights[i] * (s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4));
+            }
+            if (luminance >= 0.45) return 0xFF000000 | mixed;
+        }
+    }
+
     /** {@code text}, shortened with an ellipsis when it is wider than {@code width}. */
     static String fit(Font font, String text, int width) {
         if (font.width(text) <= width) return text;

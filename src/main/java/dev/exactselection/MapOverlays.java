@@ -1,7 +1,5 @@
 package dev.exactselection;
 
-import static dev.exactselection.Theme.ACCENT;
-
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
 import java.util.ArrayList;
@@ -10,13 +8,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.network.chat.Component;
 import xaero.map.WorldMap;
 import xaero.map.common.config.option.WorldMapProfiledConfigOptions;
 
 /** What the tool draws over the map: saved areas with their names, and the current selection with its handles. */
 final class MapOverlays extends UiPart {
-    record MapLabel(Component text, int x, int y, int color) {}
+    private static final int SELECTION_FILL = 0x12FFFFFF;
+
+    record MapLabel(String text, int x, int y, int color, boolean chosen) {}
 
     record ScreenPoint(double x, double y) {}
 
@@ -47,18 +46,21 @@ final class MapOverlays extends UiPart {
             int rgb = area.color() & 0xFFFFFF;
             int fillAlpha = area.opacity() * 255 / 100 / (superseded ? 3 : 1);
             int fill = (fillAlpha << 24) | rgb, outline = (superseded ? 0x60000000 : 0xFF000000) | rgb;
-            int labelColor = (superseded ? 0x99000000 : 0xFF000000) | rgb;
+            int labelColor = Skin.readable(rgb) & (superseded ? 0x99FFFFFF : 0xFFFFFFFF);
+            boolean chosen = ui.dialog == ExactSelectionController.Dialog.AREAS
+                    && ui.areasWindow.selectedAreaIds.contains(area.id());
             if (!area.vertices().isEmpty()) {
-                shapes.add(frame, geometry, fill, outline, superseded ? 1.0 : 1.5);
+                shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
                 ScreenPoint anchor = geometry.closed()
                         ? polygonLabelAnchor(frame, geometry, geometryBounds)
                         : routeLabelAnchor(frame, geometry);
                 if (anchor != null && names)
                     mapLabels.add(new MapLabel(
-                            Component.literal(area.name()),
+                            area.name(),
                             clamp(anchor.x(), 0, ui.screen.width - 1),
                             clamp(anchor.y(), 0, ui.screen.height - 1),
-                            labelColor));
+                            labelColor,
+                            chosen));
                 continue;
             }
             SelectionBounds b = area.bounds();
@@ -66,9 +68,9 @@ final class MapOverlays extends UiPart {
             double right = frame.screenX((long) b.maxX() + 1), bottom = frame.screenY((long) b.maxZ() + 1);
             int x1 = clamp(left, 0, ui.screen.width), y1 = clamp(top, 0, ui.screen.height);
             int x2 = clamp(right, 0, ui.screen.width), y2 = clamp(bottom, 0, ui.screen.height);
-            shapes.add(frame, geometry, fill, outline, 1.0);
+            shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
             if (names && (x2 - x1) > 50 && (y2 - y1) > 14)
-                mapLabels.add(new MapLabel(Component.literal(area.name()), (x1 + x2) / 2, y1 + 3, labelColor));
+                mapLabels.add(new MapLabel(area.name(), (x1 + x2) / 2, y1 + 9, labelColor, chosen));
         }
         shapes.submit(g);
     }
@@ -152,40 +154,39 @@ final class MapOverlays extends UiPart {
         };
     }
 
-    void renderBounds(GuiGraphicsExtractor g, MapBridge.Frame frame) {
+    void renderBounds(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY) {
         SelectionBounds b = ui.state.bounds();
-        if (ui.state.geometry() instanceof PolygonGeometry polygon) {
-            GeometryScreenRenderer.draw(g, frame, polygon, ui.screen.width, ui.screen.height, 0x4059E3CE, ACCENT, 2.0);
-            for (int i = 0; i < polygon.vertices().size(); i++) {
-                GridPoint point = polygon.vertices().get(i);
-                double px = frame.screenX(point.x()), py = frame.screenY(point.z());
-                if (px < -5 || px > ui.screen.width + 5 || py < -5 || py > ui.screen.height + 5) continue;
-                int x = (int) Math.floor(px), y = (int) Math.floor(py);
-                marker(g, x, y, 3, vertexColor(i, ACCENT));
-            }
-        }
+        AreaGeometry geometry = ui.state.geometry();
+        boolean polygon = geometry instanceof PolygonGeometry;
         double left = frame.screenX(b.minX()), top = frame.screenY(b.minZ());
         double right = frame.screenX((long) b.maxX() + 1), bottom = frame.screenY((long) b.maxZ() + 1);
         int x1 = clamp(left, 0, ui.screen.width), y1 = clamp(top, 0, ui.screen.height);
         int x2 = clamp(right, 0, ui.screen.width), y2 = clamp(bottom, 0, ui.screen.height);
-        if (!(ui.state.geometry() instanceof PolygonGeometry)) {
-            GeometryScreenRenderer.draw(
-                    g, frame, ui.state.geometry(), ui.screen.width, ui.screen.height, 0x2459E3CE, ACCENT, 1.0);
-        }
+        GeometryScreenRenderer.Batch shape =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        shape.add(frame, geometry, SELECTION_FILL, 0, 0);
+        selectionOutline(shape, frame, geometry);
+        shape.submit(g);
         if (left < ui.screen.width && right > 0 && top < ui.screen.height && bottom > 0 && x1 == x2 && y1 == y2) {
             int markerX = clamp((left + right) / 2, 0, ui.screen.width - 1);
             int markerY = clamp((top + bottom) / 2, 0, ui.screen.height - 1);
-            g.fill(markerX, markerY, markerX + 1, markerY + 1, ACCENT);
+            g.fill(markerX, markerY, markerX + 1, markerY + 1, Skin.GOLD);
         }
-        if (!(ui.state.geometry() instanceof PolygonGeometry) && x1 < x2 && y1 < y2) {
-            label(g, ui.tr("width", b.width()), (x1 + x2) / 2, Math.max(2, y1 + 3));
-            label(g, ui.tr("length", b.length()), Math.min(ui.screen.width - 60, x2 - 36), (y1 + y2) / 2);
+        if (polygon) renderVertices(g, frame, geometry.vertices(), mouseX, mouseY);
+        else {
+            renderHandles(g, frame, b, mouseX, mouseY);
+            if (x1 < x2 && y1 < y2) renderSizes(g, b, x1, y1, x2, y2);
         }
-        if (!(ui.state.geometry() instanceof PolygonGeometry)) renderHandles(g, frame, b);
         Area editing = ui.areasWindow.editedArea();
-        // Above the frame; with no room there, below the width label instead of over it.
+        // Above the frame and its size; with no room there, below them.
         if (editing != null && x1 < x2 && y1 < y2)
-            label(g, ui.tr("editing_area", editing.name()), (x1 + x2) / 2, y1 >= 16 ? y1 - 14 : y1 + 16, Theme.WARNING);
+            mapLabel(
+                    g,
+                    ui.tr("editing_area", editing.name()).getString(),
+                    (x1 + x2) / 2,
+                    y1 >= 36 ? y1 - 29 : y1 + 30,
+                    Skin.GOLD,
+                    false);
         if (ui.selected != null) {
             g.enableScissor(0, 0, ui.screen.width, ui.screen.height);
             // Xaero draws the icon above its point, 30 (43 for longer symbols) by 43 units, in window pixels scaled
@@ -202,9 +203,50 @@ final class MapOverlays extends UiPart {
                 int iconTop = (int) Math.floor(py - 42 * unit) - 1, iconBottom = (int) Math.ceil(py + unit) + 1;
                 if (iconRight < 0 || iconLeft > ui.screen.width || iconBottom < 0 || iconTop > ui.screen.height)
                     continue;
-                g.outline(iconLeft, iconTop, iconRight - iconLeft, iconBottom - iconTop, Theme.WARNING);
+                g.outline(iconLeft, iconTop, iconRight - iconLeft, iconBottom - iconTop, Skin.GOLD);
             }
             g.disableScissor();
+        }
+    }
+
+    /** The sides of the selection: a dark line with gold dashes on it. */
+    static void selectionOutline(GeometryScreenRenderer.Batch batch, MapBridge.Frame frame, AreaGeometry geometry) {
+        List<GridPoint> corners = geometry.vertices();
+        for (int i = 0; i < corners.size(); i++)
+            batch.line(
+                    batch.project(corners.get(i), frame),
+                    batch.project(corners.get((i + 1) % corners.size()), frame),
+                    1.5,
+                    0xFF141014);
+        // Over all the dark sides, so that no side covers the dashes of the one before at their corner.
+        for (int i = 0; i < corners.size(); i++)
+            batch.dashed(
+                    batch.project(corners.get(i), frame),
+                    batch.project(corners.get((i + 1) % corners.size()), frame),
+                    0.5,
+                    6,
+                    4,
+                    0,
+                    Skin.GOLD);
+    }
+
+    /** The width above the top side and the length beside the right one; inside the frame with no room outside. */
+    private void renderSizes(GuiGraphicsExtractor g, SelectionBounds b, int x1, int y1, int x2, int y2) {
+        String width = SelectionDialogs.formatNumber(b.width()), length = SelectionDialogs.formatNumber(b.length());
+        Skin.edgeLabel(g, ui.mc.font, width, (x1 + x2) / 2, y1 >= 21 ? y1 - 14 : y1 + 14);
+        int side = Skin.edgeLabelWidth(ui.mc.font, length);
+        int x = x2 + 8 + side <= ui.screen.width ? x2 + 8 + side / 2 : x2 - 8 - (side + 1) / 2;
+        Skin.edgeLabel(g, ui.mc.font, length, x, (y1 + y2) / 2);
+    }
+
+    private void renderVertices(
+            GuiGraphicsExtractor g, MapBridge.Frame frame, List<GridPoint> vertices, double mouseX, double mouseY) {
+        int hovered = ui.polygonTool.hitVertex(frame, vertices, mouseX, mouseY);
+        for (int i = 0; i < vertices.size(); i++) {
+            double px = frame.screenX(vertices.get(i).x()),
+                    py = frame.screenY(vertices.get(i).z());
+            if (px < -5 || px > ui.screen.width + 5 || py < -5 || py > ui.screen.height + 5) continue;
+            handle(g, (int) Math.floor(px), (int) Math.floor(py), i == hovered, vertexColor(i, Skin.GOLD));
         }
     }
 
@@ -232,38 +274,39 @@ final class MapOverlays extends UiPart {
         return (int) Math.max(min, Math.min(max, Math.floor(value)));
     }
 
-    void label(GuiGraphicsExtractor g, Component text, int x, int y) {
-        label(g, text, x, y, ACCENT);
+    /** A name on the map, kept inside the screen. */
+    void mapLabel(GuiGraphicsExtractor g, String text, int x, int y, int color, boolean chosen) {
+        int half = ui.mc.font.width(text) / 2 + 4;
+        x = Math.max(half, Math.min(ui.screen.width - half, x));
+        Skin.mapLabel(g, ui.mc.font, text, x, y, color, chosen);
     }
 
-    void label(GuiGraphicsExtractor g, Component text, int x, int y, int color) {
-        int w = ui.mc.font.width(text);
-        x = Math.max(w / 2 + 2, Math.min(ui.screen.width - w / 2 - 2, x));
-        g.fill(x - w / 2 - 2, y - 1, x + (w + 1) / 2 + 2, y + 10, 0xB0101820);
-        g.centeredText(ui.mc.font, text, x, y, color);
-    }
-
-    private void renderHandles(GuiGraphicsExtractor g, MapBridge.Frame frame, SelectionBounds b) {
+    /** The eight places that resize the rectangle; the one dragged or under the pointer is larger. */
+    private void renderHandles(
+            GuiGraphicsExtractor g, MapBridge.Frame frame, SelectionBounds b, double mouseX, double mouseY) {
         double left = frame.screenX(b.minX()), right = frame.screenX((long) b.maxX() + 1);
         double top = frame.screenY(b.minZ()), bottom = frame.screenY((long) b.maxZ() + 1);
-        int[][] points = {
-            {(int) left, (int) top},
-            {(int) ((left + right) / 2), (int) top},
-            {(int) right, (int) top},
-            {(int) left, (int) ((top + bottom) / 2)},
-            {(int) right, (int) ((top + bottom) / 2)},
-            {(int) left, (int) bottom},
-            {(int) ((left + right) / 2), (int) bottom},
-            {(int) right, (int) bottom}
-        };
-        for (int[] p : points)
-            if (p[0] >= -5 && p[0] <= ui.screen.width + 5 && p[1] >= -5 && p[1] <= ui.screen.height + 5)
-                marker(g, p[0], p[1], 3, ACCENT);
+        MapGesture.Handle hovered =
+                ui.gesture instanceof MapGesture.Drag drag ? drag.handle : ui.hitHandle(frame, mouseX, mouseY);
+        for (MapGesture.Handle handle : MapGesture.Handle.values()) {
+            if (handle == MapGesture.Handle.MOVE) continue;
+            int x = (int) (handle.x < 0 ? left : handle.x > 0 ? right : (left + right) / 2);
+            int y = (int) (handle.z < 0 ? top : handle.z > 0 ? bottom : (top + bottom) / 2);
+            if (x >= -5 && x <= ui.screen.width + 5 && y >= -5 && y <= ui.screen.height + 5)
+                handle(g, x, y, handle == hovered, Skin.GOLD);
+        }
     }
 
-    /** A vertex, handle or ruler point: a dark square in a colored frame. */
-    static void marker(GuiGraphicsExtractor g, int x, int y, int radius, int color) {
-        g.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, Theme.MARKER);
+    /** A handle of the selection: a dark square, 7 wide or 9 when hovered, in a colored frame. */
+    private static void handle(GuiGraphicsExtractor g, int x, int y, boolean hovered, int color) {
+        int radius = hovered ? 4 : 3;
+        g.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, 0xFF2B2B31);
         g.outline(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, color);
+    }
+
+    /** A knot of the contour rope or a point of the ruler: a colored square with a dark edge. */
+    static void knot(GuiGraphicsExtractor g, int x, int y, int radius, int color) {
+        g.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, 0xFF2A1A0E);
+        g.fill(x - radius + 2, y - radius + 2, x + radius - 1, y + radius - 1, color);
     }
 }

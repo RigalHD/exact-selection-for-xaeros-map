@@ -760,14 +760,16 @@ public final class ExactSelectionController {
             g.nextStratum();
             mapOverlays.renderSavedAreas(g, frame, mapLabels);
             if (polygonTool.mode && !polygonTool.draft.isEmpty()) polygonTool.renderDraft(g, frame, mouseX, mouseY);
-            if (state.bounds() != null && polygonTool.draft.isEmpty()) mapOverlays.renderBounds(g, frame);
+            if (state.bounds() != null && polygonTool.draft.isEmpty())
+                mapOverlays.renderBounds(g, frame, mouseX, mouseY);
         }
         if (!enabled() && areaStore.state().showOnMap()) {
             g.nextStratum();
             mapOverlays.renderSavedAreas(g, frame, mapLabels);
         }
         g.nextStratum();
-        for (MapLabel entry : mapLabels) mapOverlays.label(g, entry.text(), entry.x(), entry.y(), entry.color());
+        for (MapLabel entry : mapLabels)
+            mapOverlays.mapLabel(g, entry.text(), entry.x(), entry.y(), entry.color(), entry.chosen());
         g.nextStratum();
         // Above area names, so the measurement stays readable over saved areas.
         if (enabled() && rulerTool.mode) {
@@ -821,7 +823,7 @@ public final class ExactSelectionController {
                     selectionPanel.rulerButton,
                     !selectionPanel.rulerButton.active
                             ? Theme.ICON_DISABLED
-                            : rulerTool.mode ? RulerTool.COLOR : Theme.ICON);
+                            : rulerTool.mode ? Theme.WARNING : Theme.ICON);
         if (areasWindow.areaShow.visible) PixelIcons.renderIcon(g, PixelIcons.TARGET, areasWindow.areaShow, Theme.ICON);
         for (Button copy : List.of(
                 selectionPanel.copyCoordinates,

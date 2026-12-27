@@ -51,53 +51,6 @@ public final class GeometryScreenRenderer {
         batch.submit(state);
     }
 
-    public static void drawPolyline(
-            GuiGraphicsExtractor graphics,
-            MapBridge.Frame frame,
-            List<GridPoint> points,
-            GridPoint cursor,
-            int width,
-            int height,
-            int color) {
-        drawPolyline(renderState(graphics), graphics.pose(), frame, points, cursor, width, height, color);
-    }
-
-    static void drawPolyline(
-            GuiRenderState state,
-            Matrix3x2fc transform,
-            MapBridge.Frame frame,
-            List<GridPoint> points,
-            GridPoint cursor,
-            int width,
-            int height,
-            int color) {
-        if (points.isEmpty() || color >>> 24 == 0) return;
-        Batch batch = new Batch(transform, width, height);
-        for (int i = 0; i < points.size() - 1 + (cursor == null ? 0 : 1); i++) {
-            GridPoint start = points.get(i % points.size());
-            GridPoint end = i < points.size() - 1 ? points.get(i + 1) : cursor;
-            if (end == null) break;
-            batch.line(batch.project(start, frame), batch.project(end, frame), 0.75, color);
-        }
-        batch.submit(state);
-    }
-
-    /** A smoothed line between two screen points, as wide as a contour line. */
-    public static void drawSegment(
-            GuiGraphicsExtractor graphics,
-            double x1,
-            double y1,
-            double x2,
-            double y2,
-            int width,
-            int height,
-            int color) {
-        if (color >>> 24 == 0) return;
-        Batch batch = new Batch(graphics.pose(), width, height);
-        batch.line(batch.transform(x1, y1), batch.transform(x2, y2), 0.75, color);
-        batch.submit(graphics);
-    }
-
     /** One physical pixel in GUI units: the outline fades out over it so diagonal sides do not show steps. */
     private static double fringe() {
         Minecraft mc = Minecraft.getInstance();
@@ -167,6 +120,30 @@ public final class GeometryScreenRenderer {
                 // A side inside the screen needs no clipping, which is the slow part.
                 if (inside) stroke(x1, y1, x2, y2, outlineWidth / 2.0, outlineColor);
                 else line(new Point(x1, y1), new Point(x2, y2), outlineWidth / 2.0, outlineColor);
+            }
+        }
+
+        /**
+         * A dashed line: dashes {@code on} long and gaps {@code off} long, starting {@code phase} into the pattern at
+         * {@code start}. Only the part on screen is cut into dashes, as a side can be millions of units long.
+         */
+        void dashed(Point start, Point end, double half, double on, double off, double phase, int color) {
+            Point[] clipped = ScreenGeometry.clipSegment(start, end, viewport());
+            if (clipped == null) return;
+            double dx = clipped[1].x() - clipped[0].x(), dy = clipped[1].y() - clipped[0].y();
+            double length = Math.hypot(dx, dy), period = on + off;
+            // Counted from the real start, so the dashes stay put while the map moves under the screen's edge.
+            double skipped = phase + Math.hypot(clipped[0].x() - start.x(), clipped[0].y() - start.y());
+            for (double at = -(skipped % period); at < length; at += period) {
+                double from = Math.max(0, at), to = Math.min(length, at + on);
+                if (to - from < 0.01) continue;
+                stroke(
+                        clipped[0].x() + dx * from / length,
+                        clipped[0].y() + dy * from / length,
+                        clipped[0].x() + dx * to / length,
+                        clipped[0].y() + dy * to / length,
+                        half,
+                        color);
             }
         }
 

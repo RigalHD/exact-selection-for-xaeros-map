@@ -6,6 +6,8 @@
 
 ### Changed
 
+- A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.
+
 ### Removed
 
 ## 1.4.0.1+26.3

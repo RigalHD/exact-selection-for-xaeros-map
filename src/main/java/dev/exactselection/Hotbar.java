@@ -254,6 +254,7 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.IMPORT) return ui.tr("tool_exchange");
         if (ui.dialog == Dialog.AREAS) return ui.tr("areas_window");
         if (ui.dialog == Dialog.GROUP) return ui.tr("group_title");
+        if (ui.dialog == Dialog.WAYPOINTS) return ui.tr("tool_waypoints");
         if (ui.dialog == Dialog.AREA_NAME)
             return ui.tr(ui.newAreaWindow.routeToSave != null ? "route_new_title" : "area_new_title");
         if (ui.rulerTool.mode) return ui.tr("tool_ruler");
@@ -270,6 +271,10 @@ final class Hotbar extends UiPart {
                     ? List.of(hint(cap("cap_wheel"), "hint_fill"), hint("Del", "hint_delete"))
                     : List.of(hint("Shift", "hint_range"), hint("Ctrl", "hint_one_more"));
         if (ui.dialog == Dialog.AREA_NAME) return List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"));
+        if (ui.dialog == Dialog.WAYPOINTS)
+            return ui.waypointsWindow.renaming
+                    ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))
+                    : List.of(hint("Ctrl+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
         if (ui.dialog != Dialog.NONE) return List.of(hint("Esc", "hint_close"));
         if (ui.rulerTool.mode)
             return ui.rulerTool.pointA == null

@@ -92,15 +92,16 @@ final class WindowChecks {
         try {
             press(controller, "pointsButton");
             checkLayout(controller);
+            Set<?> chosen = (Set<?>) get(controller, "chosenPoints");
+            require(chosen.isEmpty(), "Opening all waypoints selected the entire set");
             require(
-                    ((Set<?>) get(controller, "chosenPoints")).isEmpty(),
-                    "Opening all waypoints selected the entire set");
-            require(
-                    !((Button) get(controller, "confirm")).active,
+                    !((Button) get(controller, "pointDelete")).active,
                     "Entire set can be deleted without explicit selection");
-            int[] rect = dialogRect(controller);
-            controller.mouseClicked(left(rect[0] + 20, rect[1] + 85, 0), false);
-            enter(controller, map, 8, "Renamed");
+            require(
+                    !((Button) get(controller, "scopeSelection")).active,
+                    "The frame's waypoints are offered without a frame");
+            clickRow(controller, 0, 0);
+            rename(controller, map, "Renamed");
             require(
                     access.points.get(0).name().equals("Renamed")
                             && access.points.get(1).name().equals("Second")
@@ -108,23 +109,56 @@ final class WindowChecks {
                     "Waypoint rename changed unselected points or closed the window");
             key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
             require(access.points.get(0).name().equals("First"), "Waypoint rename undo failed");
-            press(controller, "pointRecolor");
-            checkLayout(controller);
-            rect = dialogRect(controller);
-            controller.mouseClicked(
-                    left((Integer) call(controller, "swatchX", rect[0], rect[2], 2) + 2, rect[1] + 36, 0), false);
+            clickDye(controller, 2);
             require(
                     access.points.get(0).color() == 2
                             && access.points.get(1).color() == 0
                             && window(controller).equals("WAYPOINTS"),
-                    "Waypoint palette did not edit only checked rows");
+                    "Waypoint dyes did not edit only the chosen rows");
+            press(controller, "pointHide");
+            require(
+                    access.points.get(0).disabled() && !access.points.get(1).disabled(),
+                    "Hide did not switch off the chosen waypoint alone");
+            require(
+                    ((Button) get(controller, "pointHide"))
+                            .getMessage()
+                            .getString()
+                            .contains("button_show"),
+                    "A hidden waypoint does not offer to be shown");
+            press(controller, "pointHide");
+            require(!access.points.get(0).disabled(), "Show did not switch the waypoint back on");
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
+            require(access.points.get(0).disabled(), "Showing cannot be undone");
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL);
+            require(!access.points.get(0).disabled(), "Hiding cannot be undone");
+            // F2 opens the name field in place of the buttons, and Esc only closes it.
+            key(controller, InputConstants.KEY_F2, 0);
+            controller.updateVisibility();
+            require(
+                    text(controller, 8).visible && !((Button) get(controller, "pointDelete")).visible,
+                    "F2 did not open the name field in place of the buttons");
+            checkLayout(controller);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            controller.updateVisibility();
+            require(
+                    !text(controller, 8).visible && window(controller).equals("WAYPOINTS"),
+                    "Esc did not close the name field alone");
+            clickRow(controller, 2, InputConstants.MOD_SHIFT);
+            require(chosen.size() == 3, "Shift did not choose the range");
+            clickRow(controller, 1, InputConstants.MOD_CONTROL);
+            require(chosen.size() == 2, "Ctrl did not toggle one row");
+            clickRow(controller, 0, 0);
+            require(chosen.size() == 1, "A plain click did not choose its row alone");
+            key(controller, InputConstants.KEY_A, InputConstants.MOD_CONTROL);
+            require(chosen.size() == 3, "Ctrl+A did not choose every listed waypoint");
+            clickRow(controller, 0, 0);
             access.points.set(0, access.points.get(0).with("External", 2));
-            enter(controller, map, 8, "Stale attempt");
+            rename(controller, map, "Stale attempt");
             require(
                     access.points.get(0).name().equals("External")
                             && get(controller, "message").toString().contains("changed"),
                     "Stale waypoint edit was not rejected");
-            press(controller, "confirm");
+            key(controller, InputConstants.KEY_DELETE, 0);
             require(
                     access.points.size() == 2 && window(controller).equals("WAYPOINTS"),
                     "Waypoint delete did not retain the management window");
@@ -133,24 +167,19 @@ final class WindowChecks {
             require(
                     ((List<?>) call(controller, "filteredPoints")).size() == 3,
                     "The window's list did not follow the undone deletion");
-            press(controller, "cancel");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            require(window(controller).equals("NONE"), "Esc did not close the waypoint window");
             selection.set(new SelectionBounds(-1, -1, 15, 15));
             call(controller, "updateSelection");
             call(controller, "updateVisibility");
             press(controller, "pointsButton");
-            require(
-                    ((Set<?>) get(controller, "chosenPoints")).size() == 2,
-                    "Opening selection did not select its two waypoints");
-            press(controller, "pointScope");
-            require(
-                    ((Set<?>) get(controller, "chosenPoints")).size() == 2,
-                    "Entire-set switch unexpectedly selected more points");
-            press(controller, "pointScope");
-            require(
-                    ((Set<?>) get(controller, "chosenPoints")).size() == 2,
-                    "Selection scope did not select the contained points");
+            require(chosen.size() == 2, "Opening selection did not select its two waypoints");
+            press(controller, "scopeAll");
+            require(chosen.size() == 2, "Entire-set switch unexpectedly selected more points");
+            press(controller, "scopeSelection");
+            require(chosen.size() == 2, "Selection scope did not select the contained points");
             text(controller, 6).setValue("Second");
-            enter(controller, map, 8, "Filtered");
+            rename(controller, map, "Filtered");
             require(
                     access.points.stream()
                                             .filter(p -> p.name().equals("Filtered"))
@@ -165,14 +194,10 @@ final class WindowChecks {
                 map.height = size[1];
                 controller.init();
                 checkLayout(controller);
-                press(controller, "pointRecolor");
-                checkLayout(controller);
-                key(controller, InputConstants.KEY_ESCAPE, 0);
-                require(!window(controller).equals("COLOR"), "Esc did not close the color window");
             }
-            press(controller, "cancel");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             System.out.println(
-                    "PASS: safe entire-set waypoint management, rename/color/delete, undo, stale snapshot guards, scope and responsive layouts");
+                    "PASS: safe waypoint management, row choice, rename/color/hide/delete, undo, stale snapshot guards and scope");
         } finally {
             @SuppressWarnings("unchecked")
             List<AbstractWidget> added = (List<AbstractWidget>) get(controller, "widgets");
@@ -180,6 +205,28 @@ final class WindowChecks {
             map.width = 640;
             map.height = 360;
         }
+    }
+
+    private static void clickRow(ExactSelectionController controller, int index, int modifiers) throws Exception {
+        controller.updateVisibility();
+        Rect row = controller.waypointsWindow.rowRect(index);
+        controller.mouseClicked(left(row.x() + 30, row.y() + 5, modifiers), false);
+        controller.mouseReleased(left(row.x() + 30, row.y() + 5, modifiers));
+        controller.updateVisibility();
+    }
+
+    private static void clickDye(ExactSelectionController controller, int color) throws Exception {
+        Rect dye = controller.waypointsWindow.dyeRect(color);
+        controller.mouseClicked(left(dye.x() + 4, dye.y() + 4, 0), false);
+        controller.mouseReleased(left(dye.x() + 4, dye.y() + 4, 0));
+        controller.updateVisibility();
+    }
+
+    /** The Name button, the typed name, Enter. */
+    private static void rename(ExactSelectionController controller, GuiMap map, String name) throws Exception {
+        press(controller, "pointRename");
+        enter(controller, map, 8, name);
+        controller.updateVisibility();
     }
 
     static void checkWaypointRows(ExactSelectionController controller) throws Exception {
@@ -193,19 +240,22 @@ final class WindowChecks {
         Set<?> chosen = (Set<?>) get(controller, "chosenPoints");
         chosen.clear();
         try {
-            // 640x360: dialog at (40, 15), 330 high, 12 visible rows starting at y + 81.
-            controller.mouseClicked(left(60, 15 + 81 + 11 * 14 + 5, 0), false);
+            WaypointsWindow window = controller.waypointsWindow;
+            int rows = window.rows();
+            require(rows >= 3 && rows <= 10 && window.rowRect(rows) == null, "The list shows " + rows + " rows");
+            Rect last = window.rowRect(rows - 1), first = window.rowRect(0);
+            controller.mouseClicked(left(last.x() + 30, last.bottom() - 1, 0), false);
             require(
-                    chosen.size() == 1 && chosen.contains(points.get(11).identity()),
+                    chosen.size() == 1 && chosen.contains(points.get(rows - 1).identity()),
                     "Last visible waypoint row is not clickable");
-            controller.mouseClicked(left(60, 15 + 81 + 12 * 14 + 1, 0), false);
-            require(chosen.size() == 1, "Clicking below the waypoint list toggled a hidden row");
-            // 30 rows, 12 visible: the scrollbar sits at x + w - 17 .. x + w - 7 = 583..593 beside the rows.
-            controller.mouseClicked(left(588, 15 + 81 + 12 * 14 - 1, 0), false);
+            controller.mouseClicked(left(last.x() + 30, last.bottom() + 4, 0), false);
+            require(chosen.size() == 1, "Clicking below the waypoint list chose a hidden row");
+            // The scrollbar stands beside the rows.
+            controller.mouseClicked(left(last.right() + 8, last.bottom() - 1, 0), false);
             require(
-                    (Integer) get(controller, "modalScroll") == 18 && chosen.size() == 1,
-                    "Clicking the bottom of the scrollbar did not scroll to the end (or toggled a row)");
-            controller.mouseReleased(left(588, 15 + 81, 0));
+                    (Integer) get(controller, "modalScroll") == 30 - rows && chosen.size() == 1,
+                    "Clicking the bottom of the scrollbar did not scroll to the end (or chose a row)");
+            controller.mouseReleased(left(first.right() + 8, first.y(), 0));
             require(
                     (Integer) get(controller, "modalScroll") == 0 && !(Boolean) get(controller, "scrollbarDragging"),
                     "Dragging the scrollbar thumb to the top did not scroll back");

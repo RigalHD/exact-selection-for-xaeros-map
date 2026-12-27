@@ -342,26 +342,24 @@ final class SessionChecks {
 
             // Waypoint filter labels survive the widgets being rebuilt on a resize.
             ExactSelectionController resized = toolOn(map, bridge, minecraft, directory, context, true, "filters");
-            call(resized, "cycleVisibilityFilter");
-            call(resized, "cycleColorFilter");
+            set(resized, "waypoints", new UiHarness.FakeWaypoints());
+            set(resized, "context", context);
+            set(resized, "historyContext", context);
+            press(resized, "pointsButton");
+            require(window(resized).equals("WAYPOINTS"), "The waypoint window did not open");
+            resized.waypointsWindow.visibilityFilter = WaypointsWindow.VisibilityFilter.VISIBLE;
+            resized.waypointsWindow.colorFilter = 3;
             set(map, "children", new ArrayList<>());
             resized.init();
             require(
                     ((Button) get(resized, "pointVisibility"))
                             .getMessage()
                             .getString()
-                            .contains("filter_visible"),
+                            .contains("filter_shown"),
                     "The visibility filter label reset on a resize");
             require(
-                    ((Button) get(resized, "pointColor"))
-                                    .getMessage()
-                                    .getString()
-                                    .contains("filter_color")
-                            && !((Button) get(resized, "pointColor"))
-                                    .getMessage()
-                                    .getString()
-                                    .contains("filter_color_all"),
-                    "The color filter label reset on a resize");
+                    ((SkinButton) get(resized, "pointColor")).item == Item.DYE,
+                    "The color filter's dye went missing on a resize");
 
             // Esc closes the exact numbers, and in the Areas window the color popup alone.
             ExactSelectionController closing = toolOn(map, bridge, minecraft, directory, context, true, "closing");

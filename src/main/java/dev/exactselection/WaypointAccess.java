@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import java.io.IOException;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /** Optional Minimap integration stays out of the controller's class signatures. */
 public interface WaypointAccess {
@@ -148,6 +149,11 @@ public interface WaypointAccess {
     void edit(Snapshot snapshot, List<Point> from, List<Point> to) throws IOException;
 
     int colorRgb(int index);
+
+    /** Xaero's name of the color; its number where this Minimap gives none. */
+    default Component colorName(int index) {
+        return Component.literal(Integer.toString(index + 1));
+    }
 
     Snapshot captureSet(Snapshot snapshot);
 

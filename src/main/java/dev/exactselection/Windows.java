@@ -90,8 +90,6 @@ final class Windows extends UiPart {
 
     /** The fields and buttons every window shares. */
     void createWindowWidgets() {
-        ui.confirm = ui.button("confirm", this::confirmDelete);
-        ui.cancel = ui.button("cancel", this::cancelDialog);
         for (DialogField kind : DialogField.values()) {
             EditBox field = new SkinField(ui.mc.font, Component.empty());
             field.setMaxLength(kind.maxLength);
@@ -164,9 +162,5 @@ final class Windows extends UiPart {
         if (open.titleOnLeft()) g.text(ui.mc.font, ui.tr(open.title()), x + 12, y + 12, ACCENT);
         else g.centeredText(ui.mc.font, ui.tr(open.title()), x + w / 2, y + 10, ACCENT);
         open.render(g, r);
-    }
-
-    private void confirmDelete() {
-        if (ui.dialog == Dialog.WAYPOINTS) ui.waypointsWindow.confirmPointDelete();
     }
 }

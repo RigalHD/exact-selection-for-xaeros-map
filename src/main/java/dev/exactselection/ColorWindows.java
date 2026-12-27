@@ -5,7 +5,6 @@ import static dev.exactselection.ExactSelectionController.place;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
-import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -13,17 +12,15 @@ import net.minecraft.client.input.MouseButtonEvent;
 /** The color window with its swatches and the full color picker. */
 final class ColorWindows extends UiPart {
     Button colorHexApply;
-    Dialog colorReturn = Dialog.AREAS;
     /** What the pointer drags in the full color picker while the left button is held. */
     enum PickerDrag {
         NONE,
         SQUARE,
         HUE
     }
-    /** The full color picker: the window it returns to, then its hue, saturation and brightness. */
-    Dialog pickerReturn = Dialog.AREA_NAME;
-
+    /** The full color picker's hue, saturation and brightness. */
     private double pickerHue;
+
     private double pickerSat;
     private double pickerValue;
     PickerDrag pickerDrag = PickerDrag.NONE;
@@ -51,7 +48,7 @@ final class ColorWindows extends UiPart {
 
         @Override
         Dialog returnTo() {
-            return pickerReturn;
+            return Dialog.COLOR;
         }
 
         @Override
@@ -99,15 +96,9 @@ final class ColorWindows extends UiPart {
         }
 
         @Override
-        Dialog returnTo() {
-            return colorReturn;
-        }
-
-        @Override
         void show() {
             // A swatch or Apply chooses the color; Cancel or Esc leaves without one.
-            ui.show(true, ui.modalCancel);
-            if (colorReturn != Dialog.WAYPOINTS) ui.show(true, ui.field(DialogField.HEX), colorHexApply);
+            ui.show(true, ui.modalCancel, ui.field(DialogField.HEX), colorHexApply);
         }
 
         @Override
@@ -139,29 +130,8 @@ final class ColorWindows extends UiPart {
         Area area = ui.rightClickMenu.menuArea();
         ui.rightClickMenu.closeMenu();
         if (area == null || ui.loadFailed) return;
-        colorReturn = Dialog.NONE;
         ui.dialog = Dialog.COLOR;
         ui.setDialogValue(DialogField.HEX, AreaPalette.format(area.color()));
-        ui.message = "";
-        ui.focus(null);
-    }
-
-    void openColorDialog(Dialog returnTo) {
-        if (returnTo == Dialog.AREAS && (ui.areasWindow.selectedAreas().isEmpty() || ui.loadFailed)) return;
-        if (returnTo == Dialog.WAYPOINTS && !ui.waypointsWindow.validatePointSnapshot()) return;
-        if (returnTo == Dialog.WAYPOINTS
-                && ui.waypointsWindow.filteredChosenPoints().isEmpty()) return;
-        colorReturn = returnTo;
-        ui.dialog = Dialog.COLOR;
-        Area area = ui.areasWindow.selectedArea();
-        if (area == null && !ui.areasWindow.selectedAreas().isEmpty())
-            area = ui.areasWindow.selectedAreas().get(0);
-        ui.setDialogValue(
-                DialogField.HEX,
-                AreaPalette.format(
-                        ui.areaEdits.areaDraft.color != null
-                                ? ui.areaEdits.areaDraft.color
-                                : area == null ? AreaPalette.DEFAULT : area.color()));
         ui.message = "";
         ui.focus(null);
     }
@@ -176,30 +146,10 @@ final class ColorWindows extends UiPart {
     }
 
     private void applyColor(int color) {
-        if (colorReturn == Dialog.WAYPOINTS) {
-            ui.waypointsWindow.editPoints(null, color, null);
-            return;
-        }
-        if (colorReturn == Dialog.NONE) {
-            Area area = ui.rightClickMenu.menuArea();
-            ui.dialog = Dialog.NONE;
-            if (area != null) ui.areaEdits.changeArea(area, a -> a.withColor(color));
-            ui.focus(null);
-            return;
-        }
-        if (ui.loadFailed) return;
-        ui.areaEdits.areaDraft.color = color;
-        ui.dialog = Dialog.AREAS;
-        ui.message = "";
+        Area area = ui.rightClickMenu.menuArea();
+        ui.dialog = Dialog.NONE;
+        if (area != null) ui.areaEdits.changeArea(area, a -> a.withColor(color));
         ui.focus(null);
-        ui.areaEdits.stage(ModSettings.Field.COLOR);
-    }
-
-    private int[] paletteColors() {
-        if (colorReturn != Dialog.WAYPOINTS) return AreaPalette.COLORS;
-        int[] colors = new int[WaypointAccess.COLOR_COUNT];
-        for (int i = 0; i < colors.length; i++) colors[i] = ui.waypoints.colorRgb(i);
-        return colors;
     }
 
     /** The dialog's side margin; the swatch grid spans the same width as its fields. */
@@ -248,32 +198,21 @@ final class ColorWindows extends UiPart {
     }
 
     void renderColorDialog(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        List<WaypointAccess.Point> points = ui.waypointsWindow.filteredChosenPoints();
-        int current = colorReturn == Dialog.WAYPOINTS
-                ? points.isEmpty() ? -1 : ui.waypoints.colorRgb(points.get(0).color())
-                : AreaPalette.parse(ui.field(DialogField.HEX).getValue());
-        renderSwatches(g, x, y, w, paletteColors(), current);
-        if (colorReturn != Dialog.WAYPOINTS) {
-            int px = colorPreviewX(x, w);
-            g.fill(px, y + 110, px + 40, y + 128, current < 0 ? 0xFF000000 : 0xFF000000 | current);
-            g.outline(px, y + 110, 40, 18, current < 0 ? Theme.INVALID : -1);
-        }
+        int current = AreaPalette.parse(ui.field(DialogField.HEX).getValue());
+        renderSwatches(g, x, y, w, AreaPalette.COLORS, current);
+        int px = colorPreviewX(x, w);
+        g.fill(px, y + 110, px + 40, y + 128, current < 0 ? 0xFF000000 : 0xFF000000 | current);
+        g.outline(px, y + 110, 40, 18, current < 0 ? Theme.INVALID : -1);
         if (!ui.message.isEmpty())
-            g.text(
-                    ui.mc.font,
-                    ui.mc.font.plainSubstrByWidth(ui.message, w - 24),
-                    x + 12,
-                    y + (colorReturn == Dialog.WAYPOINTS ? 86 : 98),
-                    Theme.WARNING);
+            g.text(ui.mc.font, ui.mc.font.plainSubstrByWidth(ui.message, w - 24), x + 12, y + 98, Theme.WARNING);
     }
 
-    /** Opens the full color picker on {@code color}; Apply hands the color back to {@code returnTo}. */
-    void openPicker(Dialog returnTo, int color) {
+    /** Opens the full color picker on {@code color}; Apply colors the area of the color window with it. */
+    private void openPicker(int color) {
         double[] hsv = AreaPalette.toHsv(color);
         pickerHue = hsv[0];
         pickerSat = hsv[1];
         pickerValue = hsv[2];
-        pickerReturn = returnTo;
         pickerDrag = PickerDrag.NONE;
         ui.dialog = Dialog.PICKER;
         ui.message = "";
@@ -286,16 +225,10 @@ final class ColorWindows extends UiPart {
 
     void applyPicker() {
         int color = pickerColor();
-        ui.dialog = pickerReturn;
         pickerDrag = PickerDrag.NONE;
         ui.setDialogValue(DialogField.HEX, AreaPalette.format(color));
         // The color window applies a choice at once, like a swatch.
-        if (pickerReturn == Dialog.COLOR) {
-            applyColor(color);
-            return;
-        }
-        ui.newAreaWindow.useColor(color);
-        ui.focus(null);
+        applyColor(color);
     }
 
     /** Saturation and brightness: {x, y, width, height}; the hue bar stands to its right. */
@@ -352,18 +285,13 @@ final class ColorWindows extends UiPart {
 
     void clickColorDialog(MouseButtonEvent event, int x, int y, int w, int h) {
         int px = colorPreviewX(x, w);
-        if (colorReturn != Dialog.WAYPOINTS
-                && event.x() >= px
-                && event.x() < px + 40
-                && event.y() >= y + 110
-                && event.y() < y + 128) {
+        if (event.x() >= px && event.x() < px + 40 && event.y() >= y + 110 && event.y() < y + 128) {
             int typed = AreaPalette.parse(ui.field(DialogField.HEX).getValue());
-            openPicker(Dialog.COLOR, typed < 0 ? AreaPalette.DEFAULT : typed);
+            openPicker(typed < 0 ? AreaPalette.DEFAULT : typed);
             return;
         }
-        int[] colors = paletteColors();
-        int i = swatchAt(x, y, w, colors.length, event.x(), event.y());
-        if (i >= 0) applyColor(colorReturn == Dialog.WAYPOINTS ? i : colors[i]);
+        int i = swatchAt(x, y, w, AreaPalette.COLORS.length, event.x(), event.y());
+        if (i >= 0) applyColor(AreaPalette.COLORS[i]);
     }
 
     void clickPicker(MouseButtonEvent event, int x, int y, int w, int h) {

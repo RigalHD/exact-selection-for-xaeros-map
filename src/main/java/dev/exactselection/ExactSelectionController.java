@@ -113,7 +113,6 @@ public final class ExactSelectionController {
     /** One field for each {@link DialogField}, in its order. */
     final EditBox[] dialogFields = new EditBox[DialogField.values().length];
 
-    Button confirm, cancel;
     SkinButton modalApply;
 
     Button modalCancel;
@@ -786,6 +785,7 @@ public final class ExactSelectionController {
             if (dialog == Dialog.AREA_NAME) newAreaWindow.renderPreview(g, frame, mapLabels);
             else if (state.bounds() != null && polygonTool.draft.isEmpty())
                 mapOverlays.renderBounds(g, frame, mouseX, mouseY);
+            mapOverlays.renderBanners(g, frame);
         }
         if (!enabled() && areaStore.state().showOnMap()) {
             g.nextStratum();

@@ -12,8 +12,12 @@ import net.minecraft.network.chat.Component;
  * further.
  */
 final class Dropdown extends UiPart {
-    /** One line of the list: its icon (or none), its text and what choosing it does. */
-    record Choice(Item icon, Component text, Runnable run) {}
+    /** One line of the list: its icon (or none), its text and what choosing it does; {@code rgb} colors a dye. */
+    record Choice(Item icon, Component text, Runnable run, int rgb) {
+        Choice(Item icon, Component text, Runnable run) {
+            this(icon, text, run, Item.BANNER_COLOR);
+        }
+    }
 
     private static final int ROW = 19, MOST = 8;
 
@@ -129,7 +133,7 @@ final class Dropdown extends UiPart {
             Skin.row(g, r.x() + 1, y, width, ROW, i == current, hovered || i == lit);
             int x = r.x() + 5;
             if (choice.icon() != null) {
-                choice.icon().draw(g, x, y + 1);
+                choice.icon().draw(g, x, y + 1, Item.SIZE, choice.rgb(), 1);
                 x += 20;
             }
             g.text(

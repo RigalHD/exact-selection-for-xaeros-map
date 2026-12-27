@@ -1139,62 +1139,63 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("49_points_button");
         press("pointsButton");
         check(ui.dialog == Dialog.WAYPOINTS, "the waypoint window opens");
-        shot("50_points");
-        int[] r = rect();
-        System.out.println(
-                "E2E: rows " + ui.waypointsWindow.filteredPoints().size() + " pending " + ui.waypointsWindow.pending);
         check(
-                ui.waypointsWindow.chosenPoints.size() == 1 && w("confirm").active,
-                "a waypoint in the selection opens checked");
-        click(r[0] + 60, r[1] + 88);
-        check(ui.waypointsWindow.chosenPoints.isEmpty() && !w("confirm").active, "a row click unchecks it");
-        shot("50b_unchecked");
-        click(r[0] + 60, r[1] + 88);
-        check(ui.waypointsWindow.chosenPoints.size() == 1 && w("confirm").active, "another click checks it again");
+                ui.waypointsWindow.chosenPoints.size() == 1 && w("pointDelete").active,
+                "a waypoint in the selection opens chosen");
+        shot("50_points");
+        WaypointsWindow window = ui.waypointsWindow;
+        cmd(InputConstants.KEY_A);
+        check(window.chosenPoints.size() == window.filteredPoints().size(), "Ctrl+A chooses the list");
+        click(window.rowRect(0));
+        check(window.chosenPoints.size() == 1, "a click chooses its row alone");
+        press("pointRename");
         EditBox rename = ui.field(ExactSelectionController.DialogField.RENAME);
-        clickWidget(rename);
-        typeInto(rename, "Renamed point");
-        check(w("pointRename").active, "typing enables Rename");
+        check(rename.visible && ui.screen.getFocused() == rename, "Name opens its field in the row of the buttons");
+        shot("50b_renaming");
+        cmd(InputConstants.KEY_A);
+        in.typeChars("Renamed point");
         key(InputConstants.KEY_RETURN);
         check(points().stream().anyMatch(p -> p.name().equals("Renamed point")), "Enter renames the real waypoint");
+        check(!rename.visible && w("pointRename").visible, "the buttons come back");
         shot("51_renamed");
-        press("pointRecolor");
-        check(ui.dialog == Dialog.COLOR, "Color opens for waypoints");
-        shot("52_point_color");
-        clickSwatch(3, WaypointAccess.COLOR_COUNT);
-        check(ui.dialog == Dialog.WAYPOINTS, "a color returns to the waypoints");
+        click(window.dyeRect(3));
+        check(ui.dialog == Dialog.WAYPOINTS, "a dye keeps the window");
         check(points().stream().anyMatch(p -> p.color() == 3), "the real waypoint has the color");
+        press("pointHide");
+        check(points().stream().anyMatch(WaypointAccess.Point::disabled), "Hide switches the real waypoint off");
+        shot("52_point_hidden");
+        press("pointHide");
+        check(points().stream().noneMatch(WaypointAccess.Point::disabled), "Show switches it on again");
         press("pointVisibility");
+        choose(2);
+        check(window.filteredPoints().isEmpty(), "the list of hidden waypoints is empty");
         press("pointVisibility");
-        press("pointVisibility");
+        choose(0);
         press("pointColor");
-        for (int i = 0; i < 16; i++) press("pointColor");
-        press("confirm");
+        shot("52b_color_list");
+        choose(1);
+        check(window.filteredPoints().size() == 1, "the color filter keeps the waypoint of that color");
+        press("pointColor");
+        choose(0);
+        key(InputConstants.KEY_DELETE);
         System.out.println("E2E: after delete window=" + ui.dialog + " message=" + ui.message);
         check(points().size() == before, "Delete removes the real waypoint");
         shot("53_deleted");
         cmd(InputConstants.KEY_Z);
         check(points().size() == before + 1, "undo restores it (restore)");
-        check(ui.waypointsWindow.filteredPoints().size() == 1, "the window's list shows the restored waypoint");
-        check(
-                ui.waypointsWindow.chosenPoints.isEmpty() && !w("confirm").active,
-                "the restored waypoint comes back unchecked");
+        check(window.filteredPoints().size() == 1, "the window's list shows the restored waypoint");
+        check(window.chosenPoints.isEmpty() && !w("pointDelete").active, "the restored waypoint comes back unchosen");
         shot("54_restored");
-        if (ui.dialog != Dialog.NONE) press(ui.dialog == Dialog.WAYPOINTS ? "cancel" : "modalCancel");
+        if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
         cmdShift(InputConstants.KEY_Z);
         check(points().size() == before, "redo deletes it again");
         press("pointsButton");
         check(ui.dialog == Dialog.WAYPOINTS, "the window opens again");
         cmd(InputConstants.KEY_Z);
-        check(
-                points().size() == before + 1
-                        && ui.waypointsWindow.filteredPoints().size() == 1,
-                "undo inside the window shows it");
+        check(points().size() == before + 1 && window.filteredPoints().size() == 1, "undo inside the window shows it");
         cmdShift(InputConstants.KEY_Z);
-        check(
-                points().size() == before && ui.waypointsWindow.filteredPoints().isEmpty(),
-                "redo inside the window hides it");
-        press("cancel");
+        check(points().size() == before && window.filteredPoints().isEmpty(), "redo inside the window hides it");
+        key(InputConstants.KEY_ESCAPE);
     }
 
     void export() throws Exception {

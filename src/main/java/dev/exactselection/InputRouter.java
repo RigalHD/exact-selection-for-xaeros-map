@@ -335,9 +335,8 @@ final class InputRouter extends UiPart {
             ui.groupsWindow.commitName();
             ui.focus(null);
         } else if (ui.dialog == Dialog.COLOR && field == ui.field(DialogField.HEX)) ui.colorWindows.applyHexColor();
-        else if (ui.dialog == Dialog.WAYPOINTS
-                && field == ui.field(DialogField.RENAME)
-                && ui.waypointsWindow.pointRename.active) ui.waypointsWindow.renamePoints();
+        else if (ui.dialog == Dialog.WAYPOINTS && field == ui.field(DialogField.RENAME) && ui.waypointsWindow.renaming)
+            ui.waypointsWindow.renamePoints();
     }
 
     boolean charTyped(CharacterEvent event) {

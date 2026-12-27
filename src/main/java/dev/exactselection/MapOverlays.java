@@ -7,9 +7,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import xaero.map.WorldMap;
-import xaero.map.common.config.option.WorldMapProfiledConfigOptions;
 
 /** What the tool draws over the map: saved areas with their names, and the current selection with its handles. */
 final class MapOverlays extends UiPart {
@@ -203,6 +203,32 @@ final class MapOverlays extends UiPart {
         };
     }
 
+    /**
+     * The waypoints inside the selection as banners over their points; with the waypoint window open the chosen
+     * ones, inside the frame or not, stand larger.
+     */
+    void renderBanners(GuiGraphicsExtractor g, MapBridge.Frame frame) {
+        if (ui.waypoints == null) return;
+        List<WaypointAccess.Point> chosen = ui.dialog == ExactSelectionController.Dialog.WAYPOINTS
+                ? ui.waypointsWindow.filteredChosenPoints()
+                : List.of();
+        if (ui.selected != null) {
+            Set<Object> large =
+                    chosen.stream().map(WaypointAccess.Point::identity).collect(Collectors.toSet());
+            for (WaypointAccess.Point point : ui.selected.points())
+                if (!large.contains(point.identity())) banner(g, frame, point, Item.SIZE);
+        }
+        for (WaypointAccess.Point point : chosen) banner(g, frame, point, 2 * Item.SIZE);
+    }
+
+    private void banner(GuiGraphicsExtractor g, MapBridge.Frame frame, WaypointAccess.Point point, int size) {
+        double scale = ui.waypoints.dimensionScale();
+        int x = (int) Math.round(frame.screenX(WaypointAccess.mapBlock(point.x(), scale) + 0.5)) - size / 2;
+        int y = (int) Math.round(frame.screenY(WaypointAccess.mapBlock(point.z(), scale) + 0.5)) - size;
+        if (x + size < 0 || x > ui.screen.width || y + size < 0 || y > ui.screen.height) return;
+        Item.BANNER.draw(g, x, y, size, ui.waypoints.colorRgb(point.color()), point.disabled() ? .5f : 1);
+    }
+
     void renderBounds(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY) {
         SelectionBounds b = ui.state.bounds();
         AreaGeometry geometry = ui.state.geometry();
@@ -238,26 +264,6 @@ final class MapOverlays extends UiPart {
                     y1 >= 36 ? y1 - 29 : y1 + 30,
                     Skin.GOLD,
                     false);
-        if (ui.selected != null) {
-            g.enableScissor(0, 0, ui.screen.width, ui.screen.height);
-            // Xaero draws the icon above its point, 30 (43 for longer symbols) by 43 units, in window pixels scaled
-            // by its waypoint scale and by the window size above 1080; the frame goes around that icon.
-            double unit = Math.max(1, Math.min(frame.pixelWidth(), frame.pixelHeight()) / 1080.0)
-                    * waypointIconScale()
-                    / frame.guiScale();
-            for (WaypointAccess.Point point : ui.selected.points()) {
-                double scale = ui.waypoints.dimensionScale();
-                double px = frame.screenX(WaypointAccess.mapBlock(point.x(), scale) + 0.5);
-                double py = frame.screenY(WaypointAccess.mapBlock(point.z(), scale) + 0.5);
-                double half = (point.symbol() != null && point.symbol().length() > 1 ? 43 : 30) / 2.0 * unit;
-                int iconLeft = (int) Math.floor(px - half) - 1, iconRight = (int) Math.ceil(px + half) + 1;
-                int iconTop = (int) Math.floor(py - 42 * unit) - 1, iconBottom = (int) Math.ceil(py + unit) + 1;
-                if (iconRight < 0 || iconLeft > ui.screen.width || iconBottom < 0 || iconTop > ui.screen.height)
-                    continue;
-                g.outline(iconLeft, iconTop, iconRight - iconLeft, iconBottom - iconTop, Skin.GOLD);
-            }
-            g.disableScissor();
-        }
     }
 
     /** The sides of the selection: a dark line with gold dashes on it. */
@@ -329,19 +335,6 @@ final class MapOverlays extends UiPart {
                     py = frame.screenY(vertices.get(i).z());
             if (px < -5 || px > ui.screen.width + 5 || py < -5 || py > ui.screen.height + 5) continue;
             handle(g, (int) Math.floor(px), (int) Math.floor(py), i == hovered, vertexColor(i, Skin.GOLD));
-        }
-    }
-
-    /** Xaero's world map waypoint scale setting; 1 when it cannot be read. */
-    private static double waypointIconScale() {
-        try {
-            return ((Number) WorldMap.INSTANCE
-                            .getConfigs()
-                            .getClientConfigManager()
-                            .getEffective(WorldMapProfiledConfigOptions.WAYPOINT_SCALE))
-                    .doubleValue();
-        } catch (Throwable unavailable) {
-            return 1;
         }
     }
 

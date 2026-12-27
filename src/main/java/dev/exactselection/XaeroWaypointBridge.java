@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.network.chat.Component;
 import xaero.common.minimap.waypoints.Waypoint;
 import xaero.hud.minimap.BuiltInHudModules;
 import xaero.hud.minimap.module.MinimapSession;
@@ -37,6 +38,15 @@ public final class XaeroWaypointBridge implements WaypointAccess {
     @Override
     public int colorRgb(int index) {
         return WaypointColor.fromIndex(index).getHex() & 0xFFFFFF;
+    }
+
+    @Override
+    public Component colorName(int index) {
+        try {
+            return WaypointColor.fromIndex(index).getName();
+        } catch (NoSuchMethodError older) {
+            return WaypointAccess.super.colorName(index);
+        }
     }
 
     @FunctionalInterface

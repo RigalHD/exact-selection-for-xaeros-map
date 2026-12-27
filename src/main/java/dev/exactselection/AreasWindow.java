@@ -224,6 +224,8 @@ final class AreasWindow extends UiPart {
 
         @Override
         void renderOver(GuiGraphicsExtractor g, Rect r) {
+            // The magnifying glass lies inside the search field's frame, so it is drawn after the widgets.
+            if (areaSearch.visible) Item.SPY.draw(g, r.x() + 10, r.y() + 35, 8, 0, 1);
             renderHover(g, r);
         }
 
@@ -1372,8 +1374,6 @@ final class AreasWindow extends UiPart {
 
     private void renderList(GuiGraphicsExtractor g, Rect r) {
         Font font = ui.mc.font;
-        // The magnifying glass at the field's left.
-        Item.SPY.draw(g, r.x() + 10, r.y() + 35, 8, 0, 1);
         List<Area> areas = displayedAreas();
         if (ui.loadFailed) centered(g, ui.tr(ui.loadFailedKey()), r, r.y() + LIST_TOP + 4, Skin.RED);
         else if (areas.isEmpty())

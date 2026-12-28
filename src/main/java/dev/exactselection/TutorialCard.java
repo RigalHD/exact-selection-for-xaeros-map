@@ -423,13 +423,13 @@ final class TutorialCard {
 
         int bob = (int) Math.round(1.5 + 1.5 * Math.sin(now / 160.0));
         int cx = t.x() + t.width() / 2, cy = t.y() + t.height() / 2;
-        // From above; where there is no room for it there, or over a menu's own rows, from the side.
+        // From above; from the side where there is no room, over a menu's own rows, and under Xaero's gear.
         // Over the hotbar it stays above the strip of keys, whose words lie between.
         Rect bar = ui.hotbar.bar, strip = ui.hotbar.strip;
         int top = strip != null && bar != null && bar.contains(cx, cy) ? Math.min(t.y(), strip.y() + 4) : t.y();
         Rect above = new Rect(cx - 6, top - 21, 12, 15);
-        boolean menuRow = tutorial.step == Step.SAVE && ui.actionMenu.open;
-        if (!menuRow && above.y() >= 2 && (card == null || !card.overlaps(above))) arrow(g, cx, top - 6 - bob, 0, 1);
+        boolean sideOnly = tutorial.asksToEnable() || tutorial.step == Step.SAVE && ui.actionMenu.open;
+        if (!sideOnly && above.y() >= 2 && (card == null || !card.overlaps(above))) arrow(g, cx, top - 6 - bob, 0, 1);
         else if (t.right() + 22 < ui.screen.width) arrow(g, t.right() + 6 + bob, cy, -1, 0);
         else arrow(g, t.x() - 6 - bob, cy, 1, 0);
     }

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -89,8 +90,11 @@ final class Tutorial extends UiPart {
     // What has happened during the step.
     private boolean dragged, opened, chunksToggled;
 
-    /** The area saved in the tutorial, which its last cards offer to remove. */
-    private String practiceId;
+    /** The contour step's second half: the contour is closed and waits to be saved. */
+    private boolean contourClosed;
+
+    /** The areas saved in the tutorial, which its last cards offer to remove. */
+    private final Set<String> practiceIds = new HashSet<>();
 
     private boolean broken;
     private final TutorialCard card;
@@ -153,7 +157,7 @@ final class Tutorial extends UiPart {
     /** A part from its beginning, over the bare map. */
     void start(Part part) {
         closeWindows();
-        practiceId = null;
+        practiceIds.clear();
         begin(part);
     }
 
@@ -176,10 +180,14 @@ final class Tutorial extends UiPart {
     /** Whether the step can be taken here at all: saving may be out of reach, and the brush unsupported. */
     private boolean possible(Step s) {
         return switch (s) {
-            case SAVE, LIST -> !ui.loadFailed && !ui.newAreaWindow.full();
+            case SAVE, LIST -> !cannotSave();
             case BRUSH -> ui.brushTool.supported();
             default -> true;
         };
+    }
+
+    private boolean cannotSave() {
+        return ui.loadFailed || ui.newAreaWindow.full();
     }
 
     private void stop() {
@@ -201,7 +209,7 @@ final class Tutorial extends UiPart {
     private void begin(Step next, boolean fresh) {
         step = next;
         doneAt = 0;
-        dragged = opened = chunksToggled = false;
+        dragged = opened = chunksToggled = contourClosed = false;
         card.newStep();
         if (fresh) capture();
     }
@@ -217,16 +225,18 @@ final class Tutorial extends UiPart {
 
     /** Whether what the step asks for has happened since it began. */
     private boolean taken() {
-        boolean changed = ui.state.phase() == SelectionState.Phase.SELECTED
-                && ui.gesture == null
-                && !Objects.equals(ui.state.geometry(), before.geometry());
+        boolean changed = ui.gesture == null && reshaped();
         return switch (step) {
             case SELECT -> changed;
             case ADJUST -> dragged && changed;
             case MENU -> ui.actionMenu.open && ui.actionMenu.namedArea() == null;
-            case SAVE -> saved();
+            case SAVE -> added();
             case LIST -> opened(Dialog.AREAS);
-            case CONTOUR -> changed && ui.polygonTool.mode && ui.state.geometry() instanceof PolygonGeometry;
+            // Where nothing can be saved, closing the contour is all there is to do.
+            case CONTOUR ->
+                cannotSave()
+                        ? changed && ui.polygonTool.mode && ui.state.geometry() instanceof PolygonGeometry
+                        : added();
             case RULER -> ui.rulerTool.pointB != null && !ui.rulerTool.pointB.equals(rulerBefore);
             case BRUSH -> ui.brushTool.clicks != clicksBefore && ui.brushTool.current() && !ui.brushTool.busy();
             // The picture need not be taken: looking through the viewfinder is enough.
@@ -240,13 +250,18 @@ final class Tutorial extends UiPart {
         };
     }
 
-    private boolean saved() {
-        for (Area area : ui.areas())
-            if (!areasBefore.contains(area.id())) {
-                practiceId = area.id();
-                return true;
-            }
-        return false;
+    private boolean reshaped() {
+        return ui.state.phase() == SelectionState.Phase.SELECTED
+                && !Objects.equals(ui.state.geometry(), before.geometry());
+    }
+
+    private boolean added() {
+        return ui.areas().stream().anyMatch(area -> !areasBefore.contains(area.id()));
+    }
+
+    /** A new area was saved from the map: during the tutorial it is one to practise on. */
+    void saved(Area area) {
+        if (step != null) practiceIds.add(area.id());
     }
 
     /** Whether the window has been opened since the step began. */
@@ -281,7 +296,15 @@ final class Tutorial extends UiPart {
                 && ui.gesture == null
                 && ui.state.phase() != SelectionState.Phase.SELECTED) {
             begin(Step.SELECT, true);
-        } else if (taken()) {
+            return;
+        }
+        // A new contour begun instead of saving goes back to the step's first half.
+        contourClosed = step == Step.CONTOUR
+                && !cannotSave()
+                && ui.polygonTool.draft.isEmpty()
+                && ui.state.geometry() instanceof PolygonGeometry
+                && reshaped();
+        if (taken()) {
             doneAt = Util.getMillis();
             capture();
         }
@@ -304,6 +327,11 @@ final class Tutorial extends UiPart {
     /** Whether the running tutorial gives way: to a window in the middle, the viewfinder or the search. */
     boolean aside() {
         return ui.windows.modal() || ui.dialog == Dialog.EXPORT || ui.dialog == Dialog.SEARCH;
+    }
+
+    /** Whether the contour step now asks to save what was closed. */
+    boolean unsavedContour() {
+        return step == Step.CONTOUR && contourClosed;
     }
 
     /** Whether the card asks to turn the tool on instead of showing its step. */
@@ -352,13 +380,20 @@ final class Tutorial extends UiPart {
                         key("tutorial_key_areas", bar.areasButton.digit));
             case REST -> content(Item.BOOK, "tutorial_rest_title", ui.tr("tutorial_rest_text"));
             case CONTOUR ->
-                content(
-                        Item.ROPE,
-                        "tutorial_contour_title",
-                        ui.tr("tutorial_contour_text"),
-                        key("tutorial_key_contour", bar.polygonModeButton.digit, ToolKeys.POLYGON),
-                        key("hint_close_contour", "Enter"),
-                        key("hint_remove_knot", "Backspace"));
+                unsavedContour()
+                        ? content(
+                                Item.EMERALD,
+                                "tutorial_contour_save_title",
+                                ui.tr("tutorial_contour_save_text", ui.tr("menu_save")),
+                                key("hint_actions", ui.tr("cap_right").getString()),
+                                key("hint_save", "Enter"))
+                        : content(
+                                Item.ROPE,
+                                "tutorial_contour_title",
+                                ui.tr("tutorial_contour_text"),
+                                key("tutorial_key_contour", bar.polygonModeButton.digit, ToolKeys.POLYGON),
+                                key("hint_close_contour", "Enter"),
+                                key("hint_remove_knot", "Backspace"));
             case RULER ->
                 content(
                         Item.RULER,
@@ -371,7 +406,7 @@ final class Tutorial extends UiPart {
                 content(
                         Item.BRUSH,
                         "tutorial_brush_title",
-                        ui.tr("tutorial_brush_text"),
+                        ui.tr("tutorial_brush_text", ui.tr("brush_save")),
                         key("tutorial_key_brush", bar.brushButton.digit),
                         key("tutorial_key_outline", left));
             case PICTURE ->
@@ -449,12 +484,10 @@ final class Tutorial extends UiPart {
             case SELECT -> at(bar.frameButton);
             case ADJUST -> onFrame(1, 1, 11);
             case MENU -> ui.actionMenu.open ? null : onFrame(.5, .5, 16);
-            case SAVE ->
-                ui.actionMenu.open
-                        ? at(ui.actionMenu.menuSave)
-                        : ui.dialog == Dialog.AREA_NAME ? at(ui.modalApply) : null;
+            case SAVE -> saveButton(null);
             case LIST -> at(bar.areasButton);
-            case CONTOUR -> ui.polygonTool.mode ? null : at(bar.polygonModeButton);
+            case CONTOUR ->
+                unsavedContour() ? saveButton(inContour()) : ui.polygonTool.mode ? null : at(bar.polygonModeButton);
             case RULER -> ui.rulerTool.mode ? null : at(bar.rulerButton);
             case BRUSH -> ui.dialog == Dialog.BRUSH ? null : at(bar.brushButton);
             case PICTURE -> at(bar.selectionExportButton);
@@ -462,6 +495,31 @@ final class Tutorial extends UiPart {
             case CHUNKS -> bar.chunkMode.active ? at(bar.chunkMode) : null;
             case REST, KEYS -> null;
         };
+    }
+
+    /** The menu's row or the window's button that saves; with neither open, the place to point at on the map. */
+    private Rect saveButton(Rect onMap) {
+        if (ui.actionMenu.open) return at(ui.actionMenu.menuSave);
+        return ui.dialog == Dialog.AREA_NAME ? at(ui.modalApply) : onMap;
+    }
+
+    /** A spot inside the contour, a concave one too: where its name would stand. */
+    private Rect inContour() {
+        MapBridge.Frame frame = ui.bridge.exactselection$frame();
+        AreaGeometry contour = ui.state.geometry();
+        if (frame == null || contour == null) return null;
+        MapOverlays.ScreenPoint at = LabelAnchor.of(frame, contour, ui.screen.width, ui.screen.height);
+        if (at == null) {
+            // Too small on screen for a name: the middle of one of its triangles.
+            List<GridPoint> corners = contour.triangulate().get(0);
+            at = new MapOverlays.ScreenPoint(
+                    frame.screenX(
+                            corners.stream().mapToLong(GridPoint::x).average().orElseThrow()),
+                    frame.screenY(
+                            corners.stream().mapToLong(GridPoint::z).average().orElseThrow()));
+        }
+        if (at.x() < 0 || at.x() > ui.screen.width || at.y() < 0 || at.y() > ui.screen.height) return null;
+        return new Rect((int) at.x() - 8, (int) at.y() - 8, 16, 16);
     }
 
     private static Rect at(AbstractWidget widget) {
@@ -482,16 +540,17 @@ final class Tutorial extends UiPart {
         return new Rect(x - size / 2, y - size / 2, size, size);
     }
 
-    /** The area saved in the tutorial, while it is still there. */
-    Area practice() {
-        return practiceId == null ? null : ui.areasWindow.area(practiceId);
+    /** The areas saved in the tutorial that are still there. */
+    List<Area> practice() {
+        return ui.areas().stream()
+                .filter(area -> practiceIds.contains(area.id()))
+                .toList();
     }
 
-    /** Removes only that area, as one undo step with the usual message. */
+    /** Removes only those, as one undo step with the usual message. */
     private void removePractice() {
-        Area area = practice();
-        if (area != null) ui.areasWindow.deleteFromMenu(area);
-        practiceId = null;
+        ui.areasWindow.deleteFromMap(practice().stream().map(Area::id).collect(Collectors.toSet()));
+        practiceIds.clear();
     }
 
     /** The offer keeps the whole screen; a step's card only its own place. */

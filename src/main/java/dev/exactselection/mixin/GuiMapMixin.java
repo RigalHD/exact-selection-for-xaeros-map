@@ -1,5 +1,7 @@
 package dev.exactselection.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.exactselection.ExactSelectionController;
 import dev.exactselection.MapBridge;
 import java.util.Objects;
@@ -109,6 +111,15 @@ public abstract class GuiMapMixin extends Screen implements MapBridge {
         if (exactselection$controller == null)
             exactselection$controller = ExactSelectionController.forScreen((GuiMap) (Object) this, this);
         exactselection$controller.init();
+    }
+
+    // The viewfinder shows the map in the light the picture will have.
+    @WrapOperation(
+            method = "extractRenderState",
+            at = @At(value = "INVOKE", target = "Lxaero/map/MapProcessor;getBrightness()F"))
+    private float exactselection$brightness(MapProcessor processor, Operation<Float> original) {
+        float now = original.call(processor);
+        return exactselection$controller == null ? now : exactselection$controller.mapBrightness(now);
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))

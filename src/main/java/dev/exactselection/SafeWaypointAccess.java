@@ -14,7 +14,7 @@ import net.minecraft.network.chat.Component;
  */
 final class SafeWaypointAccess implements WaypointAccess {
     private final WaypointAccess delegate;
-    private boolean broken;
+    private boolean broken, marksBroken;
 
     private SafeWaypointAccess(WaypointAccess delegate) {
         this.delegate = delegate;
@@ -42,6 +42,19 @@ final class SafeWaypointAccess implements WaypointAccess {
             broken = true;
             log(error);
             return fallback;
+        }
+    }
+
+    /** The list is partly the World Map's: failing to read it must not cost the Minimap's other features. */
+    @Override
+    public Marks marks(double scale) {
+        if (broken || marksBroken) return Marks.NONE;
+        try {
+            return delegate.marks(scale);
+        } catch (LinkageError error) {
+            marksBroken = true;
+            LOG.warn("This Xaero version is not supported; pictures are taken without waypoints", error);
+            return Marks.NONE;
         }
     }
 

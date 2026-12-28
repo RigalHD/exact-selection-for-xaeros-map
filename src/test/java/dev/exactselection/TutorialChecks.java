@@ -236,6 +236,26 @@ final class TutorialChecks {
         mapAt(controller, -20, 20, left);
         mapAt(controller, -50, 70, left);
         key(controller, InputConstants.KEY_RETURN, 0);
+        // Closing is half of the step: the contour still waits to be saved, through its menu here.
+        controller.updateVisibility();
+        require(
+                controller.tutorial.step == Step.CONTOUR
+                        && controller.tutorial.unsavedContour()
+                        && controller.tutorial.content().title().getString().endsWith("tutorial_contour_save_title"),
+                "A closed contour was not asked to be saved");
+        Rect inside = controller.tutorial.target();
+        MapBridge.Frame frame = bridge.exactselection$frame();
+        double spotX = inside.x() + inside.width() / 2.0, spotY = inside.y() + inside.height() / 2.0;
+        require(
+                selection.geometry().outline().contains(frame.worldX(spotX), frame.worldZ(spotY)),
+                "The arrow points beside the contour");
+        draw(controller, unsafe);
+        mapClick(controller, spotX, spotY, right);
+        controller.updateVisibility();
+        require(controller.tutorial.target().equals(bounds(controller, "menuSave")), "No arrow at the menu's row");
+        press(controller, "menuSave");
+        press(controller, "modalApply");
+        require(store(controller).state().areas().size() == areas + 2, "The contour was not saved");
         next(controller, Step.CONTOUR, Step.RULER);
         draw(controller, unsafe);
 
@@ -286,6 +306,12 @@ final class TutorialChecks {
         draw(controller, unsafe);
         require(visible(controller, "tutorialRemove"), "The sheet does not offer to remove the practice area");
         SavedAreaStore.State with = store(controller).state();
+        require(
+                ((Button) get(controller.tutorial, "tutorialRemove"))
+                        .getMessage()
+                        .getString()
+                        .endsWith("tutorial_remove_many"),
+                "Two practice areas are offered as one");
         press(controller, "tutorialRemove");
         require(
                 store(controller).state().areas().size() == areas
@@ -312,7 +338,48 @@ final class TutorialChecks {
         press(controller, "tutorialRemove");
         require(store(controller).state().areas().size() == before, "Removing between the parts took another area");
         press(controller, "tutorialEnough");
+        // A contour saved with Enter counts; one begun instead of saving starts the half over.
+        controller.tutorial.start(Tutorial.Part.TOOLS);
+        controller.updateVisibility();
+        if (!controller.polygonTool.mode) key(controller, InputConstants.KEY_O, 0);
+        closedContour(controller, 0);
+        require(controller.tutorial.unsavedContour(), "The second contour was not asked to be saved");
+        mapAt(controller, 60, 40, left);
+        controller.updateVisibility();
+        require(!controller.tutorial.unsavedContour(), "A new contour did not start the step over");
+        key(controller, InputConstants.KEY_ESCAPE, 0);
+        if (!controller.polygonTool.mode) key(controller, InputConstants.KEY_O, 0);
+        closedContour(controller, 130);
+        require(controller.tutorial.unsavedContour(), "The new contour was not asked to be saved");
+        key(controller, InputConstants.KEY_RETURN, 0);
+        press(controller, "modalApply");
+        next(controller, Step.CONTOUR, Step.RULER);
+        press(controller, "tutorialClose");
+        // Where nothing can be saved, closing is the whole step.
+        SavedAreaStore.State saved = store(controller).state();
+        List<SavedAreaStore.Area> full = new ArrayList<>();
+        for (int i = 0; i < SavedAreaStore.MAX_AREAS; i++)
+            full.add(SavedAreaStore.create("A" + i, new SelectionBounds(900, 900, 901, 901), 0xFFFFFF, 0, null));
+        store(controller).replace(new SavedAreaStore.State(full, List.of()));
+        controller.tutorial.start(Tutorial.Part.TOOLS);
+        controller.updateVisibility();
+        if (!controller.polygonTool.mode) key(controller, InputConstants.KEY_O, 0);
+        closedContour(controller, 0);
+        require(!controller.tutorial.unsavedContour(), "Saving was asked for although nothing fits");
+        next(controller, Step.CONTOUR, Step.RULER);
+        press(controller, "tutorialClose");
+        store(controller).replace(saved);
         System.out.println("PASS: both parts of the tutorial are taken by doing them");
+    }
+
+    /** A contour of three corners, {@code across} pixels right of the first one drawn here, below the card. */
+    private static void closedContour(ExactSelectionController controller, int across) throws Exception {
+        int left = InputConstants.MOUSE_BUTTON_LEFT;
+        mapAt(controller, -90 + across, 20, left);
+        mapAt(controller, -20 + across, 20, left);
+        mapAt(controller, -50 + across, 70, left);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        controller.updateVisibility();
     }
 
     private static Rect bounds(ExactSelectionController controller, String button) throws Exception {

@@ -406,12 +406,10 @@ final class WindowChecks {
                                     - ((net.minecraft.client.gui.screens.Screen) get(controller, "screen")).width)
                             <= 1,
                     "The hotbar is off centre under the viewfinder: " + hotbar.bar);
-            require(
-                    export.ownFill.visible && !export.ownFill.active && export.unfilledArea() == null,
-                    "A plain selection offered to drop its own area fill");
+            require(export.fill.visible && export.fill.active, "A plain selection offers no fill switch");
             set(controller, "pixelFont", null);
             call(controller, "updateVisibility");
-            require(!export.labels.active, "Names are offered without the game's font");
+            require(export.labels.active, "Names are not offered with the system font to draw them");
             set(controller, "pixelFont", new PixelFont(Map.of()));
             call(controller, "updateVisibility");
             ExportPreferences preferences = export.preferences;
@@ -442,11 +440,16 @@ final class WindowChecks {
             Rect eight = export.valueRect(MapExport.Choice.SCALE, 3);
             mapClick(controller, eight.x() + 2, eight.y() + 2, InputConstants.MOUSE_BUTTON_LEFT);
             require(preferences.scale == 8 && export.windowScale == 8, "A click on a value did not take it");
-            boolean night = preferences.night;
+            require(preferences.time == ExportPreferences.Time.NOW, "The picture does not start with the map's light");
             press(controller, export.time, "time");
-            require(preferences.night != night, "Day/night did not toggle");
+            require(preferences.time == ExportPreferences.Time.DAY, "The light did not take the next choice");
             key(controller, InputConstants.KEY_T, 0);
-            require(preferences.night == night, "T did not toggle day and night");
+            key(controller, InputConstants.KEY_T, 0);
+            require(preferences.time == ExportPreferences.Time.NOW, "T did not go round the three choices");
+            preferences.time = ExportPreferences.Time.DAY;
+            require(export.brightness(0.375f) == 1, "Day is drawn darker than Xaero's day");
+            preferences.time = ExportPreferences.Time.NOW;
+            require(export.brightness(0.375f) == 0.375f, "Now is not the light the map has");
             export.folder.setValue("relative/path");
             call(controller, "updateVisibility");
             require(!export.run.active, "A relative folder can be exported to");
@@ -473,48 +476,73 @@ final class WindowChecks {
                 controller.init();
                 call(controller, "updateVisibility");
                 Rect options = export.optionsRect();
+                // The test font is far wider than the game's: across, only rows that could fit are checked.
+                boolean across = options.width() <= map.width - 32;
                 require(
-                        options.x() >= 0
+                        (!across || options.x() >= 0 && options.right() <= map.width)
                                 && options.y() >= 0
-                                && options.right() <= map.width
                                 && options.bottom() <= map.height,
                         "The choices leave a screen of " + map.width + "x" + map.height + ": " + options);
                 for (AbstractWidget widget :
-                        List.of(export.run, export.pick, export.openFolder, export.scale, export.ownFill))
+                        List.of(export.run, export.pick, export.openFolder, export.scale, export.fill))
                     require(
-                            widget.getX() >= 0
-                                    && widget.getY() >= 0
-                                    && widget.getX() + widget.getWidth() <= map.width
-                                    && widget.getY() + widget.getHeight() <= map.height,
+                            !across && (widget == export.scale || widget == export.fill)
+                                    || widget.getX() >= 0
+                                            && widget.getY() >= 0
+                                            && widget.getX() + widget.getWidth() <= map.width
+                                            && widget.getY() + widget.getHeight() <= map.height,
                             widget.getMessage().getString() + " leaves a screen of " + map.width + "x" + map.height);
             }
             key(controller, InputConstants.KEY_ESCAPE, 0);
             require(window(controller).equals("NONE"), "Esc did not close the viewfinder back to the map");
-            // Exporting a saved area can leave out that area's own fill; the choice is remembered.
-            SavedAreaStore store = (SavedAreaStore) get(controller, "areaStore");
-            SavedAreaStore.State savedAreas = store.state();
-            var own = SavedAreaStore.create("Own", new SelectionBounds(0, 0, 99, 49), 0x123456, 40, null);
-            store.replace(new SavedAreaStore.State(List.of(own), List.of()));
+            // One fill switch for every area, whatever is being exported; it is remembered and needs the areas.
+            press(controller, "selectionExportButton");
+            key(controller, InputConstants.KEY_F, 0);
+            require(!preferences.fill && !ExportPreferences.load(directory).fill, "The fill choice was not remembered");
+            press(controller, export.areas, "areas");
+            require(!export.fill.active, "The fill switch works with areas hidden");
+            press(controller, export.areas, "areas");
+            press(controller, export.fill, "fill");
+            require(preferences.fill, "The fill did not come back");
+            // On a Nether map Xaero divides an Overworld point by eight.
+            var overworld = new xaero.common.minimap.waypoints.Waypoint(
+                    800, 64, -801, "Home", "H", xaero.hud.minimap.waypoint.WaypointColor.RED);
+            var nether = XaeroWaypointBridge.mark(new xaero.map.mods.gui.Waypoint(overworld, false, "set", 8));
+            require(nether.x() == 100.5 && nether.z() == -100.5, "The Nether division is lost: " + nether);
+            WaypointAccess minimap = controller.waypoints;
             try {
-                selection.load(own.geometry(), own.id());
+                set(controller, "waypoints", new UiHarness.FakeWaypoints());
                 call(controller, "updateVisibility");
-                press(controller, "selectionExportButton");
+                key(controller, InputConstants.KEY_W, 0);
                 require(
-                        export.ownFill.active && export.unfilledArea() == null,
-                        "Exporting a saved area did not offer its own fill, on by default");
-                key(controller, InputConstants.KEY_F, 0);
-                require(own.id().equals(export.unfilledArea()), "Turning off the area's fill did not reach the export");
-                require(!ExportPreferences.load(directory).ownFill, "The area's own fill choice was not remembered");
-                press(controller, export.areas, "areas");
+                        !preferences.waypoints && !ExportPreferences.load(directory).waypoints,
+                        "The waypoint choice was not remembered");
+                controller.mapBrightness(1);
+                require(ExactSelectionController.hidesWaypoints(), "Switched off, the map still shows waypoints");
+                press(controller, export.waypointPins, "waypointPins");
+                controller.mapBrightness(1);
                 require(
-                        !export.ownFill.active && export.unfilledArea() == null,
-                        "The fill switch works with areas hidden");
-                press(controller, export.areas, "areas");
-                press(controller, export.ownFill, "ownFill");
-                key(controller, InputConstants.KEY_ESCAPE, 0);
+                        preferences.waypoints && !ExactSelectionController.hidesWaypoints(),
+                        "The waypoints did not come back");
+                set(controller, "waypoints", null);
+                call(controller, "updateVisibility");
+                require(!export.waypointPins.active, "Without a Minimap the waypoint switch works");
             } finally {
-                store.replace(savedAreas);
+                set(controller, "waypoints", minimap);
             }
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            // What the older versions wrote is still read.
+            java.nio.file.Path file = ModFiles.directory(directory).resolve("export.json");
+            String kept = java.nio.file.Files.readString(file);
+            java.nio.file.Files.writeString(file, "{\"night\":true,\"ownFill\":false}");
+            ExportPreferences older = ExportPreferences.load(directory);
+            require(older.time == ExportPreferences.Time.NIGHT && !older.fill, "An older export.json is not read");
+            java.nio.file.Files.writeString(file, "{\"night\":false}");
+            older = ExportPreferences.load(directory);
+            require(
+                    older.time == ExportPreferences.Time.NOW && older.fill && older.waypoints,
+                    "An older day is not now");
+            java.nio.file.Files.writeString(file, kept);
             preferences.scale = 4;
             selection.set(new SelectionBounds(0, 0, 3999, 3999));
             call(controller, "updateVisibility");

@@ -237,7 +237,8 @@ final class PolygonTool extends UiPart {
             ui.gesture = null;
             clearDraft();
             ui.commitSelection(before, ui.state.snapshot(), "polygon");
-            ui.say("polygon_created");
+            // Without room for another area the menu and Enter offer nothing to save it with.
+            ui.say(ui.loadFailed || ui.newAreaWindow.full() ? "polygon_closed_unsaved" : "polygon_closed");
         } catch (IllegalArgumentException | IllegalStateException e) {
             ui.sayError("polygon_invalid");
         }
@@ -355,7 +356,7 @@ final class PolygonTool extends UiPart {
     }
 
     /** The contour being drawn: its lines and vertices, and the closing hint on the first vertex. */
-    void renderDraft(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY) {
+    void renderDraft(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY, Runnable areaNames) {
         GeometryScreenRenderer.Batch batch =
                 new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
         AreaGeometry preview = preview();
@@ -365,6 +366,7 @@ final class PolygonTool extends UiPart {
                 draft.stream().map(point -> batch.project(point, frame)).toList(),
                 cursor == null ? null : batch.project(cursor, frame));
         batch.submit(g);
+        areaNames.run();
         for (int i = 0; i < draft.size(); i++) {
             GridPoint point = draft.get(i);
             double px = frame.screenX(point.x()), py = frame.screenY(point.z());

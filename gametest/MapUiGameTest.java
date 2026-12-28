@@ -412,6 +412,7 @@ public class MapUiGameTest implements FabricClientGameTest {
             section("brush", () -> brush(world));
             section("tutorial", () -> tutorial(world));
             section("export", this::export);
+            section("export match", () -> photoMatch(world));
             section("close and reopen", this::reopen);
             section("resize", this::resize);
             section("russian", this::russian);
@@ -1269,6 +1270,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         shot("55_export");
         press("time");
         press("time");
+        press("time");
         press("scale");
         press("labels");
         press("labels");
@@ -1298,6 +1300,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         for (int[] size : new int[][] {SIZES[0], SIZES[3]}) {
             size(size);
             clearScreen();
+            // Over the explored part, wherever an earlier section left the map.
+            c.runOnClient(mc -> ui.bridge.exactselection$moveCamera(0, 0, 3));
+            c.waitTicks(40);
             int w = ui.screen.width, h = ui.screen.height;
             String name = "56_frame_" + w + "x" + h + "_";
             selectRect(w * .3, h * .25, w * .5, h * .55);
@@ -1354,6 +1359,270 @@ public class MapUiGameTest implements FabricClientGameTest {
         }
         size(SIZES[0]);
         clearScreen();
+    }
+
+    /**
+     * The file against the viewfinder: the same colors at day, night and dusk in every choice of light, names and
+     * outlines at three scales and two zooms, and the font under a server's resource pack.
+     */
+    void photoMatch(TestSingleplayerContext world) throws Exception {
+        ExactSelectionController ui = ui();
+        size(SIZES[0]);
+        clearScreen();
+        c.runOnClient(mc -> ui.bridge.exactselection$moveCamera(0, 0, 3));
+        c.waitTicks(40);
+        SavedAreaStore.State kept = c.computeOnClient(mc -> ui.areaStore.state());
+        var house = SavedAreaStore.create("NewSide+ Дом", new SelectionBounds(-60, -20, -21, 9), 0xFF5573, 50, null);
+        var store = SavedAreaStore.create(
+                "Склад",
+                new PolygonGeometry(List.of(
+                        new GridPoint(10, -10),
+                        new GridPoint(76, -10),
+                        new GridPoint(76, 15),
+                        new GridPoint(40, 15),
+                        new GridPoint(40, 50),
+                        new GridPoint(10, 50))),
+                0x80C71F,
+                40,
+                null);
+        var road = SavedAreaStore.create(
+                "Дорога",
+                new PolylineGeometry(List.of(new GridPoint(-75, 30), new GridPoint(-10, 30), new GridPoint(-10, 55))),
+                0x3AB3DA,
+                100,
+                null);
+        c.runOnClient(mc -> {
+            ui.areaStore.replace(new SavedAreaStore.State(List.of(house, store, road), List.of()));
+            ui.state.set(new SelectionBounds(-80, -40, 79, 59));
+        });
+        ExportPreferences choices = ui.mapExport.preferences;
+        ExportPreferences.Time chosen = choices.time;
+        int scale = choices.scale;
+        choices.scale = 4;
+        int[][] points = {
+            {-70, -30}, {-45, -30}, {0, -30}, {50, -30}, {-40, 3}, {70, -4}, {-18, 15}, {0, 45}, {-60, 45}, {65, 45}
+        };
+        java.util.Map<String, Integer> light = new java.util.HashMap<>();
+        for (String[] hour : new String[][] {{"day", "6000"}, {"night", "18000"}, {"dusk", "12800"}}) {
+            world.getServer().runCommand("time set " + hour[1]);
+            c.waitTicks(40);
+            for (ExportPreferences.Time time : ExportPreferences.Time.values()) {
+                c.runOnClient(mc -> choices.time = time);
+                press("selectionExportButton");
+                // Away from the frame: Xaero lights up the block under the pointer.
+                at(60, ui.screen.height - 90);
+                c.waitTicks(3);
+                String name = "59_match_" + hour[0] + "_" + time.name().toLowerCase(java.util.Locale.ROOT);
+                c.waitTick();
+                var seen = javax.imageio.ImageIO.read(c.takeScreenshot(name).toFile());
+                MapBridge.Frame frame = frame();
+                var image = shoot(ui, name);
+                int worst = 0;
+                for (int[] point : points) {
+                    int onScreen = seen.getRGB((int) (frame.screenX(point[0] + .5) * frame.guiScale()), (int)
+                            (frame.screenY(point[1] + .5) * frame.guiScale()));
+                    int inFile = image.getRGB((point[0] + 80) * 4 + 2, (point[1] + 40) * 4 + 2);
+                    for (int shift = 0; shift <= 16; shift += 8)
+                        worst = Math.max(worst, Math.abs((onScreen >> shift & 255) - (inFile >> shift & 255)));
+                }
+                check(worst <= 6, "the file looks as the viewfinder did, " + name + ": " + worst);
+                light.put(hour[0] + " " + time, image.getRGB(2, 2) >> 8 & 255);
+            }
+        }
+        System.out.println("E2E: light " + light);
+        check(light.get("night NOW") < light.get("night DAY"), "night is darker than day: " + light);
+        check(light.get("night NOW").equals(light.get("night NIGHT")), "now at night is Xaero's night: " + light);
+        check(light.get("day NOW").equals(light.get("day DAY")), "now at noon is Xaero's day: " + light);
+        world.getServer().runCommand("time set 6000");
+        c.runOnClient(mc -> choices.time = ExportPreferences.Time.NOW);
+        c.waitTicks(40);
+
+        for (double zoom : new double[] {3, 6}) {
+            c.runOnClient(mc -> ui.bridge.exactselection$moveCamera(0, 0, zoom));
+            c.waitTicks(40);
+            for (int pixels : new int[] {1, 4, 8}) {
+                c.runOnClient(mc -> choices.scale = pixels);
+                press("selectionExportButton");
+                at(60, ui.screen.height - 90);
+                c.waitTicks(3);
+                String name = "59_names_z" + (int) zoom + "_x" + pixels;
+                shot(name);
+                shoot(ui, name);
+            }
+        }
+        c.runOnClient(mc -> {
+            ui.bridge.exactselection$moveCamera(0, 0, 3);
+            choices.scale = 4;
+        });
+        c.waitTicks(40);
+        waypointMatch(ui);
+        // What the choices hide is gone outside the frame as well.
+        press("selectionExportButton");
+        press("fill");
+        shot("59_no_fill");
+        press("areas");
+        shot("59_no_areas");
+        press("areas");
+        press("fill");
+        key(InputConstants.KEY_ESCAPE);
+
+        serverPack(ui, true);
+        press("selectionExportButton");
+        check(w("labels").active, "names are offered under a server's pack");
+        PixelFont font = pixelFont(ui);
+        check(font != null && font.supports("NewSide+ Дом \ue600"), "the game's font with the pack's glyph");
+        at(60, ui.screen.height - 90);
+        shot("59_server_pack");
+        shoot(ui, "59_server_pack");
+        serverPack(ui, false);
+        press("selectionExportButton");
+        font = pixelFont(ui);
+        check(font != null && !font.supports("\ue600"), "a changed pack is read at the next opening");
+        key(InputConstants.KEY_ESCAPE);
+
+        c.runOnClient(mc -> {
+            ui.areaStore.replace(kept);
+            choices.time = chosen;
+            choices.scale = scale;
+            ui.reset();
+        });
+        clearScreen();
+    }
+
+    /** Three real waypoints: their pins stand in the file as under the viewfinder, and in neither when off. */
+    private void waypointMatch(ExactSelectionController ui) throws Exception {
+        var added = c.computeOnClient(mc -> {
+            var set = xaero.map.mods.SupportMods.xaeroMinimap.getWaypointWorld().getCurrentWaypointSet();
+            var color = xaero.hud.minimap.waypoint.WaypointColor.class;
+            var list = List.of(
+                    new xaero.common.minimap.waypoints.Waypoint(-50, 70, 35, "Дом", "Д", Enum.valueOf(color, "RED")),
+                    new xaero.common.minimap.waypoints.Waypoint(0, 70, -10, "Base", "AB", Enum.valueOf(color, "BLUE")),
+                    new xaero.common.minimap.waypoints.Waypoint(60, 70, 35, "Gold", "G", Enum.valueOf(color, "GOLD")));
+            list.forEach(set::add);
+            xaero.map.mods.SupportMods.xaeroMinimap.requestWaypointsRefresh();
+            return list;
+        });
+        c.waitTicks(40);
+        press("selectionExportButton");
+        at(60, ui.screen.height - 90);
+        c.waitTicks(3);
+        var seen = javax.imageio.ImageIO.read(c.takeScreenshot("59_waypoints").toFile());
+        MapBridge.Frame frame = frame();
+        var marks = c.computeOnClient(mc -> ui.waypoints.marks(frame.scale()));
+        var image = shoot(ui, "59_waypoints");
+        check(marks.list().size() >= 3, "the map's waypoints are listed: " + marks);
+        long unit = Math.max(1, Math.round(4 * frame.guiScale() / frame.scale()));
+        int[][] places = new int[3][];
+        int pins = 0;
+        for (var mark : marks.list()) {
+            if (Math.abs(mark.x()) > 80
+                    || Math.abs(mark.z()) > 40
+                    || !List.of("Д", "AB", "G").contains(mark.symbol())) continue;
+            // A spot of the pin above its letters.
+            double right = -10, down = -40, screen = marks.size() * frame.guiScale(), file = marks.size() * unit;
+            int[] at = {
+                (int) (frame.screenX(mark.x()) * frame.guiScale() + right * screen),
+                (int) (frame.screenY(mark.z()) * frame.guiScale() + down * screen),
+                (int) ((mark.x() + 80) * 4 + right * file),
+                (int) ((mark.z() + 40) * 4 + down * file)
+            };
+            places[pins++] = at;
+            int inFile = image.getRGB(at[2], at[3]);
+            check(
+                    apart(inFile, seen.getRGB(at[0], at[1])) <= 6 && apart(inFile, mark.color()) <= 6,
+                    "the pin " + mark.symbol() + " is in the file as on the map: " + Integer.toHexString(inFile));
+        }
+        check(pins == 3, "all three pins were compared: " + pins);
+        press("selectionExportButton");
+        press("waypointPins");
+        at(60, ui.screen.height - 90);
+        c.waitTicks(3);
+        var bare =
+                javax.imageio.ImageIO.read(c.takeScreenshot("59_no_waypoints").toFile());
+        var without = shoot(ui, "59_no_waypoints");
+        for (int i = 0; i < pins; i++) {
+            int[] at = places[i];
+            check(
+                    apart(without.getRGB(at[2], at[3]), bare.getRGB(at[0], at[1])) <= 6
+                            && apart(without.getRGB(at[2], at[3]), image.getRGB(at[2], at[3])) > 20,
+                    "switched off, the pin is in neither: " + i);
+        }
+        press("selectionExportButton");
+        press("waypointPins");
+        key(InputConstants.KEY_ESCAPE);
+        c.runOnClient(mc -> {
+            var set = xaero.map.mods.SupportMods.xaeroMinimap.getWaypointWorld().getCurrentWaypointSet();
+            added.forEach(set::remove);
+            xaero.map.mods.SupportMods.xaeroMinimap.requestWaypointsRefresh();
+        });
+        c.waitTicks(10);
+    }
+
+    private static int apart(int a, int b) {
+        int worst = 0;
+        for (int shift = 0; shift <= 16; shift += 8)
+            worst = Math.max(worst, Math.abs((a >> shift & 255) - (b >> shift & 255)));
+        return worst;
+    }
+
+    /** Shoots the open viewfinder and keeps a copy of the file beside the screenshots. */
+    private java.awt.image.BufferedImage shoot(ExactSelectionController ui, String name) throws Exception {
+        java.nio.file.Path folder = c.computeOnClient(mc -> ui.mapExport.folder());
+        java.nio.file.Files.createDirectories(folder);
+        Set<java.nio.file.Path> old = pictures(folder);
+        key(InputConstants.KEY_RETURN);
+        c.waitFor(mc -> !ui.mapExport.exportRunning, 1200);
+        c.waitTick();
+        Set<java.nio.file.Path> fresh = pictures(folder);
+        fresh.removeAll(old);
+        java.nio.file.Path file = fresh.iterator().next();
+        java.nio.file.Path kept =
+                c.computeOnClient(mc -> mc.gameDirectory.toPath().resolve("screenshots"));
+        java.nio.file.Files.copy(
+                file, kept.resolve(name + "_file.png"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        return javax.imageio.ImageIO.read(file.toFile());
+    }
+
+    /** A pack like the one that broke the names: the default font is one picture of another namespace. */
+    private void serverPack(ExactSelectionController ui, boolean on) throws Exception {
+        java.nio.file.Path root =
+                c.computeOnClient(mc -> mc.gameDirectory.toPath().resolve("resourcepacks/es-server"));
+        java.nio.file.Files.createDirectories(root.resolve("assets/minecraft/font"));
+        java.nio.file.Files.createDirectories(root.resolve("assets/breadland/textures/font"));
+        java.nio.file.Files.writeString(
+                root.resolve("pack.mcmeta"),
+                "{\"pack\":{\"description\":\"test\",\"min_format\":65,\"max_format\":999}}");
+        java.nio.file.Files.writeString(
+                root.resolve("assets/minecraft/font/default.json"),
+                "{\"providers\":[{\"type\":\"bitmap\",\"file\":\"breadland:font/season6.png\","
+                        + "\"height\":42,\"ascent\":8,\"chars\":[\"\\ue600\"]}]}");
+        var picture = new java.awt.image.BufferedImage(42, 42, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < 42; i++) picture.setRGB(i, i, -1);
+        javax.imageio.ImageIO.write(
+                picture,
+                "png",
+                root.resolve("assets/breadland/textures/font/season6.png").toFile());
+        c.runOnClient(mc -> {
+            var packs = mc.getResourcePackRepository();
+            packs.reload();
+            if (on) packs.addPack("file/es-server");
+            else packs.removePack("file/es-server");
+            mc.reloadResourcePacks();
+        });
+        c.waitFor(mc -> mc.gui.overlay() == null, 2400);
+        c.waitTicks(10);
+    }
+
+    private PixelFont pixelFont(ExactSelectionController ui) {
+        return c.computeOnClient(mc -> {
+            try {
+                var field = MapExport.class.getDeclaredField("pixelFont");
+                field.setAccessible(true);
+                return (PixelFont) field.get(ui.mapExport);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
     }
 
     private static Set<java.nio.file.Path> pictures(java.nio.file.Path folder) throws java.io.IOException {
@@ -1807,6 +2076,18 @@ public class MapUiGameTest implements FabricClientGameTest {
         click(300, 250);
         click(250, 330);
         key(InputConstants.KEY_RETURN);
+        c.waitTicks(20);
+        check(
+                ui.tutorial.step == Tutorial.Step.CONTOUR && ui.tutorial.unsavedContour(),
+                "a closed contour is asked to be saved");
+        shot("97_contour_save");
+        Rect inside = c.computeOnClient(mc -> ui.tutorial.target());
+        rightClick(inside.x() + inside.width() / 2.0, inside.y() + inside.height() / 2.0);
+        check(ui.actionMenu.open, "a right click where the arrow points opens the menu");
+        shot("97_contour_save_menu");
+        press("menuSave");
+        key(InputConstants.KEY_RETURN);
+        check(ui.areas().size() == areas + 2, "the contour is saved on the way");
         waitStep(Tutorial.Step.RULER);
         shot("97_ruler");
         key(InputConstants.KEY_3);
@@ -1836,9 +2117,9 @@ public class MapUiGameTest implements FabricClientGameTest {
         waitStep(Tutorial.Step.KEYS);
         shot("97_keys");
         press("tutorialRemove");
-        check(ui.areas().size() == areas, "only the practice area is removed");
+        check(ui.areas().size() == areas, "only the two practice areas are removed");
         cmd(InputConstants.KEY_Z);
-        check(ui.areas().size() == areas + 1, "and undo brings it back");
+        check(ui.areas().size() == areas + 2, "and one undo brings both back");
         press("tutorialDone");
         check(ui.tutorial.step == null, "Done ends it");
         clearScreen();
@@ -1887,7 +2168,19 @@ public class MapUiGameTest implements FabricClientGameTest {
                 c.waitTicks(12);
                 shot(name + "07_rest");
                 press("tutorialTry");
-                String[] tools = {"08_contour", "09_ruler", "10_brush", "11_picture", "12_search", "13_chunks"};
+                c.waitTicks(12);
+                shot(name + "08_contour");
+                key(InputConstants.KEY_2);
+                // Low on the right, clear of the card at every size.
+                click(w * .8, h * .56);
+                click(w * .91, h * .56);
+                click(w * .86, h * .72);
+                key(InputConstants.KEY_RETURN);
+                c.waitTicks(12);
+                check(ui.tutorial.unsavedContour(), "the contour waits to be saved at " + w);
+                shot(name + "08b_contour_save");
+                press("tutorialNext");
+                String[] tools = {"09_ruler", "10_brush", "11_picture", "12_search", "13_chunks"};
                 for (String tool : tools) {
                     c.waitTicks(12);
                     shot(name + tool);

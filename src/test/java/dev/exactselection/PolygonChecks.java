@@ -485,7 +485,7 @@ final class PolygonChecks {
                 graphics.state = new GuiRenderState() {
                     @Override
                     public void addGuiElement(GuiElementRenderState element) {
-                        graphics.events.add(new DrawEvent(null, graphics.stratum));
+                        graphics.events.add(new DrawEvent("shape", graphics.stratum));
                         super.addGuiElement(element);
                     }
                 };
@@ -503,7 +503,7 @@ final class PolygonChecks {
                 }
                 require(drawn.contains(0x59E3CE) && drawn.contains(0xFF5573), "A saved area is missing from the map");
                 int lastGeometry = graphics.events.stream()
-                        .filter(event -> event.text() == null)
+                        .filter(event -> "shape".equals(event.text()))
                         .mapToInt(DrawEvent::stratum)
                         .max()
                         .orElseThrow();
@@ -515,6 +515,13 @@ final class PolygonChecks {
                     require(
                             label.stratum() > lastGeometry,
                             "Saved area label is covered by geometry; active selection=" + active);
+                    // The selection's handles, and a rectangle's sizes, are drawn over the names.
+                    require(
+                            !active
+                                    || graphics.events.stream()
+                                            .anyMatch(
+                                                    event -> event.text() == null && event.stratum() > label.stratum()),
+                            "A saved area label covers the marks of the selection");
                 }
                 require(selection.snapshot().equals(before), "Rendering labels changed the active selection");
             }

@@ -38,7 +38,7 @@ Before updating:
 - "Size and position" is one window beside the map, opened from the menu or by a double click on a size: width, length, both corners, arrows that move the frame by 1, 8 or 16, nine points that can stay in place while the size changes, and a waypoint in the center. The three separate windows are gone.
 - Naming a new area or route happens beside the map, which shows it in the chosen color and fill at once: the dyes, any color of your own and the fill slider are in the same window.
 - The waypoint window stands beside the map: all waypoints of the set or those inside the frame, and it says which of the two a search looks through; a search and filters by visibility and color, rows chosen with Ctrl and Shift, Xaero's sixteen colors as dyes, renaming (F2), hiding and deleting. The waypoints of the frame show as banners, the chosen ones larger.
-- The PNG export is a viewfinder on the map: the picture's frame and size, the choices beside it (M scale, T day or night, O areas, L names, F the exported area's fill), the file it writes and D for another folder. The map can be moved and zoomed meanwhile; Enter takes the picture, E opens the folder. The frame can be dragged by its corners, sides and middle: only the picture changes, and Cmd/Ctrl+Z brings the frame back.
+- The PNG export is a viewfinder on the map: the picture's frame and size, the choices beside it (M scale, T the light (as on the map now, day or night), O areas, L names, F the areas' fill, W waypoints), the file it writes and D for another folder. The map can be moved and zoomed meanwhile; Enter takes the picture, E opens the folder. The frame can be dragged by its corners, sides and middle: only the picture changes, and Cmd/Ctrl+Z brings the frame back.
 - A group has a window of its own at the left edge (its tab's Edit group button, or a double or right click on the tab): its name, one of twelve pictures for the tab, separate switches for the map and the Minimap, saving to a file and deletion, which can be undone. A new group is a draft in the same window until Save group writes it.
 - Settings have a window of their own behind the lever (8): lamps for what shows on the map, the Minimap and as names, lamps for what saves at once (name and group; color and fill; borders), three ways to round copied numbers with an example, and the four keys of the tool, rebound right there. The Mod Menu screen has the same choices of saving and rounding. Without a settings file, everything but the borders now saves at once.
 - Areas are chosen on the map beside the window too, and dragged onto a tab to change their group; dragging onto "+" puts them into a new group.
@@ -54,6 +54,10 @@ Before updating:
 - A number typed in "Size and position" is kept when you move to another field.
 - Saving from the magic brush returns to it, lily pads on a swamp count as water, and a map that did not load in time is said to be so rather than unexplored.
 - Large contours are lighter on the minimap, while they are dragged and in the brush.
+- A PNG picture now looks like the frame it was taken from: at night it is no longer lighter than the map, and names and outlines have the size and places they have on screen.
+- Names in PNG pictures work again on a server whose resource pack replaces the default font.
+- On Minecraft 26.1 taking a PNG picture could freeze the game for good.
+- Names of saved areas no longer cover the size of the selection and the marks of a contour being drawn.
 
 ### Removed
 

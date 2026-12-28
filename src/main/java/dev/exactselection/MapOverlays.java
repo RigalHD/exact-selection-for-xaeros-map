@@ -30,7 +30,11 @@ final class MapOverlays extends UiPart {
     void renderSavedAreas(GuiGraphicsExtractor g, MapBridge.Frame frame, List<MapLabel> mapLabels) {
         Map<String, Group> groups = new HashMap<>();
         for (Group group : ui.groups()) groups.put(group.id(), group);
-        boolean names = ui.areaStore.state().showNames();
+        // In the viewfinder the areas show as the picture will have them, outside its frame too.
+        AreaGeometry picture = ui.dialog == ExactSelectionController.Dialog.EXPORT ? ui.mapExport.target() : null;
+        ExportPreferences shot = picture == null ? null : ui.mapExport.preferences;
+        if (shot != null && !shot.areas) return;
+        boolean names = shot != null ? shot.labels : ui.areaStore.state().showNames();
         // The search box and the menu write the name of their area themselves.
         String searched = ui.searchWindow.highlightedArea();
         String unnamed = searched != null ? searched : ui.actionMenu.namedArea();
@@ -44,48 +48,38 @@ final class MapOverlays extends UiPart {
             Group group = groups.get(area.groupId());
             if (group != null && !group.visible()) continue;
             AreaGeometry geometry = area.geometry();
-            GeometryBounds geometryBounds = geometry.bounds();
             // Cull by screen bounds first: projecting and clipping every triangle of an off-screen polygon is costly.
-            if (!onScreen(frame, geometryBounds)) continue;
+            if (!onScreen(frame, geometry.bounds())) continue;
             // The stored shape of the territory being edited fades behind its live bounds, so old and new are told
             // apart.
-            boolean superseded = ui.enabled()
+            boolean superseded = picture == null
+                    && ui.enabled()
                     && ui.state.phase() == SelectionState.Phase.SELECTED
                     && Objects.equals(area.id(), ui.state.source());
             int rgb = area.color() & 0xFFFFFF;
-            int fillAlpha = area.opacity() * 255 / 100 / (superseded ? 3 : 1);
+            int fillAlpha = shot != null && !shot.fill ? 0 : area.opacity() * 255 / 100 / (superseded ? 3 : 1);
             int fill = (fillAlpha << 24) | rgb, outline = (superseded ? 0x60000000 : 0xFF000000) | rgb;
             int labelColor = Skin.readable(rgb) & (superseded ? 0x99FFFFFF : 0xFFFFFFFF);
             boolean chosen = ui.dialog == ExactSelectionController.Dialog.AREAS
                     && ui.areasWindow.selectedAreaIds.contains(area.id());
-            if (!area.vertices().isEmpty()) {
-                shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
-                if (chosen && !crowded(frame, area.vertices()))
-                    for (GridPoint vertex : area.vertices())
-                        handles.add(new ScreenPoint(frame.screenX(vertex.x()), frame.screenY(vertex.z())));
-                ScreenPoint anchor = geometry.closed()
-                        ? polygonLabelAnchor(frame, geometry, geometryBounds)
-                        : routeLabelAnchor(frame, geometry);
-                if (anchor != null && (names || chosen) && !area.id().equals(unnamed))
-                    mapLabels.add(new MapLabel(
-                            area.name(),
-                            clamp(anchor.x(), 0, ui.screen.width - 1),
-                            clamp(anchor.y(), 0, ui.screen.height - 1),
-                            labelColor,
-                            chosen));
+            shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
+            // A rectangle's four corners are never crowded away.
+            if (chosen && (area.vertices().isEmpty() || !crowded(frame, area.vertices())))
+                for (GridPoint corner : geometry.vertices())
+                    handles.add(new ScreenPoint(frame.screenX(corner.x()), frame.screenY(corner.z())));
+            if (!(names || chosen) || area.id().equals(unnamed)) continue;
+            if (picture != null && geometry.bounds().intersectsPositiveArea(picture.bounds())) {
+                pictureLabel(frame, picture, area, labelColor, mapLabels);
                 continue;
             }
-            SelectionBounds b = area.bounds();
-            double left = frame.screenX(b.minX()), top = frame.screenY(b.minZ());
-            double right = frame.screenX((long) b.maxX() + 1), bottom = frame.screenY((long) b.maxZ() + 1);
-            int x1 = clamp(left, 0, ui.screen.width), y1 = clamp(top, 0, ui.screen.height);
-            int x2 = clamp(right, 0, ui.screen.width), y2 = clamp(bottom, 0, ui.screen.height);
-            shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
-            if (chosen)
-                for (double[] corner : new double[][] {{left, top}, {right, top}, {left, bottom}, {right, bottom}})
-                    handles.add(new ScreenPoint(corner[0], corner[1]));
-            if ((names || chosen) && !area.id().equals(unnamed) && (x2 - x1) > 50 && (y2 - y1) > 14)
-                mapLabels.add(new MapLabel(area.name(), (x1 + x2) / 2, y1 + 9, labelColor, chosen));
+            ScreenPoint anchor = LabelAnchor.of(frame, geometry, ui.screen.width, ui.screen.height);
+            if (anchor != null)
+                mapLabels.add(new MapLabel(
+                        area.name(),
+                        clamp(anchor.x(), 0, ui.screen.width - 1),
+                        clamp(anchor.y(), 0, ui.screen.height - 1),
+                        labelColor,
+                        chosen));
         }
         shapes.submit(g);
         for (ScreenPoint handle : handles) {
@@ -95,6 +89,22 @@ final class MapOverlays extends UiPart {
             g.fill(x - 3, y - 3, x + 4, y + 4, Skin.GOLD);
             g.fill(x - 2, y - 2, x + 3, y + 3, 0xFF2A2A31);
         }
+    }
+
+    /** A name where the picture will have it: the frame is its screen, and the plate stays whole inside. */
+    private void pictureLabel(
+            MapBridge.Frame frame, AreaGeometry picture, Area area, int color, List<MapLabel> mapLabels) {
+        ScreenPoint at = LabelAnchor.inPicture(picture, area.geometry(), frame.scale() / frame.guiScale());
+        if (at == null) return;
+        GeometryBounds b = picture.bounds();
+        double left = frame.screenX(b.minX()), top = frame.screenY(b.minZ());
+        double right = frame.screenX(b.maxX()), bottom = frame.screenY(b.maxZ());
+        int half = ui.mc.font.width(area.name()) / 2 + Skin.LABEL_PAD;
+        int below = Skin.LABEL_HEIGHT - Skin.LABEL_RISE;
+        int x = (int) Math.round(Math.max(left + half, Math.min(right - half, left + at.x())));
+        int y = (int) Math.round(Math.max(top + Skin.LABEL_RISE, Math.min(bottom - below, top + at.y())));
+        if (x >= 0 && x < ui.screen.width && y >= 0 && y < ui.screen.height)
+            mapLabels.add(new MapLabel(area.name(), x, y, color, false));
     }
 
     /** One saved area drawn over the darkened map, with its name in a gold ring. */
@@ -107,8 +117,7 @@ final class MapOverlays extends UiPart {
                 new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
         shape.add(frame, geometry, fill, 0xFF000000 | rgb, 2.0);
         shape.submit(g);
-        ScreenPoint anchor =
-                geometry.closed() ? polygonLabelAnchor(frame, geometry, bounds) : routeLabelAnchor(frame, geometry);
+        ScreenPoint anchor = LabelAnchor.of(frame, geometry, ui.screen.width, ui.screen.height);
         // A found area is named however small it looks.
         if (anchor == null)
             anchor = new ScreenPoint(
@@ -134,8 +143,7 @@ final class MapOverlays extends UiPart {
                 new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
         shape.add(frame, geometry, fill, 0xFF000000 | rgb, 2.0);
         shape.submit(g);
-        ScreenPoint anchor =
-                geometry.closed() ? polygonLabelAnchor(frame, geometry, bounds) : routeLabelAnchor(frame, geometry);
+        ScreenPoint anchor = LabelAnchor.of(frame, geometry, ui.screen.width, ui.screen.height);
         if (anchor != null && !name.isEmpty())
             mapLabels.add(new MapLabel(
                     name,
@@ -157,90 +165,6 @@ final class MapOverlays extends UiPart {
                 && frame.screenX(bounds.minX()) < ui.screen.width
                 && frame.screenY(bounds.maxZ()) > 0
                 && frame.screenY(bounds.minZ()) < ui.screen.height;
-    }
-
-    /** A route's name sits on its middle segment, once the route is long enough on screen to carry one. */
-    private ScreenPoint routeLabelAnchor(MapBridge.Frame frame, AreaGeometry route) {
-        if (route.perimeter() * frame.scale() / frame.guiScale() <= 50) return null;
-        int middle = (route.vertices().size() - 1) / 2;
-        GridPoint a = route.vertices().get(middle), b = route.vertices().get(middle + 1);
-        return new ScreenPoint(
-                (frame.screenX(a.x()) + frame.screenX(b.x())) / 2, (frame.screenY(a.z()) + frame.screenY(b.z())) / 2);
-    }
-
-    private ScreenPoint polygonLabelAnchor(MapBridge.Frame frame, AreaGeometry geometry, GeometryBounds bounds) {
-        double left = frame.screenX(bounds.minX()), right = frame.screenX(bounds.maxX());
-        double top = frame.screenY(bounds.minZ()), bottom = frame.screenY(bounds.maxZ());
-        // Same minimum visible size as rectangle labels, so zoomed-out maps are not covered by names.
-        if (clamp(right, 0, ui.screen.width) - clamp(left, 0, ui.screen.width) <= 50
-                || clamp(bottom, 0, ui.screen.height) - clamp(top, 0, ui.screen.height) <= 14) return null;
-        double bestArea = 0;
-        ScreenPoint best = null;
-        for (List<GridPoint> triangle : geometry.triangulate()) {
-            List<ScreenPoint> visible = new ArrayList<>(3);
-            int within = 0;
-            double x0 = Double.POSITIVE_INFINITY, y0 = x0, x1 = Double.NEGATIVE_INFINITY, y1 = x1;
-            for (GridPoint point : triangle) {
-                double x = frame.screenX(point.x()), y = frame.screenY(point.z());
-                visible.add(new ScreenPoint(x, y));
-                if (x >= 0 && x <= ui.screen.width && y >= 0 && y <= ui.screen.height) within++;
-                x0 = Math.min(x0, x);
-                y0 = Math.min(y0, y);
-                x1 = Math.max(x1, x);
-                y1 = Math.max(y1, y);
-            }
-            if (x1 < 0 || x0 > ui.screen.width || y1 < 0 || y0 > ui.screen.height) continue;
-            // Only a triangle that sticks out needs cutting.
-            for (int edge = 0; within < 3 && edge < 4 && !visible.isEmpty(); edge++)
-                visible = clipLabelPolygon(visible, edge);
-            if (visible.size() < 3) continue;
-            double twiceArea = 0, centerX = 0, centerY = 0;
-            for (int i = 0; i < visible.size(); i++) {
-                ScreenPoint a = visible.get(i), b = visible.get((i + 1) % visible.size());
-                double cross = a.x() * b.y() - b.x() * a.y();
-                twiceArea += cross;
-                centerX += (a.x() + b.x()) * cross;
-                centerY += (a.y() + b.y()) * cross;
-            }
-            double area = Math.abs(twiceArea) / 2.0;
-            if (area > bestArea && Math.abs(twiceArea) > 1.0E-9) {
-                bestArea = area;
-                best = new ScreenPoint(centerX / (3 * twiceArea), centerY / (3 * twiceArea));
-            }
-        }
-        return best;
-    }
-
-    private List<ScreenPoint> clipLabelPolygon(List<ScreenPoint> input, int edge) {
-        double boundary = edge == 0 ? 0 : edge == 1 ? ui.screen.width : edge == 2 ? 0 : ui.screen.height;
-        List<ScreenPoint> output = new ArrayList<>();
-        ScreenPoint previous = input.getLast();
-        boolean previousInside = insideLabelBoundary(previous, edge, boundary);
-        for (ScreenPoint current : input) {
-            boolean currentInside = insideLabelBoundary(current, edge, boundary);
-            if (currentInside != previousInside) {
-                double t = edge < 2
-                        ? (boundary - previous.x()) / (current.x() - previous.x())
-                        : (boundary - previous.y()) / (current.y() - previous.y());
-                output.add(
-                        edge < 2
-                                ? new ScreenPoint(boundary, previous.y() + (current.y() - previous.y()) * t)
-                                : new ScreenPoint(previous.x() + (current.x() - previous.x()) * t, boundary));
-            }
-            if (currentInside) output.add(current);
-            previous = current;
-            previousInside = currentInside;
-        }
-        return output;
-    }
-
-    private static boolean insideLabelBoundary(ScreenPoint point, int edge, double boundary) {
-        return switch (edge) {
-            case 0 -> point.x() >= boundary;
-            case 1 -> point.x() <= boundary;
-            case 2 -> point.y() >= boundary;
-            default -> point.y() <= boundary;
-        };
     }
 
     /**
@@ -269,7 +193,7 @@ final class MapOverlays extends UiPart {
         Item.BANNER.draw(g, x, y, size, ui.waypoints.colorRgb(point.color()), point.disabled() ? .5f : 1);
     }
 
-    void renderBounds(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY) {
+    void renderBounds(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY, Runnable areaNames) {
         SelectionBounds b = ui.state.bounds();
         AreaGeometry geometry = ui.state.geometry();
         boolean polygon = geometry instanceof PolygonGeometry;
@@ -282,6 +206,7 @@ final class MapOverlays extends UiPart {
         shape.add(frame, geometry, SELECTION_FILL, 0, 0);
         selectionOutline(shape, frame, geometry);
         shape.submit(g);
+        areaNames.run();
         if (left < ui.screen.width && right > 0 && top < ui.screen.height && bottom > 0 && x1 == x2 && y1 == y2) {
             int markerX = clamp((left + right) / 2, 0, ui.screen.width - 1);
             int markerY = clamp((top + bottom) / 2, 0, ui.screen.height - 1);

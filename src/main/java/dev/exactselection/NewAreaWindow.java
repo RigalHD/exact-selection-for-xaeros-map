@@ -286,6 +286,7 @@ final class NewAreaWindow extends UiPart {
         List<Area> areas = new ArrayList<>(ui.areas());
         areas.add(area);
         if (!ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_save")) return;
+        ui.tutorial.saved(area);
         ui.colorPick.close();
         ui.colorPick.remember(newAreaColor);
         ui.areasWindow.checkOnly(area);

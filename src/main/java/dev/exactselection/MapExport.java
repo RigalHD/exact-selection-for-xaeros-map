@@ -7,6 +7,7 @@ import static dev.exactselection.SelectionTip.shown;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -24,6 +25,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackResources;
 
 /**
  * The PNG export as a viewfinder over the map: the frame of the picture, its size, the choices beside it and the file
@@ -55,7 +57,7 @@ final class MapExport extends UiPart {
     /** Xaero's buttons keep the screen's sides. */
     private static final int XAERO_SIDE = 32;
     /** The columns of the choices: the key's cap, the name, then values with their padding and gap. */
-    private static final int CAP = 19, NAME = 56, ROW = 22, VALUE_PAD = 5, VALUE_GAP = 3;
+    private static final int CAP = 19, NAME = 64, ROW = 22, VALUE_PAD = 5, VALUE_GAP = 3;
 
     /** The choices beside the frame, each with the key that takes its next value. */
     enum Choice {
@@ -63,7 +65,8 @@ final class MapExport extends UiPart {
         TIME("T", "shot_time"),
         AREAS("O", "shot_areas"),
         NAMES("L", "shot_names"),
-        FILL("F", "shot_fill");
+        FILL("F", "shot_fill"),
+        WAYPOINTS("W", "shot_waypoints");
         final String key, label;
 
         Choice(String key, String label) {
@@ -79,7 +82,7 @@ final class MapExport extends UiPart {
 
     ExportPreferences preferences;
     EditBox folder;
-    SkinButton time, scale, labels, areas, ownFill, run, pick, openFolder;
+    SkinButton time, scale, labels, areas, fill, waypointPins, run, pick, openFolder;
     /** Without a system folder picker the path is typed instead. */
     boolean typing;
 
@@ -154,8 +157,6 @@ final class MapExport extends UiPart {
             return ui.shiftDown;
         }
     };
-    /** The saved area being exported, whose fill can be left out; null for a plain selection. */
-    private String targetArea;
     /** The file the export writes, named when the viewfinder opened so the path it shows is the one it uses. */
     private String fileName = "";
     /**
@@ -163,10 +164,14 @@ final class MapExport extends UiPart {
      * preference.
      */
     int windowScale = 1;
-    /** Minecraft's pixel font, read once from the game's resources; null when they are unavailable. */
+    /** Minecraft's pixel font from the game's resources; null when they are unavailable. */
     private PixelFont pixelFont;
 
-    private boolean pixelFontLoaded;
+    /** The sheets of Xaero's waypoint pins and of the skull of a death point; null when unreadable. */
+    private BufferedImage pins, skulls;
+
+    /** The packs the font and sheets were read from: a reload brings new ones, as joining a server does. */
+    private List<PackResources> fontPacks;
 
     final Window window = new Window() {
         @Override
@@ -206,7 +211,7 @@ final class MapExport extends UiPart {
         void show() {
             ui.show(true, run);
             // They stand by the frame: while it is dragged they would jump about under the pointer.
-            ui.show(drag == null, scale, time, areas, labels, ownFill, pick, openFolder);
+            ui.show(drag == null, scale, time, areas, labels, fill, waypointPins, pick, openFolder);
             ui.show(typing && drag == null, folder);
         }
 
@@ -248,7 +253,7 @@ final class MapExport extends UiPart {
     void exportArea(Area area, Dialog returnTo) {
         if (ui.checkedFrame() == null || ui.loadFailed || exportRunning) return;
         ui.areaEdits.flushDraft();
-        open(area.geometry(), returnTo, area.id());
+        open(area.geometry(), returnTo);
         // An area picked from the list may lie off the screen; the viewfinder goes to it.
         Rect view = view();
         if (view.x() >= ui.screen.width || view.right() <= 0 || view.y() >= ui.screen.height || view.bottom() <= 0)
@@ -281,16 +286,14 @@ final class MapExport extends UiPart {
     private void exportCurrentSelection() {
         MapBridge.Frame frame = ui.checkedFrame();
         if (frame == null || !canExportSelection()) return;
-        Area edited = ui.areasWindow.editedArea();
-        open(ui.state.geometry(), Dialog.NONE, edited == null ? null : edited.id());
+        open(ui.state.geometry(), Dialog.NONE);
     }
 
-    private void open(AreaGeometry geometry, Dialog returnTo, String areaId) {
+    private void open(AreaGeometry geometry, Dialog returnTo) {
         cancelDrag();
         earlier.clear();
         later.clear();
         target = geometry;
-        targetArea = areaId;
         fileName = "ExactSelection-"
                 + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)) + ".png";
         frameChanged(geometry);
@@ -318,13 +321,19 @@ final class MapExport extends UiPart {
     }
 
     private void loadFont() {
-        if (pixelFontLoaded) return;
-        pixelFontLoaded = true;
         try {
-            pixelFont = PixelFont.load(path -> ui.mc.getResourceManager()
-                    .getResource(Identifier.withDefaultNamespace(path))
-                    .orElseThrow()
-                    .open());
+            var manager = ui.mc.getResourceManager();
+            List<PackResources> packs = manager.listPacks().toList();
+            if (packs.equals(fontPacks)) return;
+            fontPacks = packs;
+            pixelFont = null;
+            // The game lists a resource's copies from the bottom pack up.
+            PixelFont.Resources resources = id -> manager.getResourceStack(Identifier.parse(id)).reversed().stream()
+                    .<PixelFont.Source>map(resource -> resource::open)
+                    .toList();
+            pins = WaypointPainter.read(resources, "xaeroworldmap:gui/gui.png");
+            skulls = WaypointPainter.read(resources, "xaerobetterpvp:gui/guis.png");
+            pixelFont = PixelFont.load(resources);
         } catch (Exception e) {
             LOG.warn("Minecraft font unavailable; labels use a system font", e);
         }
@@ -350,9 +359,26 @@ final class MapExport extends UiPart {
         }
     }
 
-    /** The saved area to export without its fill, or null when every area keeps its fill. */
-    String unfilledArea() {
-        return targetArea != null && preferences.areas && !preferences.ownFill ? targetArea : null;
+    /** The shape of the picture being framed. */
+    AreaGeometry target() {
+        return target;
+    }
+
+    /** The brightness of the chosen light, given the one the map has now: what the viewfinder and the file show. */
+    float brightness(float now) {
+        return switch (preferences.time) {
+            case NOW -> now;
+            case DAY -> 1;
+            case NIGHT -> {
+                var processor = ui.bridge.exactselection$processor();
+                var world = processor == null ? null : processor.getMapWorld();
+                var dimension = world == null ? null : world.getCurrentDimension();
+                yield dimension == null
+                        ? now
+                        : processor.getAmbientBrightness(
+                                dimension.getDimensionType(processor.getWorldDimensionTypeRegistry()));
+            }
+        };
     }
 
     private boolean fits() {
@@ -362,12 +388,25 @@ final class MapExport extends UiPart {
     /** Remembers the choices and describes the export, or returns null when the folder is not usable. */
     AreaExportService.Options options() {
         Path chosen = folder();
-        if (chosen == null || target == null) return null;
+        MapBridge.Frame frame = ui.checkedFrame();
+        var processor = ui.bridge.exactselection$processor();
+        if (chosen == null || target == null || frame == null) return null;
         preferences.folder =
                 folder.getValue().isBlank() || chosen.equals(defaultExportFolder()) ? "" : chosen.toString();
         preferences.save();
         return new AreaExportService.Options(
-                chosen, fileName, preferences.night, windowScale, preferences.labels, preferences.areas, pixelFont);
+                chosen,
+                fileName,
+                brightness(processor == null ? 1 : processor.getBrightness()),
+                windowScale,
+                preferences.labels,
+                preferences.areas,
+                preferences.fill,
+                pixelFont,
+                frame.scale() / frame.guiScale(),
+                preferences.waypoints && ui.waypoints != null
+                        ? new WaypointPainter(ui.waypoints.marks(frame.scale()), pins, skulls)
+                        : null);
     }
 
     private void shoot() {
@@ -375,22 +414,14 @@ final class MapExport extends UiPart {
         MapBridge.Frame frame = ui.checkedFrame();
         if (frame == null || exportRunning || !fits()) return;
         AreaExportService.Options options = options();
-        if (options != null) exportGeometry(frame, target, options, unfilledArea());
+        if (options != null) exportGeometry(frame, target, options);
     }
 
-    private void exportGeometry(
-            MapBridge.Frame frame, AreaGeometry geometry, AreaExportService.Options options, String unfilledArea) {
+    private void exportGeometry(MapBridge.Frame frame, AreaGeometry geometry, AreaExportService.Options options) {
         CompletableFuture<AreaExportService.Result> pendingExport;
         try {
             pendingExport = AreaExportService.export(
-                    ui.bridge.exactselection$processor(),
-                    frame.context(),
-                    geometry,
-                    ui.areas().stream()
-                            .map(a -> !a.id().equals(unfilledArea) ? a : a.withOpacity(0))
-                            .toList(),
-                    ui.groups(),
-                    options);
+                    ui.bridge.exactselection$processor(), frame.context(), geometry, ui.areas(), ui.groups(), options);
         } catch (AreaExportService.TooLargeException e) {
             ui.say("area_export_too_large", AreaExportService.MAX_PIXELS);
             return;
@@ -673,7 +704,11 @@ final class MapExport extends UiPart {
         return switch (choice) {
             case SCALE -> new String[] {"1", "2", "4", "8"};
             case TIME ->
-                new String[] {ui.tr("shot_day").getString(), ui.tr("shot_night").getString()};
+                new String[] {
+                    ui.tr("shot_now").getString(),
+                    ui.tr("shot_day").getString(),
+                    ui.tr("shot_night").getString()
+                };
             default ->
                 new String[] {ui.tr("shot_yes").getString(), ui.tr("shot_no").getString()};
         };
@@ -682,18 +717,19 @@ final class MapExport extends UiPart {
     private int current(Choice choice) {
         return switch (choice) {
             case SCALE -> Integer.numberOfTrailingZeros(windowScale);
-            case TIME -> preferences.night ? 1 : 0;
+            case TIME -> preferences.time.ordinal();
             case AREAS -> preferences.areas ? 0 : 1;
             case NAMES -> preferences.labels ? 0 : 1;
-            case FILL -> preferences.ownFill ? 0 : 1;
+            case FILL -> preferences.fill ? 0 : 1;
+            case WAYPOINTS -> preferences.waypoints ? 0 : 1;
         };
     }
 
-    /** Names and fill belong to areas; only a saved area being exported has a fill of its own to leave out. */
+    /** Names and fill belong to the areas, waypoints to the Minimap. */
     boolean available(Choice choice) {
         return switch (choice) {
-            case NAMES -> preferences.areas && pixelFont != null;
-            case FILL -> preferences.areas && targetArea != null;
+            case NAMES, FILL -> preferences.areas;
+            case WAYPOINTS -> ui.waypoints != null;
             default -> true;
         };
     }
@@ -701,10 +737,11 @@ final class MapExport extends UiPart {
     void choose(Choice choice, int index) {
         switch (choice) {
             case SCALE -> windowScale = preferences.scale = ExportPreferences.SCALES[index];
-            case TIME -> preferences.night = index == 1;
+            case TIME -> preferences.time = ExportPreferences.Time.values()[index];
             case AREAS -> preferences.areas = index == 0;
             case NAMES -> preferences.labels = index == 0;
-            case FILL -> preferences.ownFill = index == 0;
+            case FILL -> preferences.fill = index == 0;
+            case WAYPOINTS -> preferences.waypoints = index == 0;
         }
         preferences.save();
     }
@@ -737,7 +774,7 @@ final class MapExport extends UiPart {
         return left >= XAERO_SIDE ? left : -1;
     }
 
-    /** The five rows of choices: beside the frame, else on a plate in the lower right corner. */
+    /** The rows of choices: beside the frame, else on a plate in the lower right corner. */
     Rect optionsRect() {
         int width = choicesWidth(), height = Choice.values().length * ROW, x = aside();
         // The hotbar and the line of keys keep the bottom of the screen.
@@ -798,7 +835,7 @@ final class MapExport extends UiPart {
 
     private void arrange() {
         Rect options = optionsRect();
-        SkinButton[] names = {scale, time, areas, labels, ownFill};
+        SkinButton[] names = {scale, time, areas, labels, fill, waypointPins};
         for (Choice choice : Choice.values()) {
             SkinButton button = names[choice.ordinal()];
             place(button, options.x(), options.y() + choice.ordinal() * ROW + 3, CAP + NAME - 3, 15);
@@ -893,6 +930,7 @@ final class MapExport extends UiPart {
             case InputConstants.KEY_O -> Choice.AREAS;
             case InputConstants.KEY_L -> Choice.NAMES;
             case InputConstants.KEY_F -> Choice.FILL;
+            case InputConstants.KEY_W -> Choice.WAYPOINTS;
             default -> null;
         };
         if (choice != null) next(choice);
@@ -934,7 +972,8 @@ final class MapExport extends UiPart {
         time = plain("shot_time", "export_time_tooltip", () -> next(Choice.TIME));
         areas = plain("shot_areas", "export_areas_tooltip", () -> next(Choice.AREAS));
         labels = plain("shot_names", "export_labels_tooltip", () -> next(Choice.NAMES));
-        ownFill = plain("shot_fill", "export_own_fill_tooltip", () -> next(Choice.FILL));
+        fill = plain("shot_fill", "export_fill_tooltip", () -> next(Choice.FILL));
+        waypointPins = plain("shot_waypoints", "export_waypoints_tooltip", () -> next(Choice.WAYPOINTS));
         run = plain("hint_shoot", "hint_shoot", this::shoot);
         openFolder = plain("hint_open_folder", "hint_open_folder", this::openChosenFolder);
         pick = plain("shot_other_folder", "export_pick_tooltip", this::pickFolder);

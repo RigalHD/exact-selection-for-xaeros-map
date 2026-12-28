@@ -198,12 +198,18 @@ final class Skin {
         g.text(font, text, x, y, color, false);
     }
 
+    /**
+     * The plate of a name on the map, in interface pixels: its color, the room beside the text, its height, how far
+     * it starts above its point and where the text starts in it. PNG pictures draw it by the same numbers.
+     */
+    static final int LABEL_PLATE = 0x8C0A0A0C, LABEL_PAD = 3, LABEL_HEIGHT = 11, LABEL_RISE = 5, LABEL_TEXT_TOP = 2;
+
     /** A name on the map, centred on a point; the chosen one has a gold ring. */
     static void mapLabel(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color, boolean chosen) {
-        int width = font.width(text) + 6, left = x - width / 2, top = y - 5;
-        g.fill(left, top, left + width, top + 11, chosen ? 0xD90A0A0C : 0x8C0A0A0C);
-        if (chosen) g.outline(left - 1, top - 1, width + 2, 13, GOLD);
-        g.text(font, text, left + 3, top + 2, color, true);
+        int width = font.width(text) + 2 * LABEL_PAD, left = x - width / 2, top = y - LABEL_RISE;
+        g.fill(left, top, left + width, top + LABEL_HEIGHT, chosen ? 0xD90A0A0C : LABEL_PLATE);
+        if (chosen) g.outline(left - 1, top - 1, width + 2, LABEL_HEIGHT + 2, GOLD);
+        g.text(font, text, left + LABEL_PAD, top + LABEL_TEXT_TOP, color, true);
     }
 
     /** A size on a side of the selection, centred on a point. */

@@ -1116,12 +1116,12 @@ final class AreasWindow extends UiPart {
         if (delete(Set.copyOf(selectedAreaIds))) ui.focus(null);
     }
 
-    /** Delete from the map's menu; the selection goes only when it was this area opened for editing. */
-    void deleteFromMenu(Area area) {
+    /** Delete from over the map; the selection goes only when it was one of these areas opened for editing. */
+    void deleteFromMap(Set<String> ids) {
         if (ui.checkedFrame() == null || ui.loadFailed) return;
         // Before the deletion, so the message's Undo undoes the deletion and not the clearing.
-        if (area.id().equals(ui.state.source())) ui.reset();
-        delete(Set.of(area.id()));
+        if (ui.state.source() != null && ids.contains(ui.state.source())) ui.reset();
+        delete(ids);
     }
 
     private boolean delete(Set<String> ids) {

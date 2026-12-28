@@ -13,6 +13,7 @@ import dev.exactselection.SavedAreaStore.Group;
 import dev.exactselection.SelectionTip.Metric;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
@@ -420,7 +421,7 @@ final class ActionMenu extends UiPart {
         menuHide = row(Item.EYE, "menu_hide", onArea(area -> {
             if (ui.areaEdits.changeArea(area, a -> a.withVisible(false))) ui.say("areas_hidden", 1);
         }));
-        menuDelete = row(Item.LAVA, "button_delete", onArea(area -> ui.areasWindow.deleteFromMenu(area)));
+        menuDelete = row(Item.LAVA, "button_delete", onArea(area -> ui.areasWindow.deleteFromMap(Set.of(area.id()))));
         menuDelete.kind = Skin.Kind.DANGER;
         for (int i = 0; i <= DYES.length; i++) {
             int index = i;

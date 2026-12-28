@@ -8,6 +8,37 @@ import net.minecraft.network.chat.Component;
 public interface WaypointAccess {
     int COLOR_COUNT = 16;
 
+    /** A waypoint on the World Map's own list, at a point of the viewed map. */
+    record Mark(
+            double x,
+            double z,
+            int color,
+            String symbol,
+            boolean death,
+            boolean global,
+            boolean temporary,
+            boolean disabled) {}
+
+    /**
+     * What the World Map draws now: its marks, whether they have pins, the size of a pin's pixel in interface pixels
+     * and Xaero's own waypoint size setting.
+     */
+    record Marks(List<Mark> list, boolean backgrounds, double size, double setting) {
+        static final Marks NONE = new Marks(List.of(), false, 1, 1);
+    }
+
+    /** The marks of the map drawn at {@code scale} screen pixels per block. */
+    default Marks marks(double scale) {
+        return Marks.NONE;
+    }
+
+    /** Xaero's rules for which of its waypoints the map draws at a zoom. */
+    static boolean drawn(Mark mark, boolean deathpoints, boolean disabledShown, double zoom, double localZoom) {
+        return (!mark.death() || deathpoints)
+                && (mark.global() || zoom >= localZoom)
+                && (!mark.disabled() || disabledShown);
+    }
+
     record Point(
             Object identity,
             int x,

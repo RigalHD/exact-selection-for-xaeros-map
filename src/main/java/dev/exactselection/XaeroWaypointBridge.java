@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import xaero.common.minimap.waypoints.Waypoint;
 import xaero.hud.minimap.BuiltInHudModules;
@@ -14,6 +15,9 @@ import xaero.hud.minimap.waypoint.WaypointColor;
 import xaero.hud.minimap.waypoint.WaypointPurpose;
 import xaero.hud.minimap.waypoint.set.WaypointSet;
 import xaero.hud.minimap.world.MinimapWorld;
+import xaero.map.WorldMap;
+import xaero.map.common.config.option.WorldMapProfiledConfigOptions;
+import xaero.map.config.primary.option.WorldMapPrimaryClientConfigOptions;
 import xaero.map.mods.SupportMods;
 
 /**
@@ -80,6 +84,52 @@ public final class XaeroWaypointBridge implements WaypointAccess {
     @Override
     public double dimensionScale() {
         return scale();
+    }
+
+    @Override
+    public Marks marks(double scale) {
+        if (!SupportMods.minimap()) return Marks.NONE;
+        var configs = WorldMap.INSTANCE.getConfigs();
+        var profile = configs.getClientConfigManager();
+        if (!profile.getEffective(WorldMapProfiledConfigOptions.RENDER_WAYPOINTS)) return Marks.NONE;
+        var window = Minecraft.getInstance().getWindow();
+        // The map's own two factors: its zoom is multiplied by the second on a large window.
+        int shorter = Math.min(window.getWidth(), window.getHeight());
+        double screen = shorter <= 1100 ? 1 : shorter / 1080.0;
+        boolean deathpoints = SupportMods.xaeroMinimap.getDeathpoints();
+        boolean disabled = configs.getPrimaryClientConfigManager()
+                .getEffective(WorldMapPrimaryClientConfigOptions.DISPLAY_DISABLED_WAYPOINTS);
+        double localZoom = profile.getEffective(WorldMapProfiledConfigOptions.MIN_ZOOM_LOCAL_WAYPOINTS);
+        double setting = profile.getEffective(WorldMapProfiledConfigOptions.WAYPOINT_SCALE);
+        List<Mark> marks = new ArrayList<>();
+        var listed = SupportMods.xaeroMinimap.getWaypoints();
+        if (listed != null)
+            for (var waypoint : listed) {
+                Mark mark = mark(waypoint);
+                if (WaypointAccess.drawn(mark, deathpoints, disabled, scale / screen, localZoom)) marks.add(mark);
+            }
+        return new Marks(
+                marks,
+                profile.getEffective(WorldMapProfiledConfigOptions.WAYPOINT_BACKGROUNDS),
+                setting * screen / window.getGuiScale(),
+                setting);
+    }
+
+    /**
+     * Xaero has already divided the coordinates for the viewed dimension. The type is the purpose's number: the purpose
+     * itself is missing from older World Map releases.
+     */
+    static Mark mark(xaero.map.mods.gui.Waypoint waypoint) {
+        return new Mark(
+                waypoint.getRenderX(),
+                waypoint.getRenderZ(),
+                waypoint.getColor(),
+                waypoint.getSymbol(),
+                waypoint.getType() == WaypointPurpose.DEATH.ordinal()
+                        || waypoint.getType() == WaypointPurpose.OLD_DEATH.ordinal(),
+                waypoint.isGlobal(),
+                waypoint.isTemporary(),
+                waypoint.isDisabled());
     }
 
     private static Snapshot select(MapBridge.Context context, Area area) {

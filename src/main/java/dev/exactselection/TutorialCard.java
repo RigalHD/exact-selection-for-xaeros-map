@@ -271,7 +271,7 @@ final class TutorialCard {
     /** The height of what stands under the words: the progress and the buttons. */
     private int buttonRows(int width) {
         if (tutorial.asksToEnable()) return 4;
-        int remove = tutorial.step.part == null && tutorial.practice() != null ? 22 : 0;
+        int remove = tutorial.step.part == null && !tutorial.practice().isEmpty() ? 22 : 0;
         if (tutorial.step == Step.REST) return remove + (sideBySide(width) ? 24 : 46);
         return remove + 24;
     }
@@ -296,8 +296,11 @@ final class TutorialCard {
             int wide = Math.min(inner - 40, forward.fittingWidth(font));
             show(forward, r.right() - 8 - wide, bottom, wide, 18);
         }
-        if (tutorial.step.part == null && tutorial.practice() != null)
+        int practised = tutorial.step.part == null ? tutorial.practice().size() : 0;
+        if (practised > 0) {
+            tutorial.tutorialRemove.setMessage(ui.tr(practised > 1 ? "tutorial_remove_many" : "tutorial_remove"));
             show(tutorial.tutorialRemove, r.x() + 8, bottom - 22, inner, 18);
+        }
     }
 
     private static void show(SkinButton button, int x, int y, int width, int height) {
@@ -428,7 +431,8 @@ final class TutorialCard {
         Rect bar = ui.hotbar.bar, strip = ui.hotbar.strip;
         int top = strip != null && bar != null && bar.contains(cx, cy) ? Math.min(t.y(), strip.y() + 4) : t.y();
         Rect above = new Rect(cx - 6, top - 21, 12, 15);
-        boolean sideOnly = tutorial.asksToEnable() || tutorial.step == Step.SAVE && ui.actionMenu.open;
+        boolean saving = tutorial.step == Step.SAVE || tutorial.unsavedContour();
+        boolean sideOnly = tutorial.asksToEnable() || saving && ui.actionMenu.open;
         if (!sideOnly && above.y() >= 2 && (card == null || !card.overlaps(above))) arrow(g, cx, top - 6 - bob, 0, 1);
         else if (t.right() + 22 < ui.screen.width) arrow(g, t.right() + 6 + bob, cy, -1, 0);
         else arrow(g, t.x() - 6 - bob, cy, 1, 0);

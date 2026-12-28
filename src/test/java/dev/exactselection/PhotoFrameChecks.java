@@ -83,8 +83,9 @@ final class PhotoFrameChecks {
         int width = map.width, height = map.height;
         try {
             map.width = 640;
-            map.height = 360;
+            map.height = 400;
             drags(map, bridge, minecraft, directory, context);
+            map.height = 360;
             small(map, bridge, minecraft, directory, context);
         } finally {
             map.width = width;
@@ -109,15 +110,15 @@ final class PhotoFrameChecks {
 
         // Each side and a corner; one undo takes each drag back.
         int[][] drags = {
-            {264, 94, 254, 84, -60, -90, 49, -21},
-            {264, 130, 254, 130, -60, -80, 49, -21},
-            {376, 130, 396, 130, -50, -80, 69, -21},
-            {320, 94, 320, 74, -50, -100, 49, -21},
-            {320, 166, 320, 176, -50, -80, 49, -11},
+            {264, 114, 254, 104, -60, -90, 49, -21},
+            {264, 150, 254, 150, -60, -80, 49, -21},
+            {376, 150, 396, 150, -50, -80, 69, -21},
+            {320, 114, 320, 94, -50, -100, 49, -21},
+            {320, 186, 320, 196, -50, -80, 49, -11},
             // The whole frame, which the magnet stops at the saved area's edge as it does the selection's.
-            {320, 130, 350, 145, -20, -60, 79, -1},
+            {320, 150, 350, 165, -20, -60, 79, -1},
             // Across the opposite side.
-            {376, 130, 220, 130, -106, -80, -51, -21},
+            {376, 150, 220, 150, -106, -80, -51, -21},
         };
         for (int[] drag : drags) {
             pull(controller, drag[0], drag[1], drag[2], drag[3]);
@@ -138,27 +139,27 @@ final class PhotoFrameChecks {
                 "Dragging the frame changed the selection or the saved areas");
 
         // While held the choices are put away; Esc lets go of the frame, a second one leaves.
-        take(controller, 376, 130, 400, 130);
+        take(controller, 376, 150, 400, 150);
         frameIs(controller, -50, -80, 73, -21, "A held side");
         require(!export(controller).scale.visible && export(controller).run.visible, "The choices stayed while held");
         key(controller, InputConstants.KEY_ESCAPE, 0);
         controller.updateVisibility();
         frameIs(controller, -50, -80, 49, -21, "Esc while held");
         require(window(controller).equals("EXPORT") && !held(controller), "Esc while held left the viewfinder");
-        controller.mouseReleased(left(400, 130, 0));
+        controller.mouseReleased(left(400, 150, 0));
         require(export(controller).scale.visible, "The choices did not come back");
-        take(controller, 376, 130, 400, 130);
+        take(controller, 376, 150, 400, 150);
         key(controller, InputConstants.KEY_Z, CONTROL);
         frameIs(controller, -50, -80, 49, -21, "Undo while held");
         require(!held(controller), "Undo while held did not let go");
 
         // A closed map lets go too, and a reopened viewfinder starts from the selection.
-        take(controller, 376, 130, 400, 130);
+        take(controller, 376, 150, 400, 150);
         controller.suspend();
         require(!held(controller), "Closing the map kept the frame held");
         viewfinder(controller, shape);
         frameIs(controller, -50, -80, 49, -21, "Reopening");
-        pull(controller, 376, 130, 400, 130);
+        pull(controller, 376, 150, 400, 150);
         key(controller, InputConstants.KEY_ESCAPE, 0);
         press(controller, "selectionExportButton");
         frameIs(controller, -50, -80, 49, -21, "Reopening after a drag");
@@ -166,9 +167,9 @@ final class PhotoFrameChecks {
 
         // Chunks: a dragged side goes to a chunk's edge, a moved frame by whole chunks.
         set(controller, "chunks", true);
-        pull(controller, 376, 130, 400, 130);
+        pull(controller, 376, 150, 400, 150);
         frameIs(controller, -50, -80, 79, -21, "A side by chunks");
-        pull(controller, 320, 130, 340, 130);
+        pull(controller, 320, 150, 340, 150);
         frameIs(controller, -34, -80, 95, -21, "A move by chunks");
         set(controller, "chunks", false);
 
@@ -176,9 +177,9 @@ final class PhotoFrameChecks {
         PolygonGeometry contour =
                 new PolygonGeometry(List.of(new GridPoint(-50, -80), new GridPoint(50, -80), new GridPoint(0, -20)));
         viewfinder(controller, contour);
-        pull(controller, 320, 130, 321, 131);
+        pull(controller, 320, 150, 321, 151);
         require(target(controller) == contour, "A click cut the contour off");
-        pull(controller, 376, 130, 396, 130);
+        pull(controller, 376, 150, 396, 150);
         require(
                 target(controller) instanceof RectangleGeometry
                         && ((String) get(controller, "message")).endsWith("shot_rectangle"),
@@ -189,20 +190,20 @@ final class PhotoFrameChecks {
 
         // A side off the screen: a click leaves it, a drag puts it under the pointer.
         viewfinder(controller, rectangle(-400, -80, 49, -21));
-        pull(controller, 6, 130, 6, 130);
+        pull(controller, 6, 150, 6, 150);
         frameIs(controller, -400, -80, 49, -21, "A click on a side off the screen");
-        pull(controller, 6, 130, 30, 130);
+        pull(controller, 6, 150, 30, 150);
         frameIs(controller, -290, -80, 49, -21, "A drag of a side off the screen");
 
         // The scale steps down for a frame too large for it and comes back, the remembered one stays.
         preferences.scale = 8;
         viewfinder(controller, rectangle(-250, -250, 249, 249));
         require(export(controller).windowScale == 8, "500 x 500 does not fit at 8");
-        pull(controller, 576, 150, 596, 150);
+        pull(controller, 576, 170, 596, 170);
         require(
                 export(controller).windowScale == 4 && preferences.scale == 8,
                 "The scale did not step down: " + export(controller).windowScale);
-        pull(controller, 596, 150, 576, 150);
+        pull(controller, 596, 170, 576, 170);
         require(export(controller).windowScale == 8, "The scale did not come back");
         preferences.scale = remembered;
         key(controller, InputConstants.KEY_ESCAPE, 0);
@@ -215,22 +216,24 @@ final class PhotoFrameChecks {
         map.width = 427;
         map.height = 240;
         ExactSelectionController small = ready(map, bridge, minecraft, directory, context, "photo-small");
-        viewfinder(small, rectangle(-150, -80, 149, 79));
+        viewfinder(small, rectangle(-150, -110, 149, 79));
         MapExport choices = export(small);
-        boolean night = choices.preferences.night;
-        Rect value = choices.valueRect(MapExport.Choice.TIME, night ? 0 : 1);
+        ExportPreferences.Time time = choices.preferences.time;
+        ExportPreferences.Time other =
+                time == ExportPreferences.Time.DAY ? ExportPreferences.Time.NIGHT : ExportPreferences.Time.DAY;
+        Rect value = choices.valueRect(MapExport.Choice.TIME, other.ordinal());
         int x = value.x() + 2, y = value.y() + 2;
         require(value.overlaps(choices.shownView()), "The choices are not over the frame: " + value);
         pull(small, x, y, x, y);
-        require(choices.preferences.night != night && !held(small), "The choice over the frame was not pressed");
-        choices.preferences.night = night;
+        require(choices.preferences.time == other && !held(small), "The choice over the frame was not pressed");
+        choices.preferences.time = time;
         choices.preferences.save();
         // Above the plate, inside the frame.
         MouseButtonEvent press =
-                new MouseButtonEvent(200, 50, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
+                new MouseButtonEvent(200, 20, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
         require(small.mouseClicked(press, false) && !held(small), "The right button took the frame");
         require((boolean) get(small, "dragging"), "The right button does not move the map");
         small.mouseReleased(press);
-        require(!small.mouseScrolled(200, 50, 1), "The wheel over the frame does not zoom the map");
+        require(!small.mouseScrolled(200, 20, 1), "The wheel over the frame does not zoom the map");
     }
 }

@@ -786,6 +786,22 @@ public final class ExactSelectionController {
         LOG.error("Could not draw the selection tool; this frame is skipped", error);
     }
 
+    private static boolean hidesWaypoints;
+
+    /** Whether Xaero leaves its waypoints off the map, as the file under the viewfinder will. */
+    public static boolean hidesWaypoints() {
+        return hidesWaypoints;
+    }
+
+    /**
+     * The brightness Xaero draws the map with: its own, except under the viewfinder. Asked once a frame, before the
+     * map draws its elements.
+     */
+    public float mapBrightness(float now) {
+        hidesWaypoints = dialog == Dialog.EXPORT && !mapExport.preferences.waypoints;
+        return dialog == Dialog.EXPORT ? mapExport.brightness(now) : now;
+    }
+
     public void renderMapOverlays(GuiGraphicsExtractor g, int renderMouseX, int renderMouseY) {
         try {
             drawMapOverlays(g, renderMouseX, renderMouseY);
@@ -805,7 +821,13 @@ public final class ExactSelectionController {
             // With the tool on, saved areas always show: the Map switch is for the overlay outside it.
             g.nextStratum();
             mapOverlays.renderSavedAreas(g, frame, mapLabels);
-            if (polygonTool.mode && !polygonTool.draft.isEmpty()) polygonTool.renderDraft(g, frame, mouseX, mouseY);
+            // The names stand over the shape being made and under its sizes and marks, so both stay readable.
+            Runnable names = () -> {
+                drawLabels(g, mapLabels);
+                g.nextStratum();
+            };
+            if (polygonTool.mode && !polygonTool.draft.isEmpty())
+                polygonTool.renderDraft(g, frame, mouseX, mouseY, names);
             // While a shape is being named it shows as it will be saved, without the selection's frame and handles.
             if (dialog == Dialog.AREA_NAME) newAreaWindow.renderPreview(g, frame, mapLabels);
             else if (dialog == Dialog.EXPORT) {
@@ -817,15 +839,16 @@ public final class ExactSelectionController {
                 mapExport.renderViewfinder(g, frame);
             } else if (dialog == Dialog.SEARCH) {
                 if (state.bounds() != null && polygonTool.draft.isEmpty())
-                    mapOverlays.renderBounds(g, frame, mouseX, mouseY);
+                    mapOverlays.renderBounds(g, frame, mouseX, mouseY, names);
                 drawLabels(g, mapLabels);
                 g.nextStratum();
                 searchWindow.renderMarks(g, frame);
             } else {
-                if (state.bounds() != null && polygonTool.draft.isEmpty())
-                    mapOverlays.renderBounds(g, frame, mouseX, mouseY);
                 if (dialog == Dialog.IMPORT) mapOverlays.renderIncoming(g, frame, transferWindow.incoming());
-                mapOverlays.renderBanners(g, frame);
+                if (state.bounds() != null && polygonTool.draft.isEmpty())
+                    mapOverlays.renderBounds(g, frame, mouseX, mouseY, names);
+                // The mod's own marks are not part of the picture.
+                if (dialog != Dialog.EXPORT) mapOverlays.renderBanners(g, frame);
             }
         }
         if (!enabled() && areaStore.state().showOnMap()) {
@@ -835,7 +858,7 @@ public final class ExactSelectionController {
         drawLabels(g, mapLabels);
         g.nextStratum();
         // Above area names, so the measurement stays readable over saved areas.
-        if (enabled() && rulerTool.mode) {
+        if (enabled() && rulerTool.mode && dialog != Dialog.EXPORT) {
             rulerTool.renderRuler(g, frame);
             g.nextStratum();
         }

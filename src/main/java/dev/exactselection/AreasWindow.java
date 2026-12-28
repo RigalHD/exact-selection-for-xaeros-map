@@ -173,6 +173,11 @@ final class AreasWindow extends UiPart {
         }
 
         @Override
+        int grownHeight() {
+            return stateShown() || paged() ? windowHeight() : LIST_TOP + 6 + rows() * ROW + CARD_HEIGHT;
+        }
+
+        @Override
         int top() {
             return onCardPage() ? minTop() : 49;
         }
@@ -276,6 +281,8 @@ final class AreasWindow extends UiPart {
     private AreaSort sortedBy;
     private String sortedQuery = "", sortedTab = ALL;
     private List<Area> sortedAreas = List.of();
+    /** How many areas the tab has without the search. */
+    private int areasInTab;
 
     int areaScroll;
 
@@ -502,17 +509,34 @@ final class AreasWindow extends UiPart {
         return !selectedAreaIds.isEmpty() && (!paged() || cardPage);
     }
 
-    /** How many rows of the list fit. */
+    /** How many rows the list has: as many as the tab has areas, whatever the search leaves of them, if they fit. */
     int rows() {
         int available = ui.screen.height - 4 - 35;
-        if (paged()) return Math.max(FEWEST_ROWS, (available - 79) / ROW);
-        return Math.max(FEWEST_ROWS, Math.min(MOST_ROWS, (available - (LIST_TOP + 6 + CARD_HEIGHT)) / ROW));
+        int fit = paged()
+                ? (available - 79) / ROW
+                : Math.min(MOST_ROWS, (available - (LIST_TOP + 6 + CARD_HEIGHT)) / ROW);
+        displayedAreas();
+        // An empty group says why in place of the rows, which takes the room of two.
+        return Math.max(areasInTab == 0 ? 2 : 1, Math.min(Math.max(FEWEST_ROWS, fit), areasInTab));
     }
 
     private int windowHeight() {
+        // Nothing to list: the state with a margin above and below it.
+        if (stateShown()) return 28 + stateHeight() + 24;
         if (onCardPage()) return PAGE_CARD_TOP + CARD_HEIGHT;
         if (paged()) return rows() * ROW + 79;
-        return LIST_TOP + 6 + rows() * ROW + CARD_HEIGHT;
+        int card = cardShown() ? CARD_HEIGHT : hintHeight() + 51;
+        return LIST_TOP + 6 + rows() * ROW + card;
+    }
+
+    /** The hint that stands for the card while nothing is chosen, down to the buttons under it. */
+    private int hintHeight() {
+        return 10 + 10 * selectionHint().size();
+    }
+
+    /** How to choose areas: a click, and the key of this system for one more. */
+    private List<Component> selectionHint() {
+        return List.of(ui.tr("areas_hint_click"), ui.tr("areas_hint_add", Hotbar.command()), ui.tr("areas_hint_range"));
     }
 
     /** Just under the list. */
@@ -623,8 +647,10 @@ final class AreasWindow extends UiPart {
             sortedBy = areaSort;
             sortedQuery = query;
             sortedTab = tab;
-            sortedAreas = sortAreas(sortedState.areas()).stream()
-                    .filter(this::inTab)
+            List<Area> all =
+                    sortAreas(sortedState.areas()).stream().filter(this::inTab).toList();
+            areasInTab = all.size();
+            sortedAreas = all.stream()
                     .filter(area -> area.name().toLowerCase(Locale.ROOT).contains(query))
                     .toList();
         }
@@ -913,8 +939,18 @@ final class AreasWindow extends UiPart {
         if (two.size() != 2
                 || !two.get(0).geometry().closed()
                 || !two.get(1).geometry().closed()) return -1;
-        return two.get(0).geometry().sharedArea(two.get(1).geometry());
+        AreaGeometry first = two.get(0).geometry(), second = two.get(1).geometry();
+        // Asked for every frame the card is shown, and takes milliseconds for large shapes.
+        if (first != sharedFirst || second != sharedSecond) {
+            sharedFirst = first;
+            sharedSecond = second;
+            shared = first.sharedArea(second);
+        }
+        return shared;
     }
+
+    private AreaGeometry sharedFirst, sharedSecond;
+    private double shared;
 
     /** The color the card shows: the one not yet saved, or else the first chosen area's. */
     private Area primary() {
@@ -1174,9 +1210,10 @@ final class AreasWindow extends UiPart {
         }
         int c = cardTop(r), half = 107;
         if (selectedAreaIds.isEmpty()) {
-            place(saveSelectionButton, x + 8, paged() ? listBottom(r) + 2 : c + 50, w - 16, paged() ? 18 : 20);
-            place(areaSelectAll, x + 8, c + 73, half, 20);
-            place(ui.transferWindow.areaExportFile, x + 119, c + 73, half, 20);
+            int hint = hintHeight();
+            place(saveSelectionButton, x + 8, paged() ? listBottom(r) + 2 : c + hint, w - 16, paged() ? 18 : 20);
+            place(areaSelectAll, x + 8, c + hint + 23, half, 20);
+            place(ui.transferWindow.areaExportFile, x + 119, c + hint + 23, half, 20);
         } else if (!several()) {
             place(ui.field(DialogField.AREA_NAME), x + 95, c, 131, 18);
             place(groupAssign, x + 95, c + 22, 131, 18);
@@ -1276,6 +1313,8 @@ final class AreasWindow extends UiPart {
         boolean state = stateShown();
         saveSelectionButton.kind = state ? Skin.Kind.PRIMARY : Skin.Kind.NORMAL;
         saveSelectionButton.item = state ? Item.EMERALD : null;
+        // Two buttons share the empty window's row: the full words do not fit there in every language.
+        saveSelectionButton.setMessage(ui.tr(state ? "button_save" : "area_save_selection"));
     }
 
     void createAreaWidgets() {
@@ -1347,7 +1386,13 @@ final class AreasWindow extends UiPart {
             renderList(g, r);
         }
         if (cardShown()) renderCard(g, r);
-        else if (!paged()) centered(g, ui.tr("areas_selection_hint"), r, cardTop(r) + 14, Skin.MUTED);
+        else if (!paged()) {
+            int y = cardTop(r) + 3;
+            for (Component line : selectionHint()) {
+                centered(g, line, r, y, Skin.MUTED);
+                y += 10;
+            }
+        }
     }
 
     /** What the state says under its title: why, and what to do. */
@@ -1371,14 +1416,22 @@ final class AreasWindow extends UiPart {
 
     /** Where the state starts, so that it stands in the middle under the heading. */
     private int stateTop(Rect r) {
-        int height = Skin.stateButtonY(0, stateLines().size()) + 20;
-        return r.y() + 28 + Math.max(0, (r.height() - 28 - height) / 2);
+        return r.y() + 28 + Math.max(0, (r.height() - 28 - stateHeight()) / 2);
+    }
+
+    private int stateHeight() {
+        return Skin.stateButtonY(0, stateLines().size()) + 20;
+    }
+
+    private List<FormattedText> hintLines(Component text) {
+        List<FormattedText> lines = ui.mc.font.getSplitter().splitLines(text, WIDTH - 16, Style.EMPTY);
+        return lines.subList(0, Math.min(3, lines.size()));
     }
 
     private void centered(GuiGraphicsExtractor g, Component text, Rect r, int y, int color) {
         Font font = ui.mc.font;
-        List<FormattedText> lines = font.getSplitter().splitLines(text, r.width() - 16, Style.EMPTY);
-        for (int i = 0; i < Math.min(3, lines.size()); i++) {
+        List<FormattedText> lines = hintLines(text);
+        for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i).getString();
             g.text(font, line, r.x() + (r.width() - font.width(line)) / 2, y + 10 * i, color, true);
         }
@@ -1407,7 +1460,11 @@ final class AreasWindow extends UiPart {
     private void renderList(GuiGraphicsExtractor g, Rect r) {
         Font font = ui.mc.font;
         List<Area> areas = displayedAreas();
-        if (areas.isEmpty()) centered(g, ui.tr("area_search_empty"), r, r.y() + LIST_TOP + 8, Skin.MUTED);
+        // An empty group is not a search that found nothing.
+        if (areas.isEmpty() && groupTab() && areaSearch.getValue().isBlank()) {
+            centered(g, ui.tr("group_empty"), r, r.y() + LIST_TOP + 5, Skin.MUTED);
+            centered(g, ui.tr("group_empty_how"), r, r.y() + LIST_TOP + 19, Skin.PLACEHOLDER);
+        } else if (areas.isEmpty()) centered(g, ui.tr("area_search_empty"), r, r.y() + LIST_TOP + 5, Skin.MUTED);
         for (int i = areaScroll; i < areas.size() && i < areaScroll + rows(); i++) {
             Area area = areas.get(i);
             Rect row = rowRect(i);

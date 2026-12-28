@@ -33,6 +33,8 @@ final class UiState {
     int exactStep;
     /** How much land the magic brush takes, {@link BrushFill#USUAL} in the middle. */
     int brushReach = BrushFill.USUAL;
+    /** Whether the offer of the tutorial has been answered. */
+    boolean tutorialSeen;
     /** Which of the frame's nine points stays when its size is typed; 0 is corner A. */
     int exactAnchor;
     /** Where the player left each window and the tooltip, by name; one that is absent stands at its usual place. */
@@ -46,7 +48,10 @@ final class UiState {
 
     /** A state that is never read from or written to disk. */
     static UiState inMemory() {
-        return new UiState(null);
+        UiState state = new UiState(null);
+        // The checks of the interface do not want the offer of the tutorial over the map.
+        state.tutorialSeen = true;
+        return state;
     }
 
     /** Reads {@code <root>/xaero-exact-selection/ui.json}; a missing or unreadable file gives the defaults. */
@@ -65,6 +70,8 @@ final class UiState {
                         Math.max(0, Math.min(100, json.get("newAreaOpacity").getAsInt()));
             if (json.has("exactStep"))
                 state.exactStep = Math.max(0, Math.min(2, json.get("exactStep").getAsInt()));
+            if (json.has("tutorialSeen"))
+                state.tutorialSeen = json.get("tutorialSeen").getAsBoolean();
             if (json.has("brushReach"))
                 state.brushReach =
                         Math.max(0, Math.min(100, json.get("brushReach").getAsInt()));
@@ -96,6 +103,7 @@ final class UiState {
         json.addProperty("newAreaOpacity", newAreaOpacity);
         json.addProperty("exactStep", exactStep);
         json.addProperty("brushReach", brushReach);
+        json.addProperty("tutorialSeen", tutorialSeen);
         json.addProperty("exactAnchor", exactAnchor);
         JsonObject left = new JsonObject();
         places.forEach((name, at) -> {

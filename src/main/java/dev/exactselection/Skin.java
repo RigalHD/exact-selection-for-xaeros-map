@@ -152,6 +152,23 @@ final class Skin {
         return font.width(key) + 7;
     }
 
+    /** A tag with a strip of barrier tape, 13 pixels high: what it stands by is still being tried out. */
+    static void badge(GuiGraphicsExtractor g, Font font, Component text, int x, int y) {
+        int width = badgeWidth(font, text);
+        // The corner pixels are cut, as on the game's items.
+        g.fill(x + 1, y, x + width - 1, y + 13, GOLD);
+        g.fill(x, y + 1, x + width, y + 12, GOLD);
+        g.fill(x + 1, y + 1, x + width - 1, y + 12, CHOSEN);
+        for (int i = 0; i < 5; i++)
+            for (int j = 0; j < 11; j++)
+                g.fill(x + 1 + i, y + 1 + j, x + 2 + i, y + 2 + j, (i + j) / 3 % 2 == 0 ? GOLD : INK);
+        g.text(font, text, x + 10, y + 3, CHOSEN_TEXT, true);
+    }
+
+    static int badgeWidth(Font font, Component text) {
+        return font.width(text) + 15;
+    }
+
     /** Behind the picked line of a menu. */
     static void picked(GuiGraphicsExtractor g, int x, int y, int width, int height) {
         g.fill(x, y, x + width, y + height, CHOSEN);

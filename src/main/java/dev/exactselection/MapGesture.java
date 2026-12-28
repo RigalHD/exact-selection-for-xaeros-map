@@ -109,10 +109,24 @@ abstract sealed class MapGesture {
         /** The offsets keep a grabbed edge where it was when the press landed a little off it. */
         static Drag start(
                 SelectionState.Snapshot before, Handle handle, MapBridge.Frame frame, double mouseX, double mouseY) {
+            return start(before, handle, frame, mouseX, mouseY, true, true);
+        }
+
+        /** Without an offset on an axis its edge goes right under the pointer: it was grabbed away from where it is. */
+        static Drag start(
+                SelectionState.Snapshot before,
+                Handle handle,
+                MapBridge.Frame frame,
+                double mouseX,
+                double mouseY,
+                boolean offsetAcross,
+                boolean offsetDown) {
             SelectionBounds b = before.bounds();
             double pointerX = frame.worldX(mouseX), pointerZ = frame.worldZ(mouseY);
-            double offsetX = handle.x < 0 ? pointerX - b.minX() : handle.x > 0 ? pointerX - ((long) b.maxX() + 1) : 0;
-            double offsetZ = handle.z < 0 ? pointerZ - b.minZ() : handle.z > 0 ? pointerZ - ((long) b.maxZ() + 1) : 0;
+            double offsetX =
+                    !offsetAcross || handle.x == 0 ? 0 : pointerX - (handle.x < 0 ? b.minX() : (long) b.maxX() + 1);
+            double offsetZ =
+                    !offsetDown || handle.z == 0 ? 0 : pointerZ - (handle.z < 0 ? b.minZ() : (long) b.maxZ() + 1);
             return new Drag(
                     before, handle, SelectionBounds.block(pointerX), SelectionBounds.block(pointerZ), offsetX, offsetZ);
         }

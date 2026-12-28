@@ -18,7 +18,14 @@ final class SettingsWindow extends UiPart {
     /** The two columns of keys on a low screen: the second holds the longer names. */
     private static final int LEFT_KEYS = 90, RIGHT_KEYS = 122, BETWEEN_KEYS = 96;
 
-    SkinButton areaMapVisibility, areaMinimapVisibility, areaNames, keySearch, keyContour, keyRuler, keyUnits;
+    SkinButton areaMapVisibility,
+            areaMinimapVisibility,
+            areaNames,
+            keySearch,
+            keyContour,
+            keyRuler,
+            keyUnits,
+            tutorialButton;
     SettingsControls controls;
     /** The key binding waiting for its new key; null when none is. */
     KeyMapping listening;
@@ -46,7 +53,7 @@ final class SettingsWindow extends UiPart {
 
         @Override
         void show() {
-            ui.show(true, areaMapVisibility, areaMinimapVisibility, areaNames);
+            ui.show(true, areaMapVisibility, areaMinimapVisibility, areaNames, tutorialButton);
             controls.show(ui);
             SavedAreaStore.State state = ui.areaStore.state();
             areaMapVisibility.on = state.showOnMap();
@@ -67,6 +74,9 @@ final class SettingsWindow extends UiPart {
         @Override
         void layout(Rect r, int buttonY) {
             int x = r.x() + 8, y = r.y();
+            // In the title's row, left of the cross: the window has no height to spare.
+            int tutorial = Math.min(90, tutorialButton.fittingWidth(ui.mc.font));
+            place(tutorialButton, r.right() - 24 - tutorial, y + 5, tutorial, 16);
             place(areaMapVisibility, x, y + 43, 105, 18);
             place(areaMinimapVisibility, x, y + 61, 105, 18);
             place(areaNames, x, y + 79, 105, 18);
@@ -160,6 +170,8 @@ final class SettingsWindow extends UiPart {
     }
 
     void createSettingsWidgets() {
+        tutorialButton = ui.add(SkinButton.of(
+                Skin.Kind.NORMAL, null, ui.tr("tutorial_button"), button -> ui.tutorial.start(Tutorial.Part.BASICS)));
         areaMapVisibility = lamp("set_on_map", "area_map_tooltip", ui.areaEdits::toggleAreaMapVisibility);
         areaMinimapVisibility =
                 lamp("set_on_minimap", "area_minimap_tooltip", ui.areaEdits::toggleAreaMinimapVisibility);

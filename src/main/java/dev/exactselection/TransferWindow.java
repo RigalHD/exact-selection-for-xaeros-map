@@ -255,7 +255,10 @@ final class TransferWindow extends UiPart {
         } catch (Exception e) {
             LOG.warn("Cannot read the exchange file {}", file, e);
             boolean newer = e.getCause() instanceof SavedAreaStore.NewerSchemaException;
-            return new FileInfo(null, newer ? "file_newer" : "file_broken", when);
+            String why = e instanceof AreaTransfer.TooLargeException
+                    ? "file_too_large"
+                    : newer ? "file_newer" : "file_broken";
+            return new FileInfo(null, why, when);
         }
     }
 
@@ -267,7 +270,12 @@ final class TransferWindow extends UiPart {
 
     /** The file the window speaks of: the one clicked, or else the newest that can be read; null when none can. */
     Path chosenFile() {
-        if (importPick != null && importFiles.contains(importPick)) return importPick;
+        if (importPick != null && importFiles.contains(importPick)) {
+            FileInfo picked = info(importPick);
+            // While it is read again nothing is chosen, rather than another file.
+            if (picked == null) return null;
+            if (picked.state() != null) return importPick;
+        }
         for (Path file : importFiles) {
             FileInfo info = info(file);
             // A newer file still being read may turn out to be the one.
@@ -357,6 +365,12 @@ final class TransferWindow extends UiPart {
                 : ui.tr("share_same_more", names.get(0), names.size() - 1);
     }
 
+    /** Whether the chosen file has nothing this world lacks. */
+    boolean nothingNew() {
+        refresh();
+        return preview != null && preview.added() == 0 && preview.sameName().isEmpty();
+    }
+
     private Plan arrange() {
         refresh();
         int available = ui.screen.height - 8;
@@ -383,6 +397,8 @@ final class TransferWindow extends UiPart {
         int questionY = listBottom + (roomy ? 8 : 4);
         int choiceY = matches ? questionY + wrapped(question()).size() * 10 + (roomy ? 4 : 1) : listBottom;
         int addY = matches ? choiceY + (roomy ? 23 : 21) : listBottom + (roomy ? 8 : 4);
+        // The words that say why nothing can be added stand above the button.
+        if (nothingNew()) addY = questionY + wrapped(ui.tr("share_nothing_new")).size() * 10 + (roomy ? 4 : 1);
         int addHeight = roomy ? 20 : 19;
         int height = importFiles.isEmpty() ? listBottom + 8 : addY + addHeight + (roomy ? 8 : 5);
         return new Plan(
@@ -459,6 +475,11 @@ final class TransferWindow extends UiPart {
                     plan.rows() * ROW - 1,
                     (double) plan.rows() / importFiles.size(),
                     (double) importScroll / (importFiles.size() - plan.rows()));
+        if (nothingNew()) {
+            List<String> lines = wrapped(ui.tr("share_nothing_new"));
+            for (int i = 0; i < lines.size(); i++)
+                g.text(font, lines.get(i), x, r.y() + plan.questionY() + i * 10, Skin.MUTED, true);
+        }
         if (preview == null || preview.sameName().isEmpty()) return;
         List<String> lines = wrapped(question());
         for (int i = 0; i < lines.size(); i++)

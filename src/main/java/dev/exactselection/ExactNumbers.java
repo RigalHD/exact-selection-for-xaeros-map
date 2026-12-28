@@ -6,6 +6,7 @@ import static dev.exactselection.ModLog.LOG;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
+import java.util.Objects;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -55,6 +56,10 @@ final class ExactNumbers extends UiPart {
     private SelectionBounds shown;
     /** The field whose text was not taken, outlined in red until it is typed in again. */
     private DialogField invalid;
+    /** What the fields were last filled with, and the one that had the focus then. */
+    private final String[] filled = new String[FIELDS.length];
+
+    private DialogField typing;
 
     final Window window = new Window() {
         @Override
@@ -178,6 +183,7 @@ final class ExactNumbers extends UiPart {
     void reset() {
         shown = null;
         invalid = null;
+        typing = null;
     }
 
     private static int indexOf(DialogField field) {
@@ -337,7 +343,11 @@ final class ExactNumbers extends UiPart {
             SkinField field = (SkinField) ui.field(FIELDS[i]);
             field.label =
                     labels[i] == null ? (i == 2 ? "A" : "B") : ui.tr(labels[i]).getString();
-            field.setResponder(value -> invalid = null);
+            DialogField own = FIELDS[i];
+            // Only its own field takes the red frame away: selecting another one also reports a change on 1.21.11.
+            field.setResponder(value -> {
+                if (invalid == own) invalid = null;
+            });
         }
     }
 
@@ -357,6 +367,14 @@ final class ExactNumbers extends UiPart {
 
     /** Fills the fields from the selection and sets what the buttons show and allow. */
     void updateWidgets() {
+        DialogField left = typing;
+        typing = focused();
+        // A field left with something typed in it is applied, as by Enter.
+        boolean applied = left != null
+                && left != typing
+                && Objects.equals(ui.state.bounds(), shown)
+                && !ui.field(left).getValue().equals(filled[indexOf(left)]);
+        if (applied) apply(left);
         SelectionBounds b = ui.state.bounds();
         if (b == null) return;
         boolean editable = editable(), rectangle = !(ui.state.geometry() instanceof PolygonGeometry);
@@ -372,6 +390,7 @@ final class ExactNumbers extends UiPart {
         for (int i = 0; i < FIELDS.length; i++) {
             EditBox field = ui.field(FIELDS[i]);
             field.active = editable && rectangle;
+            filled[i] = values[i];
             // Not over what is being typed, unless the frame itself has changed or the text was refused.
             if ((changed || ui.screen.getFocused() != field) && invalid != FIELDS[i]) {
                 if (!field.getValue().equals(values[i])) ui.setDialogValue(FIELDS[i], values[i]);
@@ -383,6 +402,8 @@ final class ExactNumbers extends UiPart {
             steps[i].setMessage(Component.literal(Integer.toString(ui.chunks ? CHUNK_STEPS[i] * 16 : STEPS[i])));
             steps[i].on = i == step;
         }
+        // The frame's new numbers replaced the text the next field was entered with.
+        if (applied && typing != null) select(typing);
         centerCreate.active = editable && ui.waypoints != null;
         ui.tip(centerCreate, ui.waypoints == null ? ui.tr("minimap_missing") : null);
     }

@@ -33,6 +33,7 @@ public class ZoneMenuGameTest extends MapUiGameTest {
             in.pressKey(ControlsRegister.keyOpenMap);
             c.waitForScreen(GuiMap.class);
             c.waitTicks(25);
+            declineTutorial();
             section("zone menu", this::zoneMenu);
         } finally {
             c.runOnClient(mc -> mc.keyboardHandler.setClipboard(saved == null ? "" : saved));

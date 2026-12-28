@@ -7,7 +7,9 @@ import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
@@ -115,7 +117,7 @@ final class SearchWindow extends UiPart {
         @Override
         void rightClick(MouseButtonEvent event, Rect r) {
             Result result = resultAt(r, event.x(), event.y());
-            if (result != null && result.area() != null) openWheel(result.area());
+            if (result != null && result.area() != null) openMenu(result.area());
         }
 
         @Override
@@ -263,6 +265,7 @@ final class SearchWindow extends UiPart {
         head("search_do");
         if (hiddenAreas() > 0) row(showHiddenResult());
         row(result(Item.LEVER, text("tool_settings"), "", () -> press(ui.hotbar.settingsButton)));
+        for (Tutorial.Part part : Tutorial.Part.values()) row(tutorialResult(part));
     }
 
     /** The groups as buttons with their sizes, as many to a line as fit. */
@@ -340,9 +343,27 @@ final class SearchWindow extends UiPart {
             entries.add(new SearchIndex.Entry(SearchIndex.Kind.WAYPOINT, point.name(), point));
         for (Result action : actions())
             entries.add(new SearchIndex.Entry(SearchIndex.Kind.ACTION, action.name(), action));
+        // Both parts of the tutorial are also found by what a lost player would type.
+        List<Result> tutorials = new ArrayList<>();
+        for (Tutorial.Part part : Tutorial.Part.values()) {
+            Result tutorial = tutorialResult(part);
+            tutorials.add(tutorial);
+            entries.add(new SearchIndex.Entry(SearchIndex.Kind.ACTION, tutorial.name(), tutorial));
+            String words = part == Tutorial.Part.BASICS
+                    ? text("tutorial_words")
+                    : text("tutorial_words") + " " + text("tutorial_tools_words");
+            for (String word : words.split(" "))
+                entries.add(new SearchIndex.Entry(SearchIndex.Kind.ACTION, word, tutorial));
+        }
+        Set<Result> offered = new HashSet<>();
         SearchIndex.Kind kind = null;
         for (SearchIndex.Match match : SearchIndex.search(query, entries)) {
             SearchIndex.Entry entry = match.entry();
+            boolean synonym = false;
+            if (entry.value() instanceof Result tutorial && tutorials.contains(tutorial)) {
+                if (!offered.add(tutorial)) continue;
+                synonym = !entry.name().equals(tutorial.name());
+            }
             if (entry.kind() != kind) {
                 kind = entry.kind();
                 head(
@@ -364,8 +385,8 @@ final class SearchWindow extends UiPart {
                                     null,
                                     null,
                                     action.name(),
-                                    match.start(),
-                                    match.length(),
+                                    synonym ? 0 : match.start(),
+                                    synonym ? 0 : match.length(),
                                     action.note(),
                                     action.run());
                         }
@@ -393,6 +414,14 @@ final class SearchWindow extends UiPart {
         return new Result(null, null, point, point.name(), from, length, x + ", " + z, () -> {
             ui.windows.cancelDialog();
             moveMap(x + .5, z + .5);
+        });
+    }
+
+    private Result tutorialResult(Tutorial.Part part) {
+        String name = part == Tutorial.Part.BASICS ? text("tutorial_again") : text("tutorial_again_tools");
+        return result(Item.BOOK, name, "", () -> {
+            ui.windows.cancelDialog();
+            ui.tutorial.start(part);
         });
     }
 
@@ -440,8 +469,8 @@ final class SearchWindow extends UiPart {
         });
     }
 
-    /** Takes the map to the area and opens the action wheel over it. */
-    private void openWheel(Area area) {
+    /** Takes the map to the area and opens its menu over it. */
+    private void openMenu(Area area) {
         opened(area.id());
         ui.windows.cancelDialog();
         ui.areasWindow.moveMapTo(area);

@@ -99,7 +99,7 @@ final class PolygonTool extends UiPart {
             if (Math.abs(wx - anchor.x()) >= Math.abs(wz - anchor.z())) wz = anchor.z();
             else wx = anchor.x();
         } else {
-            GridPoint stuck = ui.zoneSnap.point(frame, x, y);
+            GridPoint stuck = ui.areaSnap.point(frame, x, y);
             if (stuck != null) return stuck;
         }
         return new GridPoint(wx, wz);

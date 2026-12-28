@@ -57,6 +57,9 @@ final class SelectionTip extends UiPart {
         WIDTH
     }
 
+    /** The numbers on the sides of the frame, which the plate keeps off as it does the shape. */
+    private Rect[] sizes = new Rect[0];
+
     SelectionTip(ExactSelectionController ui) {
         super(ui);
     }
@@ -76,6 +79,7 @@ final class SelectionTip extends UiPart {
             return;
         }
         Skin.Tip tip = tip();
+        sizes = ui.mapOverlays.shownSizeLabels(frame);
         rect = place(shape, Math.max(tip.width(ui.mc.font), minimumWidth), tip.height());
     }
 
@@ -114,6 +118,8 @@ final class SelectionTip extends UiPart {
     private boolean covered(Rect place, Rect shape, int margin) {
         Rect wide = new Rect(
                 place.x() - margin, place.y() - margin, place.width() + 2 * margin, place.height() + 2 * margin);
+        for (Rect size : sizes) if (wide.overlaps(size)) return true;
+        if (ui.tutorial.rect != null && wide.overlaps(ui.tutorial.rect)) return true;
         return wide.overlaps(shape) || !catches() && wide.contains(ui.lastMouseX, ui.lastMouseY);
     }
 

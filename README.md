@@ -26,13 +26,15 @@ Create rectangles or custom polygons, edit their boundaries, and display your sa
 - **Custom polygons:** build areas vertex by vertex, with filled interiors and editable outlines.
 - **Saved areas and groups:** names, group tabs, colors, hiding and dragging between groups.
 - **Menus on the right button:** everything a selection or an area can do, in one list.
-- **Magic brush:** one click outlines a lake, a whole hill or level ground up to a slope or the water.
+- **Magic brush (experimental):** one click outlines a lake, a whole hill or level ground up to a slope or the water.
 - **Search:** areas, waypoints and actions by name, and travel to typed coordinates.
 - **Persistent overlays:** control area visibility on the world map and minimap separately.
 - **Measurements:** dimensions, area and perimeter; a ruler measures a line through any points and saves it as a route.
-- **PNG picture:** a viewfinder on the map; the image looks like the in-game map.
+- **PNG picture:** a viewfinder on the map; the image looks like the in-game map. Its frame can be dragged.
 - **Waypoint tools:** manage Xaero waypoints inside the selection or across the whole set.
 - **Settings** in a window of their own and in Mod Menu: what saves at once, how copied values are rounded, the keys.
+
+**First time?** On the first opening of the map a card offers a short tutorial on your own map: the basics in five steps, then, if you like, the other tools and their keys. Start it again any time from the settings ("Tutorial") or the search.
 
 ## Screenshots
 
@@ -115,15 +117,15 @@ The history is kept in memory, holds the last 100 actions, survives closing the 
 
 Enter keeps the line as a route for roads and tunnels: an entry of the Areas window with a name, color and group, drawn as an open line on the world map, minimap and PNG pictures, which you can hide, delete and exchange like an area. A route has no fill and its shape cannot be edited.
 
-### Magic brush
+### Magic brush (experimental)
 
-The brush (slot 0) takes a contour with one click: on water, the whole lake, river or sea; on a slope, the whole hill or mountain down to where it levels out; on level ground, everything up to a steep slope or water. Islands and lakes inside are part of the area. The slider "How much land to take" takes less to the left and more to the right, up to all land the water leaves. Save keeps the contour as an area, Edit points hands it to the contour tool.
+The brush is still being tuned: check its contour before you rely on it. It (slot 0) takes a contour with one click: on water, the whole lake, river or sea; on a slope, the whole hill or mountain down to where it levels out; on level ground, everything up to a steep slope or water. Islands and lakes inside are part of the area. The slider "How much land to take" takes less to the left and more to the right, up to all land the water leaves. Save keeps the contour as an area, Edit points hands it to the contour tool.
 
-It reads the part of the map that is on screen, at most 1024 × 1024 blocks around the click, and loads it first when you are zoomed far out. Unexplored places are left out. It goes by the steepness of the ground, so very gentle hills merge with the plain around them.
+The contour follows the edges of the blocks; a shape with more than 2048 corners is made simpler outwards, so no land is lost. The brush searches past the edge of the screen, up to 1536 blocks from the click each way, and loads the map there first. Unexplored places are left out. It goes by the steepness of the ground, so very gentle hills merge with the plain around them.
 
 ### Polygons
 
-The contour tool (slot 2 or O): click to add a vertex, press Enter or click the first vertex to close, Backspace removes the last one, Esc drops the draft (Ctrl/Cmd+Z brings it back). Shift aligns a new vertex horizontally or vertically. Simple polygons with 3–256 vertices are supported; intersecting and degenerate ones are refused.
+The contour tool (slot 2 or O): click to add a vertex, press Enter or click the first vertex to close, Backspace removes the last one, Esc drops the draft (Ctrl/Cmd+Z brings it back). Shift aligns a new vertex horizontally or vertically. Simple polygons with 3–2048 vertices are supported; intersecting and degenerate ones are refused.
 
 - Drag a vertex to move it, in drafts and completed polygons (Ctrl/Cmd + drag works too); Shift lines it up with a neighbour. A click without movement keeps it in place.
 - Double click a side to add a vertex on it; the shape stays.
@@ -186,7 +188,7 @@ Slot 6 takes a picture of the selection (without one, of the area checked in the
 - **F**: the fill of the exported area (for a saved area);
 - **D**: another folder: Xaero's own export folder (normally `map exports/`) or any absolute path.
 
-Below is the file that will be written. The map can be moved and zoomed meanwhile. Enter takes the picture, E opens the folder, Esc goes back.
+Below is the file that will be written. The map can be moved and zoomed meanwhile. Drag a corner, a side or the middle of the frame to change the picture only: the selection and the saved area stay as they are, a contour's picture becomes a rectangle, and Cmd/Ctrl+Z brings the frame back. Enter takes the picture, E opens the folder, Esc goes back.
 
 The image looks like the in-game World Map: translucent area fills with thin outlines and names in the area's color with Minecraft's pixel font. Pixels outside a polygon are transparent. The choices are remembered for all worlds. Map data must be loaded; export is limited to 8,000,000 map blocks and 16,000,000 image pixels.
 

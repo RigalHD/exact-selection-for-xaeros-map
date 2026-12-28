@@ -310,8 +310,8 @@ class ManagementUiTest {
 
     @Test
     @Order(26)
-    void zoneSnap() throws Exception {
-        checkZoneSnap(map, bridge, minecraft, directory, context);
+    void areaSnap() throws Exception {
+        checkAreaSnap(map, bridge, minecraft, directory, context);
     }
 
     @Test
@@ -351,5 +351,95 @@ class ManagementUiTest {
     @Order(32)
     void areaWindow() throws Exception {
         checkAreaWindow(controller, store);
+    }
+
+    @Test
+    @Order(33)
+    void smallSearched() throws Exception {
+        FixChecks.checkSmallSearched(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(34)
+    void importFileRewritten() throws Exception {
+        FixChecks.checkImportFileRewritten(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(35)
+    void typedNumbers() throws Exception {
+        FixChecks.checkTypedNumbers(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(36)
+    void importedGroupCase() throws Exception {
+        FixChecks.checkImportedGroupCase();
+    }
+
+    @Test
+    @Order(37)
+    void brushSaves() throws Exception {
+        FixChecks.checkBrushSaves(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(38)
+    void brushNotLoaded() throws Exception {
+        FixChecks.checkBrushNotLoaded(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(39)
+    void brushState() throws Exception {
+        FixChecks.checkBrushState(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(40)
+    void lilyPads() throws Exception {
+        FixChecks.checkLilyPads();
+    }
+
+    @Test
+    @Order(41)
+    void dashes() throws Exception {
+        FixChecks.checkDashes(context);
+    }
+
+    @Test
+    @Order(42)
+    void tooLargeFile() throws Exception {
+        FixChecks.checkTooLargeFile(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(43)
+    void tutorialOffer() throws Exception {
+        TutorialChecks.checkOffer(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(44)
+    void tutorialSteps() throws Exception {
+        TutorialChecks.checkSteps(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(45)
+    void tutorialAgain() throws Exception {
+        TutorialChecks.checkAgain(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(46)
+    void tutorialLeaving() throws Exception {
+        TutorialChecks.checkLeaving(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(47)
+    void photoFrame() throws Exception {
+        PhotoFrameChecks.checkDrag(map, bridge, minecraft, directory, context);
     }
 }

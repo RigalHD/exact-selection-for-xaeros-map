@@ -118,7 +118,8 @@ public final class GeometryScreenRenderer {
                 int j = (i + 1) % n;
                 double x1 = corners[2 * i], y1 = corners[2 * i + 1], x2 = corners[2 * j], y2 = corners[2 * j + 1];
                 // A side inside the screen needs no clipping, which is the slow part.
-                if (inside) stroke(x1, y1, x2, y2, outlineWidth / 2.0, outlineColor);
+                if (inside || onScreen(x1, y1) && onScreen(x2, y2))
+                    stroke(x1, y1, x2, y2, outlineWidth / 2.0, outlineColor);
                 else line(new Point(x1, y1), new Point(x2, y2), outlineWidth / 2.0, outlineColor);
             }
         }
@@ -209,7 +210,23 @@ public final class GeometryScreenRenderer {
         }
 
         private void fillClipped(MapBridge.Frame frame, AreaGeometry geometry, int color) {
+            double[] at = scratch;
             for (List<GridPoint> points : geometry.triangulate()) {
+                for (int i = 0; i < 3; i++)
+                    screen(
+                            at,
+                            i,
+                            frame.screenX(points.get(i).x()),
+                            frame.screenY(points.get(i).z()));
+                // Most triangles of a shape that sticks out of the screen are wholly on it or wholly off.
+                if (onScreen(at[0], at[1]) && onScreen(at[2], at[3]) && onScreen(at[4], at[5])) {
+                    triangle(at[0], at[1], at[2], at[3], at[4], at[5], color);
+                    continue;
+                }
+                if (Math.max(at[0], Math.max(at[2], at[4])) < 0
+                        || Math.min(at[0], Math.min(at[2], at[4])) > width
+                        || Math.max(at[1], Math.max(at[3], at[5])) < 0
+                        || Math.min(at[1], Math.min(at[3], at[5])) > height) continue;
                 List<Point> clipped = ScreenGeometry.clipPolygon(
                         List.of(
                                 project(points.get(0), frame),
@@ -228,6 +245,10 @@ public final class GeometryScreenRenderer {
                             clipped.get(i + 1).y(),
                             color);
             }
+        }
+
+        private boolean onScreen(double x, double y) {
+            return x >= 0 && x <= width && y >= 0 && y <= height;
         }
 
         private List<Point> viewport() {

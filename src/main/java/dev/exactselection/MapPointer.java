@@ -189,7 +189,7 @@ final class MapPointer extends UiPart {
     private void pressSelection(MapBridge.Frame frame, MouseButtonEvent event) {
         try {
             MapGesture.Handle handle = ui.hitHandle(frame, event.x(), event.y());
-            ZoneSnap.Block corner = ui.zoneSnap.block(frame, event.x(), event.y());
+            AreaSnap.Block corner = ui.areaSnap.block(frame, event.x(), event.y());
             int worldX = corner.x(), worldZ = corner.z();
             boolean moveWhole = ui.insideBounds(frame, event.x(), event.y());
             if (handle != null || moveWhole) {
@@ -275,6 +275,7 @@ final class MapPointer extends UiPart {
     }
 
     void followPointer(MapBridge.Frame frame, double mouseX, double mouseY) {
+        ui.mapExport.follow(frame, mouseX, mouseY);
         // A move or resize follows the pointer only once it leaves the click zone, so a jittery click does not jump.
         if (clickable(ui.gesture) && !dragMoved && Math.hypot(mouseX - pressX, mouseY - pressY) >= CLICK_SLOP)
             dragMoved = true;

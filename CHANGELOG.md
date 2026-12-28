@@ -17,15 +17,18 @@ Before updating:
 - A group's icon and its separate Minimap visibility are lost if the area file is written by 1.4 again.
 - Deleting no longer asks first; the message that follows offers Undo.
 - Without a settings file, everything but the borders of an edited area now saves at once.
+- An area can have 2048 vertices instead of 256. Version 1.4 cannot read a file that holds an area with more than 256, and says it is from a newer version.
 
 ### Added
 
-- Magic brush, slot 0: one click takes the water, a whole hill from its side, or level ground up to a steep slope or water as a contour, with one slider for how much land to take. Edit points hands the contour to the contour tool.
+- A tutorial for the first opening of the map, taken on your own map: the basics in five steps, then, if you like, the other tools and a sheet of hotkeys. Skippable, and started again from the settings or the search.
+- Magic brush (experimental), slot 0: one click takes the water, a whole hill from its side, or level ground up to a steep slope or water as a contour, with one slider for how much land to take. Trees and houses do not count as hills, a bridge does not lead to the other shore, and mapped places far from you work too. The contour goes along the edges of the blocks and does not stop at the edge of the screen. Edit points hands the contour to the contour tool.
 - The Areas window says what to do when there are no areas yet, offers to restore a file that cannot be read or to open its folder, and a full dimension says so before asking for a name, with the list and an export one click away.
 - Search: J or the ninth slot opens a box that finds areas, waypoints and actions by name, offers to go to typed coordinates, place a waypoint or a selection corner there and names the areas at that place, and with nothing typed shows the recent areas, the groups and a way to bring back everything hidden.
 
 ### Changed
 
+- The World Map is drawn much faster on Vulkan (Minecraft 26.2 and 26.3): its tiles go to the graphics card together instead of one by one. On a map with hundreds of tiles in view this took it from about 100 to 490 FPS on 26.3.
 - The right-click menu is a list beside the pointer, for the selection and for a saved area, with the size or name in its title and the keys at its rows. A saved area's menu renames it, changes its group, paints it, moves it a layer and deletes it without leaving the map. A right click on an area in the search box takes the map there and opens the same menu.
 - J opens the search box instead of the Areas window; the window is on 4.
 - A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.
@@ -35,7 +38,7 @@ Before updating:
 - "Size and position" is one window beside the map, opened from the menu or by a double click on a size: width, length, both corners, arrows that move the frame by 1, 8 or 16, nine points that can stay in place while the size changes, and a waypoint in the center. The three separate windows are gone.
 - Naming a new area or route happens beside the map, which shows it in the chosen color and fill at once: the dyes, any color of your own and the fill slider are in the same window.
 - The waypoint window stands beside the map: all waypoints of the set or those inside the frame, and it says which of the two a search looks through; a search and filters by visibility and color, rows chosen with Ctrl and Shift, Xaero's sixteen colors as dyes, renaming (F2), hiding and deleting. The waypoints of the frame show as banners, the chosen ones larger.
-- The PNG export is a viewfinder on the map: the picture's frame and size, the choices beside it (M scale, T day or night, O areas, L names, F the exported area's fill), the file it writes and D for another folder. The map can be moved and zoomed meanwhile; Enter takes the picture, E opens the folder.
+- The PNG export is a viewfinder on the map: the picture's frame and size, the choices beside it (M scale, T day or night, O areas, L names, F the exported area's fill), the file it writes and D for another folder. The map can be moved and zoomed meanwhile; Enter takes the picture, E opens the folder. The frame can be dragged by its corners, sides and middle: only the picture changes, and Cmd/Ctrl+Z brings the frame back.
 - A group has a window of its own at the left edge (its tab's Edit group button, or a double or right click on the tab): its name, one of twelve pictures for the tab, separate switches for the map and the Minimap, saving to a file and deletion, which can be undone. A new group is a draft in the same window until Save group writes it.
 - Settings have a window of their own behind the lever (8): lamps for what shows on the map, the Minimap and as names, lamps for what saves at once (name and group; color and fill; borders), three ways to round copied numbers with an example, and the four keys of the tool, rebound right there. The Mod Menu screen has the same choices of saving and rounding. Without a settings file, everything but the borders now saves at once.
 - Areas are chosen on the map beside the window too, and dragged onto a tab to change their group; dragging onto "+" puts them into a new group.
@@ -44,6 +47,13 @@ Before updating:
 - Buttons and text fields in every window have the new dark look.
 - Windows are dragged by their titles, remember where they were left and close with a cross.
 - Chunk and magnet switches say in words what they do, and sizes of a chunk frame are also given in chunks.
+
+### Fixed
+
+- Importing no longer makes a second group when a file writes a group's name in another case.
+- A number typed in "Size and position" is kept when you move to another field.
+- Saving from the magic brush returns to it, lily pads on a swamp count as water, and a map that did not load in time is said to be so rather than unexplored.
+- Large contours are lighter on the minimap, while they are dragged and in the brush.
 
 ### Removed
 

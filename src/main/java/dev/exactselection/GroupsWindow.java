@@ -64,7 +64,7 @@ final class GroupsWindow extends UiPart {
 
         @Override
         int height() {
-            return 190;
+            return lampsTop() + (note() == null ? 70 : 85);
         }
 
         @Override
@@ -93,13 +93,14 @@ final class GroupsWindow extends UiPart {
         void layout(Rect r, int buttonY) {
             int x = r.x(), y = r.y();
             place(ui.field(DialogField.GROUP_NAME), x + 36, y + 29, r.width() - 44, 22);
-            place(groupVisibility, x + 8, y + 105, r.width() - 16, 18);
-            place(groupMinimapVisibility, x + 8, y + 123, r.width() - 16, 18);
-            place(ui.transferWindow.groupExport, x + 8, y + 147, 101, 20);
-            place(groupDelete, x + 113, y + 147, r.width() - 121, 20);
+            int lamps = y + lampsTop(), buttons = lamps + 42;
+            place(groupVisibility, x + 8, lamps, r.width() - 16, 18);
+            place(groupMinimapVisibility, x + 8, lamps + 18, r.width() - 16, 18);
+            place(ui.transferWindow.groupExport, x + 8, buttons, 101, 20);
+            place(groupDelete, x + 113, buttons, r.width() - 121, 20);
             int save = r.width() - 16 - 4 - 70;
-            place(groupSave, x + 8, y + 147, save, 20);
-            place(groupCancel, x + 12 + save, y + 147, 70, 20);
+            place(groupSave, x + 8, buttons, save, 20);
+            place(groupCancel, x + 12 + save, buttons, 70, 20);
         }
 
         @Override
@@ -325,6 +326,26 @@ final class GroupsWindow extends UiPart {
         tip.draw(g, font, (int) ui.lastMouseX + 12, (int) ui.lastMouseY - 12, tip.width(font), -2);
     }
 
+    /** Where the lamps start: under what the window says of the areas, or right under the icons. */
+    private int lampsTop() {
+        return draft == null ? 105 : coming() > 0 ? 96 : 79;
+    }
+
+    /** How many areas will go into the group being made. */
+    private long coming() {
+        return ui.areas().stream()
+                .filter(area -> draftAreas.contains(area.id()))
+                .count();
+    }
+
+    /** The line under the buttons: why the name does not do, or what deleting a group keeps. */
+    private Component note() {
+        String name = ui.field(DialogField.GROUP_NAME).getValue().trim();
+        if (nameTaken()) return ui.tr("group_name_taken", name);
+        if (draft == null) return ui.tr("group_delete_note");
+        return name.isEmpty() ? ui.tr("group_name_empty") : null;
+    }
+
     private void renderGroup(GuiGraphicsExtractor g, Rect r) {
         Group group = selectedGroup();
         if (group == null) return;
@@ -340,24 +361,19 @@ final class GroupsWindow extends UiPart {
         List<Area> members = groupAreas(group.id());
         if (draft == null) {
             line(g, r, y + 80, ui.tr("areas_count"), Integer.toString(members.size()));
-            line(g, r, y + 91, ui.tr("tip_area"), SelectionTip.shown(formatLength(totalArea(members))));
+            line(g, r, y + 91, ui.tr("group_total_area"), SelectionTip.shown(formatLength(totalArea(members))));
         } else {
-            long coming = ui.areas().stream()
-                    .filter(area -> draftAreas.contains(area.id()))
-                    .count();
-            if (coming > 0) g.text(font, ui.tr("group_areas_coming", coming), x + 8, y + 85, Skin.TEXT, true);
+            long coming = coming();
+            if (coming > 0) g.text(font, ui.tr("group_areas_coming", coming), x + 8, y + 81, Skin.TEXT, true);
         }
-        String name = ui.field(DialogField.GROUP_NAME).getValue().trim();
-        Component note = nameTaken()
-                ? ui.tr("group_name_taken", name)
-                : draft == null ? ui.tr("group_delete_note") : name.isEmpty() ? ui.tr("group_name_empty") : null;
+        Component note = note();
         if (note == null) return;
         boolean wrong = draft != null || nameTaken();
         g.text(
                 font,
                 Skin.fit(font, note.getString(), r.width() - 16),
                 x + 8,
-                y + 175,
+                y + lampsTop() + 70,
                 wrong ? Skin.RED : Skin.MUTED,
                 true);
     }

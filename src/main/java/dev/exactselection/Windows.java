@@ -50,7 +50,6 @@ final class Windows extends UiPart {
             case EXACT -> ui.exactNumbers.window;
             case AREAS -> ui.areasWindow.window;
             case AREA_NAME -> ui.newAreaWindow.window;
-
             case IMPORT -> ui.transferWindow.importWindow;
             case GROUP -> ui.groupsWindow.window;
             case WAYPOINTS -> ui.waypointsWindow.window;
@@ -90,7 +89,7 @@ final class Windows extends UiPart {
             int height = Math.min(open.height(), bottom - open.minTop());
             int[] left = ui.uiState.places.get(ui.dialog.name());
             int x = left == null ? DOCKED_X : Math.max(0, Math.min(left[0], ui.screen.width - width));
-            int y = Math.max(open.minTop(), Math.min(left == null ? open.top() : left[1], bottom - height));
+            int y = Math.max(open.minTop(), Math.min(left == null ? open.top() : left[1], bottom - open.grownHeight()));
             return new Rect(x, y, width, height);
         }
         int width = Math.min(open.width(), ui.screen.width - 20);

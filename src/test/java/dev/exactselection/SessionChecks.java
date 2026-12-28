@@ -39,8 +39,8 @@ final class SessionChecks {
             call(controller, "updateVisibility");
             require((boolean) call(controller, "canSave"), "Ready selection has no quick save");
             require(
-                    get(get(get(controller, "undo"), "tooltip"), "tooltip") != null
-                            && get(get(get(controller, "redo"), "tooltip"), "tooltip") != null,
+                    controller.hotbar.tips.get(controller.hotbar.undo) != null
+                            && controller.hotbar.tips.get(controller.hotbar.redo) != null,
                     "History arrows need tooltips even with no history");
             key(controller, InputConstants.KEY_RETURN, 0);
             require(

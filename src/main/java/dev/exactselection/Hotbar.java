@@ -6,16 +6,20 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.SavedAreaStore.Area;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.InputQuirks;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
 
 /**
@@ -34,6 +38,8 @@ final class Hotbar extends UiPart {
 
     private static final int GROUP_EDGE = 0xFF0B0B0D, CURRENT = 0xFFF2F2F2, STRIP = 0xB80A0A0C;
     private static final long MESSAGE_MILLIS = 5000;
+    /** As wide as the game lets a tooltip's line be. */
+    private static final int TIP_WIDTH = 170;
 
     Button toggle;
     SkinButton undo, redo, frameButton, polygonModeButton, rulerButton, areasButton, pointsButton;
@@ -43,6 +49,9 @@ final class Hotbar extends UiPart {
 
     /** The hotbar and the strip above it; null while they are not shown. */
     Rect bar, strip;
+
+    /** What the tooltip of each of its buttons says. */
+    final Map<AbstractWidget, Component> tips = new LinkedHashMap<>();
 
     /** The middle of the hotbar and the strip, and the widest the strip may be. */
     private int middle, widest;
@@ -62,6 +71,7 @@ final class Hotbar extends UiPart {
         // Centred under Xaero's gear, which is drawn over columns 7 to 21.
         place(toggle, 4, 30, 21, 16);
         slots.clear();
+        tips.clear();
         undo = glyph(PixelIcons.UNDO, ui::undo);
         redo = glyph(PixelIcons.REDO, ui::redo);
         frameButton = slot(Item.FRAME, "tool_frame", "tool_frame_hint", () -> {
@@ -166,7 +176,8 @@ final class Hotbar extends UiPart {
     void quickSave() {
         if (ui.rulerTool.mode) ui.rulerTool.saveRoute();
         else if (ui.areasWindow.editedArea() != null) ui.areasWindow.applyEditedArea();
-        else ui.newAreaWindow.openAreaNameDialog(Dialog.NONE);
+        // The brush takes one place after another: its window comes back.
+        else ui.newAreaWindow.openAreaNameDialog(ui.dialog == Dialog.BRUSH ? Dialog.BRUSH : Dialog.NONE);
     }
 
     /** Places the hotbar and sets what its slots show and allow; it runs after every event and every frame. */
@@ -248,20 +259,44 @@ final class Hotbar extends UiPart {
     private void updateTooltips() {
         // Name the stored action only when the button would apply it rather than discard a draft or gesture.
         boolean step = ui.polygonTool.draftUndo.isEmpty() && ui.polygonTool.draftRedo.isEmpty() && ui.gesture == null;
-        ui.tip(undo, historyTooltip("undo_tooltip", step ? ui.history.undoLabel() : ""));
-        ui.tip(redo, historyTooltip("redo_tooltip", step && redo.active ? ui.history.redoLabel() : ""));
+        tips.put(undo, historyTooltip("undo_tooltip", step ? ui.history.undoLabel() : ""));
+        tips.put(redo, historyTooltip("redo_tooltip", step && redo.active ? ui.history.redoLabel() : ""));
         for (SkinButton slot : slots) {
             KeyMapping bound = slot == polygonModeButton
                     ? ToolKeys.POLYGON
                     : slot == rulerButton ? ToolKeys.RULER : slot == searchButton ? ToolKeys.SEARCH : null;
-            if (slot == pointsButton && ui.waypoints == null) ui.tip(slot, ui.tr("minimap_missing"));
-            else if (slot == brushButton && !ui.brushTool.supported()) ui.tip(slot, ui.tr("brush_unsupported"));
-            else ui.tip(slot, explained(keyed(slot.getMessage(), slot.digit, bound), slot.about));
+            if (slot == pointsButton && ui.waypoints == null) tips.put(slot, ui.tr("minimap_missing"));
+            else if (slot == brushButton && !ui.brushTool.supported()) tips.put(slot, ui.tr("brush_unsupported"));
+            else tips.put(slot, explained(keyed(slot.getMessage(), slot.digit, bound), slot.about));
         }
         Component units = keyed(stated(ui.chunks ? "units_now_chunks" : "units_now_blocks"), "", ToolKeys.UNITS);
-        ui.tip(chunkMode, explained(units, ui.chunks ? "units_chunks_about" : "units_blocks_about"));
+        tips.put(chunkMode, explained(units, ui.chunks ? "units_chunks_about" : "units_blocks_about"));
         Component magnet = stated(ui.uiState.snap ? "snap_on" : "snap_off");
-        ui.tip(snapButton, explained(magnet, ui.uiState.snap ? "snap_on_about" : "snap_off_about"));
+        tips.put(snapButton, explained(magnet, ui.uiState.snap ? "snap_on_about" : "snap_off_about"));
+    }
+
+    /** The tooltip of the button under the pointer, or of the focused one: above the strip, never over its hints. */
+    void renderTip(GuiGraphicsExtractor g, double mouseX, double mouseY) {
+        AbstractWidget shown = null;
+        for (AbstractWidget button : tips.keySet()) {
+            if (!button.visible) continue;
+            if (button.isMouseOver(mouseX, mouseY) || shown == null && button.isFocused()) shown = button;
+        }
+        // A grey button does not report the pointer as over it, so the bounds are compared.
+        for (AbstractWidget button : tips.keySet())
+            if (button.visible
+                    && new Rect(button.getX(), button.getY(), button.getWidth(), button.getHeight())
+                            .contains(mouseX, mouseY)) shown = button;
+        if (shown == null || bar == null) return;
+        Font font = ui.mc.font;
+        List<FormattedCharSequence> lines = font.split(tips.get(shown), TIP_WIDTH);
+        int width = 8;
+        for (FormattedCharSequence line : lines) width = Math.max(width, font.width(line) + 8);
+        int height = lines.size() * 10 + 6;
+        int x = Math.max(4, Math.min(shown.getX() + shown.getWidth() / 2 - width / 2, ui.screen.width - width - 4));
+        int y = Math.max(4, (strip == null ? bar.y() : strip.y()) - height - 3);
+        Skin.tooltip(g, x, y, width, height);
+        for (int i = 0; i < lines.size(); i++) g.text(font, lines.get(i), x + 4, y + 4 + i * 10, Skin.TITLE, true);
     }
 
     /** "Magnet: on", with what follows the colon in gold. */
@@ -279,11 +314,17 @@ final class Hotbar extends UiPart {
 
     /** A name with its keys in brackets. */
     private static Component keyed(Component name, String digit, KeyMapping bound) {
+        List<String> keys = keys(digit, bound);
+        return keys.isEmpty() ? name : name.copy().append(" (" + String.join(", ", keys) + ")");
+    }
+
+    /** The keys of a button: its digit and, while one is assigned, its key from the game's controls. */
+    static List<String> keys(String digit, KeyMapping bound) {
         List<String> keys = new ArrayList<>();
         if (!digit.isEmpty()) keys.add(digit);
         if (bound != null && !bound.isUnbound())
             keys.add(bound.getTranslatedKeyMessage().getString());
-        return keys.isEmpty() ? name : name.copy().append(" (" + String.join(", ", keys) + ")");
+        return keys;
     }
 
     Component historyTooltip(String key, String label) {
@@ -311,12 +352,14 @@ final class Hotbar extends UiPart {
     /** What the keys do now. */
     List<Skin.Hint> hints() {
         if (ui.actionMenu.open) return List.of(hint(cap("cap_right"), "hint_actions"), hint("Esc", "hint_close"));
-        // One chosen area: the wheel and Del act on it. Otherwise how to choose several.
+        // One chosen area: Del removes it. Otherwise how to choose several.
         // With nothing listed there is nothing to choose.
         if (ui.dialog == Dialog.AREAS && ui.areas().isEmpty()) return List.of(hint("Esc", "hint_close"));
+        if (ui.dialog == Dialog.GROUP && ui.groupsWindow.drafting())
+            return List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"));
         if (ui.dialog == Dialog.AREAS)
             return ui.areasWindow.selectedAreaIds.size() == 1
-                    ? List.of(hint(cap("cap_wheel"), "hint_fill"), hint("Del", "hint_delete"))
+                    ? List.of(hint("Del", "hint_delete"), hint("Esc", "hint_close"))
                     : ui.areasWindow.selectedAreaIds.isEmpty()
                             ? List.of(hint(cap("cap_left"), "hint_pick_on_map"), hint("Esc", "hint_close"))
                             : List.of(hint("Shift", "hint_range"), hint(command(), "hint_one_more"));
@@ -327,17 +370,32 @@ final class Hotbar extends UiPart {
         if (ui.dialog == Dialog.WAYPOINTS)
             return ui.waypointsWindow.renaming
                     ? List.of(hint("Enter", "hint_save"), hint("Esc", "hint_cancel"))
-                    : List.of(hint(command() + "+A", "hint_all"), hint("F2", "hint_name"), hint("Del", "hint_delete"));
+                    : ui.waypointsWindow.filteredChosenPoints().isEmpty()
+                            ? List.of(hint(command() + "+A", "hint_all"), hint("Esc", "hint_close"))
+                            : List.of(
+                                    hint(command() + "+A", "hint_all"),
+                                    hint("F2", "hint_name"),
+                                    hint("Del", "hint_delete"));
         if (ui.dialog == Dialog.EXACT) return List.of(hint("Enter", "hint_apply"), hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.BRUSH)
             return List.of(
                     hint(cap("cap_left"), "hint_select"),
-                    ui.brushTool.current() ? hint("Enter", "hint_save") : hint("Esc", "hint_close"));
-        if (ui.dialog == Dialog.IMPORT) return List.of(hint("Enter", "hint_add"), hint("Esc", "hint_close"));
+                    ui.brushTool.current() && !ui.brushTool.busy()
+                            ? hint("Enter", "hint_save")
+                            : hint("Esc", "hint_close"));
+        if (ui.dialog == Dialog.IMPORT)
+            return ui.transferWindow.nothingNew()
+                    ? List.of(hint("Esc", "hint_close"))
+                    : List.of(hint("Enter", "hint_add"), hint("Esc", "hint_close"));
         if (ui.dialog == Dialog.EXPORT)
             return ui.mapExport.exportRunning
                     ? List.of()
-                    : List.of(hint("Enter", "hint_shoot"), hint("E", "hint_open_folder"), hint("Esc", "hint_back"));
+                    : List.of(
+                            hint("Enter", "hint_shoot"),
+                            hint(cap("cap_left"), "hint_move_frame"),
+                            hint("Esc", "hint_back"),
+                            // The last goes first on a narrow screen: the folder has its own line by the frame.
+                            hint("E", "hint_open_folder"));
         if (ui.dialog != Dialog.NONE) return List.of(hint("Esc", "hint_close"));
         if (ui.rulerTool.mode)
             return ui.rulerTool.pointA == null
@@ -377,7 +435,7 @@ final class Hotbar extends UiPart {
     }
 
     /** The key held for edit shortcuts: Cmd on macOS. */
-    private static String command() {
+    static String command() {
         return InputQuirks.EDIT_SHORTCUT_KEY_MODIFIER == InputConstants.MOD_SUPER ? "Cmd" : "Ctrl";
     }
 

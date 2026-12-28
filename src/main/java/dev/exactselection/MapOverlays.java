@@ -14,6 +14,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /** What the tool draws over the map: saved areas with their names, and the current selection with its handles. */
 final class MapOverlays extends UiPart {
     private static final int SELECTION_FILL = 0x12FFFFFF;
+    /** Vertices that are fewer pixels apart than this on average are drawn without handles. */
+    private static final int CROWDED = 6;
+    /** Down to here Xaero writes the coordinates and the biome under the pointer. */
+    private static final int TOP_LINES = 28;
 
     record MapLabel(String text, int x, int y, int color, boolean chosen) {}
 
@@ -27,7 +31,7 @@ final class MapOverlays extends UiPart {
         Map<String, Group> groups = new HashMap<>();
         for (Group group : ui.groups()) groups.put(group.id(), group);
         boolean names = ui.areaStore.state().showNames();
-        // The search box and the wheel write the name of their area themselves.
+        // The search box and the menu write the name of their area themselves.
         String searched = ui.searchWindow.highlightedArea();
         String unnamed = searched != null ? searched : ui.actionMenu.namedArea();
         // The corners of the areas chosen in the Areas window, drawn over every shape.
@@ -56,7 +60,7 @@ final class MapOverlays extends UiPart {
                     && ui.areasWindow.selectedAreaIds.contains(area.id());
             if (!area.vertices().isEmpty()) {
                 shapes.add(frame, geometry, fill, outline, chosen ? 2.0 : 1.0);
-                if (chosen)
+                if (chosen && !crowded(frame, area.vertices()))
                     for (GridPoint vertex : area.vertices())
                         handles.add(new ScreenPoint(frame.screenX(vertex.x()), frame.screenY(vertex.z())));
                 ScreenPoint anchor = geometry.closed()
@@ -105,6 +109,11 @@ final class MapOverlays extends UiPart {
         shape.submit(g);
         ScreenPoint anchor =
                 geometry.closed() ? polygonLabelAnchor(frame, geometry, bounds) : routeLabelAnchor(frame, geometry);
+        // A found area is named however small it looks.
+        if (anchor == null)
+            anchor = new ScreenPoint(
+                    clamp(frame.screenX(bounds.centerX()), 0, ui.screen.width - 1),
+                    clamp(frame.screenY(bounds.centerZ()), 0, ui.screen.height - 1));
         g.nextStratum();
         mapLabel(g, area.name(), (int) Math.round(anchor.x()), (int) Math.round(anchor.y()), Skin.readable(rgb), true);
     }
@@ -169,9 +178,21 @@ final class MapOverlays extends UiPart {
         ScreenPoint best = null;
         for (List<GridPoint> triangle : geometry.triangulate()) {
             List<ScreenPoint> visible = new ArrayList<>(3);
-            for (GridPoint point : triangle)
-                visible.add(new ScreenPoint(frame.screenX(point.x()), frame.screenY(point.z())));
-            for (int edge = 0; edge < 4 && !visible.isEmpty(); edge++) visible = clipLabelPolygon(visible, edge);
+            int within = 0;
+            double x0 = Double.POSITIVE_INFINITY, y0 = x0, x1 = Double.NEGATIVE_INFINITY, y1 = x1;
+            for (GridPoint point : triangle) {
+                double x = frame.screenX(point.x()), y = frame.screenY(point.z());
+                visible.add(new ScreenPoint(x, y));
+                if (x >= 0 && x <= ui.screen.width && y >= 0 && y <= ui.screen.height) within++;
+                x0 = Math.min(x0, x);
+                y0 = Math.min(y0, y);
+                x1 = Math.max(x1, x);
+                y1 = Math.max(y1, y);
+            }
+            if (x1 < 0 || x0 > ui.screen.width || y1 < 0 || y0 > ui.screen.height) continue;
+            // Only a triangle that sticks out needs cutting.
+            for (int edge = 0; within < 3 && edge < 4 && !visible.isEmpty(); edge++)
+                visible = clipLabelPolygon(visible, edge);
             if (visible.size() < 3) continue;
             double twiceArea = 0, centerX = 0, centerY = 0;
             for (int i = 0; i < visible.size(); i++) {
@@ -273,13 +294,13 @@ final class MapOverlays extends UiPart {
             if (x1 < x2 && y1 < y2) renderSizes(g, b, x1, y1, x2, y2);
         }
         Area editing = ui.areasWindow.editedArea();
-        // Above the frame and its size; with no room there, below them.
+        // Above the frame and its size; where that would cover Xaero's coordinates at the top, below the frame's top.
         if (editing != null && x1 < x2 && y1 < y2)
             mapLabel(
                     g,
                     ui.tr("editing_area", editing.name()).getString(),
                     (x1 + x2) / 2,
-                    y1 >= 36 ? y1 - 29 : y1 + 30,
+                    y1 - 34 > TOP_LINES ? y1 - 29 : y1 + 30,
                     Skin.GOLD,
                     false);
     }
@@ -308,29 +329,24 @@ final class MapOverlays extends UiPart {
     /** The sides of the selection: a dark line with gold dashes on it. */
     static void selectionOutline(GeometryScreenRenderer.Batch batch, MapBridge.Frame frame, AreaGeometry geometry) {
         List<GridPoint> corners = geometry.vertices();
+        ScreenGeometry.Point[] at = new ScreenGeometry.Point[corners.size()];
+        for (int i = 0; i < at.length; i++) at[i] = batch.project(corners.get(i), frame);
         // A route's last point does not join its first.
-        int sides = geometry.closed() ? corners.size() : corners.size() - 1;
-        for (int i = 0; i < sides; i++)
-            batch.line(
-                    batch.project(corners.get(i), frame),
-                    batch.project(corners.get((i + 1) % corners.size()), frame),
-                    1.5,
-                    0xFF141014);
+        int sides = geometry.closed() ? at.length : at.length - 1;
+        for (int i = 0; i < sides; i++) batch.line(at[i], at[(i + 1) % at.length], 1.5, 0xFF141014);
         // Over all the dark sides, so that no side covers the dashes of the one before at their corner.
-        for (int i = 0; i < sides; i++)
-            batch.dashed(
-                    batch.project(corners.get(i), frame),
-                    batch.project(corners.get((i + 1) % corners.size()), frame),
-                    0.5,
-                    6,
-                    4,
-                    0,
-                    Skin.GOLD);
+        double along = 0;
+        for (int i = 0; i < sides; i++) {
+            ScreenGeometry.Point from = at[i], to = at[(i + 1) % at.length];
+            // The pattern runs on from side to side: begun anew at each, short sides would look solid.
+            batch.dashed(from, to, 0.5, 6, 4, along, Skin.GOLD);
+            along += Math.hypot(to.x() - from.x(), to.y() - from.y());
+        }
     }
 
     /** The width above the top side and the length beside the right one; inside the frame with no room outside. */
     private void renderSizes(GuiGraphicsExtractor g, SelectionBounds b, int x1, int y1, int x2, int y2) {
-        // The wheel's middle already shows the size, and its names need the room.
+        // The menu's title already shows the size.
         if (ui.actionMenu.open) return;
         Rect[] labels = sizeLabels(b, x1, y1, x2, y2);
         String[] sizes = sizeTexts(b);
@@ -361,24 +377,42 @@ final class MapOverlays extends UiPart {
 
     /** Whether a size of the finished rectangle stands there. */
     boolean overSizeLabel(MapBridge.Frame frame, double mouseX, double mouseY) {
+        for (Rect label : shownSizeLabels(frame)) if (label.contains(mouseX, mouseY)) return true;
+        return false;
+    }
+
+    /** Where the sizes of the finished rectangle stand; none where no such numbers are shown. */
+    Rect[] shownSizeLabels(MapBridge.Frame frame) {
         SelectionBounds b = ui.state.bounds();
         if (b == null
                 || ui.state.phase() != SelectionState.Phase.SELECTED
                 || ui.state.geometry() instanceof PolygonGeometry
-                || !ui.polygonTool.draft.isEmpty()) return false;
+                || !ui.polygonTool.draft.isEmpty()) return new Rect[0];
         int x1 = clamp(frame.screenX(b.minX()), 0, ui.screen.width);
         int y1 = clamp(frame.screenY(b.minZ()), 0, ui.screen.height);
         int x2 = clamp(frame.screenX((long) b.maxX() + 1), 0, ui.screen.width);
         int y2 = clamp(frame.screenY((long) b.maxZ() + 1), 0, ui.screen.height);
-        if (x1 >= x2 || y1 >= y2) return false;
-        for (Rect label : sizeLabels(b, x1, y1, x2, y2)) if (label.contains(mouseX, mouseY)) return true;
-        return false;
+        return x1 >= x2 || y1 >= y2 ? new Rect[0] : sizeLabels(b, x1, y1, x2, y2);
+    }
+
+    /** Whether the vertices stand so close on the screen that their handles would hide the line itself. */
+    private static boolean crowded(MapBridge.Frame frame, List<GridPoint> vertices) {
+        double around = 0;
+        GridPoint last = vertices.get(vertices.size() - 1);
+        for (GridPoint next : vertices) {
+            around += Math.abs(frame.screenX(next.x()) - frame.screenX(last.x()))
+                    + Math.abs(frame.screenY(next.z()) - frame.screenY(last.z()));
+            last = next;
+        }
+        return around < CROWDED * vertices.size();
     }
 
     private void renderVertices(
             GuiGraphicsExtractor g, MapBridge.Frame frame, List<GridPoint> vertices, double mouseX, double mouseY) {
         int hovered = ui.polygonTool.hitVertex(frame, vertices, mouseX, mouseY);
+        boolean crowded = crowded(frame, vertices);
         for (int i = 0; i < vertices.size(); i++) {
+            if (crowded && i != hovered) continue;
             double px = frame.screenX(vertices.get(i).x()),
                     py = frame.screenY(vertices.get(i).z());
             if (px < -5 || px > ui.screen.width + 5 || py < -5 || py > ui.screen.height + 5) continue;

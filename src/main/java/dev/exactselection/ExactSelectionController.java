@@ -47,7 +47,8 @@ public final class ExactSelectionController {
     final ExactNumbers exactNumbers = new ExactNumbers(this);
     final ActionMenu actionMenu = new ActionMenu(this);
     final BrushTool brushTool = new BrushTool(this);
-    final ZoneSnap zoneSnap = new ZoneSnap(this);
+    final Tutorial tutorial = new Tutorial(this);
+    final AreaSnap areaSnap = new AreaSnap(this);
     final AreaEdits areaEdits = new AreaEdits(this);
     final NewAreaWindow newAreaWindow = new NewAreaWindow(this);
     final Windows windows = new Windows(this);
@@ -191,7 +192,7 @@ public final class ExactSelectionController {
 
         @Override
         public GridPoint snap(MapBridge.Frame frame, double x, double y) {
-            return zoneSnap.point(frame, x, y);
+            return areaSnap.point(frame, x, y);
         }
 
         @Override
@@ -267,6 +268,7 @@ public final class ExactSelectionController {
     /** The map screen is going away: what is held or open ends, the selection and its history stay. */
     public void suspend() {
         if (holding()) cancelGesture();
+        mapExport.cancelDrag();
         dragging = false;
         actionMenu.close();
         rulerTool.endPress();
@@ -316,7 +318,7 @@ public final class ExactSelectionController {
 
     /** Whether the pointer is over the hotbar, the strip, the tooltip or a message, which keep it from the map. */
     boolean overInterface(double x, double y) {
-        return enabled() && (hotbar.over(x, y) || selectionTip.over(x, y)) || toasts.over(x, y);
+        return enabled() && (hotbar.over(x, y) || selectionTip.over(x, y)) || toasts.over(x, y) || tutorial.over(x, y);
     }
 
     List<Area> areas() {
@@ -354,6 +356,7 @@ public final class ExactSelectionController {
         waypointsWindow.createWaypointWidgets();
         actionMenu.createMenuWidgets();
         brushTool.createBrushWidgets();
+        tutorial.createButtons();
         mapExport.createExportWidgets();
         settingsWindow.createSettingsWidgets();
         searchWindow.createSearchWidgets();
@@ -724,7 +727,7 @@ public final class ExactSelectionController {
                 && !overInterface(mouseX, mouseY)
                 && !overNativeWidget(mouseX, mouseY)) {
             try {
-                ZoneSnap.Block corner = zoneSnap.block(frame, mouseX, mouseY);
+                AreaSnap.Block corner = areaSnap.block(frame, mouseX, mouseY);
                 int wx = corner.x(), wz = corner.z();
                 if (chunks) {
                     int originX = chunkOriginX(), originZ = chunkOriginZ();
@@ -860,7 +863,7 @@ public final class ExactSelectionController {
         if (enabled() && frame != null) {
             g.nextStratum();
             hotbar.render(g);
-            // The wheel takes the middle of the map for itself; the tip would lie under its names.
+            // The menu lies over the map; the plate would only get in its way.
             if (!windows.modal() && !actionMenu.open) selectionTip.render(g, pointerX(mouseX), pointerY(mouseY));
         }
         if (dialog != Dialog.NONE) windows.renderDialog(g);
@@ -884,7 +887,10 @@ public final class ExactSelectionController {
             draw(code, g, mouseX, mouseY, delta);
         }
         g.nextStratum();
+        if (enabled() && frame != null && !actionMenu.open && !dropdown.isOpen())
+            hotbar.renderTip(g, pointerX(mouseX), pointerY(mouseY));
         dropdown.render(g, pointerX(mouseX), pointerY(mouseY));
+        tutorial.render(g, mouseX, mouseY, delta);
         toasts.render(g);
     }
 
@@ -920,12 +926,14 @@ public final class ExactSelectionController {
         else groupsWindow.dropDraft();
         if (dialog == Dialog.EXACT) exactNumbers.updateWidgets();
         if (dialog == Dialog.BRUSH) brushTool.updateWidgets();
-        else brushTool.finishSlide();
+        // A name asked for from the brush keeps what the brush has read.
+        else if (dialog != Dialog.AREA_NAME || newAreaWindow.window.returnTo() != Dialog.BRUSH) brushTool.leave();
         windows.layoutDialog();
         selectionTip.update(bridge.exactselection$frame());
         // A hidden field would keep taking the keys meant for the map, such as undo and the tool keys.
         if (screen.getFocused() instanceof AbstractWidget widget && widgets.contains(widget) && !widget.visible)
             focus(null);
+        tutorial.update();
     }
 
     void show(boolean visible, AbstractWidget... targets) {

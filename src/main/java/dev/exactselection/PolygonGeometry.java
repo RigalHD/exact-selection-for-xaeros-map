@@ -1,17 +1,19 @@
 package dev.exactselection;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * A simple polygon through block corners: 3 to 256 vertices, no side crossing or touching another. Immutable; its
+ * A simple polygon through block corners: 3 to {@link #MAX_VERTICES} vertices, no side crossing or touching another. Immutable; its
  * bounds and its triangles are worked out once, since both are asked for every frame the polygon is on screen.
  */
 public final class PolygonGeometry implements AreaGeometry {
-    public static final int MAX_VERTICES = 256;
+    public static final int MAX_VERTICES = 2048;
     private final List<GridPoint> vertices;
     private final GeometryBounds bounds;
     /** Filled on the first {@link #triangulate}; a race only computes the same value twice. */
@@ -38,6 +40,26 @@ public final class PolygonGeometry implements AreaGeometry {
         bounds = new GeometryBounds(minX, minZ, maxX, maxZ);
     }
 
+    /** {@code from} moved: what made it a polygon, and how it splits into triangles, stay as they were. */
+    private PolygonGeometry(PolygonGeometry from, long dx, long dz) {
+        vertices = moved(from.vertices, dx, dz);
+        GeometryBounds b = from.bounds;
+        bounds = new GeometryBounds(b.minX() + dx, b.minZ() + dz, b.maxX() + dx, b.maxZ() + dz);
+        if (from.triangles != null)
+            triangles = from.triangles.stream()
+                    .map(triangle -> moved(triangle, dx, dz))
+                    .toList();
+    }
+
+    private static List<GridPoint> moved(List<GridPoint> points, long dx, long dz) {
+        GridPoint[] moved = new GridPoint[points.size()];
+        for (int i = 0; i < moved.length; i++) {
+            GridPoint p = points.get(i);
+            moved[i] = new GridPoint(Math.addExact(p.x(), dx), Math.addExact(p.z(), dz));
+        }
+        return List.of(moved);
+    }
+
     @Override
     public List<GridPoint> vertices() {
         return vertices;
@@ -50,7 +72,7 @@ public final class PolygonGeometry implements AreaGeometry {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof PolygonGeometry polygon && vertices.equals(polygon.vertices);
+        return this == other || other instanceof PolygonGeometry polygon && vertices.equals(polygon.vertices);
     }
 
     @Override
@@ -88,22 +110,20 @@ public final class PolygonGeometry implements AreaGeometry {
 
     @Override
     public AreaGeometry translated(long dx, long dz) {
-        List<GridPoint> moved = new ArrayList<>(vertices.size());
-        for (GridPoint p : vertices) moved.add(new GridPoint(Math.addExact(p.x(), dx), Math.addExact(p.z(), dz)));
-        return new PolygonGeometry(moved);
+        return new PolygonGeometry(this, dx, dz);
     }
 
     @Override
     public List<List<GridPoint>> triangulate() {
         List<List<GridPoint>> result = triangles;
         if (result != null) return result;
-        // The shared cache spares an equal polygon read again from the file the work of clipping its ears.
-        synchronized (TRIANGULATIONS) {
-            result = TRIANGULATIONS.get(vertices);
-            if (result == null) {
-                result = triangulateUncached();
-                TRIANGULATIONS.put(vertices, result);
-            }
+        // The shared cache spares an equal polygon read again from the file the work of clipping its ears. The work is
+        // done outside its lock, or the brush working beside the game would stop the drawing.
+        result = TRIANGULATIONS.get(vertices);
+        if (result == null) {
+            result = triangulateUncached();
+            List<List<GridPoint>> first = TRIANGULATIONS.putIfAbsent(vertices, result);
+            if (first != null) result = first;
         }
         triangles = result;
         return result;
@@ -168,13 +188,13 @@ public final class PolygonGeometry implements AreaGeometry {
 
     private static void validate(List<GridPoint> points) {
         if (points.size() < 3 || points.size() > MAX_VERTICES)
-            throw new IllegalArgumentException("Polygon needs 3 to 256 vertices");
+            throw new IllegalArgumentException("Polygon needs 3 to " + MAX_VERTICES + " vertices");
+        Map<GridPoint, Integer> lastAt = new HashMap<>();
+        for (int i = 0; i < points.size(); i++) lastAt.put(points.get(i), i);
         for (int i = 0; i < points.size(); i++) {
             GridPoint a = points.get(i), b = points.get((i + 1) % points.size());
             if (a.equals(b)) throw new IllegalArgumentException("Polygon has a zero-length edge");
-            for (int j = i + 1; j < points.size(); j++) {
-                if (a.equals(points.get(j))) throw new IllegalArgumentException("Polygon repeats a vertex");
-            }
+            if (lastAt.get(a) > i) throw new IllegalArgumentException("Polygon repeats a vertex");
         }
         if (signedAreaTwice(points) == 0) throw new IllegalArgumentException("Polygon has zero area");
         int n = points.size();
@@ -183,15 +203,32 @@ public final class PolygonGeometry implements AreaGeometry {
             if (cross(a, b, c) == 0 && (!between(a.x(), b.x(), c.x()) || !between(a.z(), b.z(), c.z())))
                 throw new IllegalArgumentException("Polygon overlaps itself at an adjacent edge");
         }
+        if (crosses(points)) throw new IllegalArgumentException("Polygon edges intersect or touch");
+    }
+
+    /** Whether two sides that are not neighbours meet. Only sides whose spans along x overlap are compared. */
+    private static boolean crosses(List<GridPoint> points) {
+        int n = points.size();
+        // Each side by its western end, with its number in the low bits.
+        long[] byWest = new long[n];
         for (int i = 0; i < n; i++) {
+            long west = Math.min(points.get(i).x(), points.get((i + 1) % n).x());
+            byWest[i] = (west + WorldLimits.MAX) << 16 | i;
+        }
+        Arrays.sort(byWest);
+        for (int k = 0; k < n; k++) {
+            int i = (int) byWest[k] & 0xFFFF;
             GridPoint a = points.get(i), b = points.get((i + 1) % n);
-            for (int j = i + 1; j < n; j++) {
+            long east = Math.max(a.x(), b.x()), north = Math.min(a.z(), b.z()), south = Math.max(a.z(), b.z());
+            for (int m = k + 1; m < n && (byWest[m] >> 16) - WorldLimits.MAX <= east; m++) {
+                int j = (int) byWest[m] & 0xFFFF;
                 if (j == (i + 1) % n || i == (j + 1) % n) continue;
                 GridPoint c = points.get(j), d = points.get((j + 1) % n);
-                if (segmentsIntersect(a, b, c, d))
-                    throw new IllegalArgumentException("Polygon edges intersect or touch");
+                if (Math.max(c.z(), d.z()) < north || Math.min(c.z(), d.z()) > south) continue;
+                if (segmentsIntersect(a, b, c, d)) return true;
             }
         }
+        return false;
     }
 
     private static boolean segmentsIntersect(GridPoint a, GridPoint b, GridPoint c, GridPoint d) {

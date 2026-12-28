@@ -11,6 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -24,13 +27,31 @@ import net.minecraft.resources.Identifier;
 
 /**
  * The PNG export as a viewfinder over the map: the frame of the picture, its size, the choices beside it and the file
- * it writes. It also runs the export and reports its result.
+ * it writes. It also runs the export and reports its result. The frame can be dragged, which changes the picture
+ * only.
  */
 final class MapExport extends UiPart {
     private static final int DIM = 0xB808080A, THIRDS = 0x4DFFFFFF, EDGE = 0xFF08080A;
     private static final int PLAIN = 0xFFD2CFC8, FADED = 0xFF77746E, PLATE = 0xD90A0A0C;
     /** The corners: how far outside the frame, their arms and the ticks in the middle of the sides. */
     private static final int OUTSIDE = 6, ARM = 20, TICK = 14, SCREEN_INSET = 12;
+    /** A side is grabbed this far inside the frame and outside it; a press that moves less than a jitter is a click. */
+    private static final int INSIDE = 4, REACH = 10, JITTER = 3;
+    /** Which part of the frame each stroke belongs to, in the order they are drawn. */
+    private static final MapGesture.Handle[] STROKES = {
+        MapGesture.Handle.NORTH_WEST,
+        MapGesture.Handle.NORTH_WEST,
+        MapGesture.Handle.NORTH_EAST,
+        MapGesture.Handle.NORTH_EAST,
+        MapGesture.Handle.SOUTH_WEST,
+        MapGesture.Handle.SOUTH_WEST,
+        MapGesture.Handle.SOUTH_EAST,
+        MapGesture.Handle.SOUTH_EAST,
+        MapGesture.Handle.NORTH,
+        MapGesture.Handle.SOUTH,
+        MapGesture.Handle.WEST,
+        MapGesture.Handle.EAST
+    };
     /** Xaero's buttons keep the screen's sides. */
     private static final int XAERO_SIDE = 32;
     /** The columns of the choices: the key's cap, the name, then values with their padding and gap. */
@@ -63,6 +84,76 @@ final class MapExport extends UiPart {
     boolean typing;
 
     private AreaGeometry target;
+    /** The frame is dragged on a selection of its own, so that the map's selection never changes with it. */
+    private final SelectionState picture = new SelectionState();
+    /** The drag of the frame while the button is held, the picture before it and where it was pressed. */
+    private MapGesture.Drag drag;
+
+    private AreaGeometry grabbed;
+    private double pressX, pressY;
+    private boolean moved;
+    /** The viewfinder's own short history of frames; the mod's history knows nothing of the picture. */
+    private final Deque<AreaGeometry> earlier = new ArrayDeque<>(), later = new ArrayDeque<>();
+
+    private final MapGesture.Host frameHost = new MapGesture.Host() {
+        @Override
+        public MapGesture gesture() {
+            return drag;
+        }
+
+        @Override
+        public void clearGesture() {
+            drag = null;
+        }
+
+        @Override
+        public SelectionState state() {
+            return picture;
+        }
+
+        @Override
+        public List<GridPoint> draft() {
+            return List.of();
+        }
+
+        @Override
+        public boolean chunks() {
+            return ui.chunks;
+        }
+
+        @Override
+        public void commit(SelectionState.Snapshot before, String key) {
+            if (target == grabbed) return;
+            earlier.push(grabbed);
+            later.clear();
+            if (!(grabbed instanceof RectangleGeometry)) ui.say("shot_rectangle", Hotbar.command());
+        }
+
+        @Override
+        public void recordDraftChange(List<GridPoint> before) {}
+
+        @Override
+        public void selectionMoved() {
+            // A frame brought back to where it was keeps the contour it was cut along.
+            frameChanged(picture.bounds().equals(grabbed.bounds().blocks()) ? grabbed : picture.geometry());
+        }
+
+        @Override
+        public void refresh() {}
+
+        @Override
+        public void message(String key) {}
+
+        @Override
+        public GridPoint snap(MapBridge.Frame frame, double x, double y) {
+            return ui.areaSnap.point(frame, x, y);
+        }
+
+        @Override
+        public boolean shiftDown() {
+            return ui.shiftDown;
+        }
+    };
     /** The saved area being exported, whose fill can be left out; null for a plain selection. */
     private String targetArea;
     /** The file the export writes, named when the viewfinder opened so the path it shows is the one it uses. */
@@ -105,7 +196,7 @@ final class MapExport extends UiPart {
 
         @Override
         boolean covers(Rect r, double x, double y) {
-            if (optionsRect().contains(x, y)) return true;
+            if (drag == null && optionsRect().contains(x, y)) return true;
             for (SkinButton button : new SkinButton[] {run, pick, openFolder})
                 if (button.visible && button.isMouseOver(x, y)) return true;
             return typing && folder.isMouseOver(x, y);
@@ -113,8 +204,10 @@ final class MapExport extends UiPart {
 
         @Override
         void show() {
-            ui.show(true, scale, time, areas, labels, ownFill, run, pick, openFolder);
-            ui.show(typing, folder);
+            ui.show(true, run);
+            // They stand by the frame: while it is dragged they would jump about under the pointer.
+            ui.show(drag == null, scale, time, areas, labels, ownFill, pick, openFolder);
+            ui.show(typing && drag == null, folder);
         }
 
         @Override
@@ -193,13 +286,14 @@ final class MapExport extends UiPart {
     }
 
     private void open(AreaGeometry geometry, Dialog returnTo, String areaId) {
+        cancelDrag();
+        earlier.clear();
+        later.clear();
         target = geometry;
         targetArea = areaId;
         fileName = "ExactSelection-"
                 + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)) + ".png";
-        // Start from the largest scale up to the remembered one that the area fits at.
-        windowScale = preferences.scale;
-        while (windowScale > 1 && !AreaExportService.fits(geometry.bounds(), windowScale)) windowScale /= 2;
+        frameChanged(geometry);
         folder.setValue(preferences.folder);
         typing = false;
         loadFont();
@@ -277,6 +371,7 @@ final class MapExport extends UiPart {
     }
 
     private void shoot() {
+        if (drag != null) drag.finish(frameHost);
         MapBridge.Frame frame = ui.checkedFrame();
         if (frame == null || exportRunning || !fits()) return;
         AreaExportService.Options options = options();
@@ -354,6 +449,100 @@ final class MapExport extends UiPart {
             return;
         }
         Platform.openPath(file.getParent());
+    }
+
+    // ---- dragging the frame
+
+    /** Takes the frame as the picture's, at the largest scale up to the remembered one that it fits at. */
+    private void frameChanged(AreaGeometry geometry) {
+        target = geometry;
+        windowScale = preferences.scale;
+        while (windowScale > 1 && !AreaExportService.fits(geometry.bounds(), windowScale)) windowScale /= 2;
+    }
+
+    /** A left press on the map: on the frame it takes a corner, a side or the whole of it. */
+    void grab(double x, double y) {
+        // A press while dragging means the release never came.
+        cancelDrag();
+        MapBridge.Frame frame = ui.checkedFrame();
+        if (frame == null || target == null || exportRunning) return;
+        Rect shown = shownView(), view = view();
+        MapGesture.Handle handle = handleAt(shown, x, y);
+        if (handle == null) return;
+        // A side pressed to the screen's edge is not where the frame's side is: it goes under the pointer.
+        boolean across = handle.x < 0 ? shown.x() == view.x() : shown.right() == view.right();
+        boolean down = handle.z < 0 ? shown.y() == view.y() : shown.bottom() == view.bottom();
+        picture.set(target.bounds().blocks());
+        grabbed = target;
+        pressX = x;
+        pressY = y;
+        moved = false;
+        drag = MapGesture.Drag.start(picture.snapshot(), handle, frame, x, y, across, down);
+    }
+
+    void follow(MapBridge.Frame frame, double x, double y) {
+        if (drag == null) return;
+        if (ui.dialog != Dialog.EXPORT || exportRunning) {
+            cancelDrag();
+            return;
+        }
+        moved |= Math.hypot(x - pressX, y - pressY) > JITTER;
+        if (moved && frame != null) drag.update(frameHost, frame, x, y);
+    }
+
+    /** Ends the drag where the button was let go; false when the frame was not held. */
+    boolean release(double x, double y) {
+        if (drag == null) return false;
+        follow(ui.checkedFrame(), x, y);
+        if (drag != null) drag.finish(frameHost);
+        return true;
+    }
+
+    /** The frame goes back to where it was taken from. */
+    void cancelDrag() {
+        if (drag != null && drag.cancel(frameHost)) frameChanged(grabbed);
+    }
+
+    private void step(Deque<AreaGeometry> from, Deque<AreaGeometry> to) {
+        if (from.isEmpty() || exportRunning) return;
+        to.push(target);
+        frameChanged(from.pop());
+        ui.message = "";
+    }
+
+    /**
+     * What a press at this point takes of the frame shown: a corner, a side, all of it from inside, or null beside it.
+     */
+    static MapGesture.Handle handleAt(Rect r, double x, double y) {
+        if (x < r.x() - REACH || x > r.right() + REACH || y < r.y() - REACH || y > r.bottom() + REACH) return null;
+        // A small frame keeps a third of itself for moving it.
+        int across = sideAt(x, r.x(), r.right(), Math.min(INSIDE, r.width() / 3.0));
+        int down = sideAt(y, r.y(), r.bottom(), Math.min(INSIDE, r.height() / 3.0));
+        // A corner reaches as far along its sides as its bracket does.
+        if (across != 0 && down == 0) down = cornerAt(y, r.y(), r.bottom());
+        else if (down != 0 && across == 0) across = cornerAt(x, r.x(), r.right());
+        for (MapGesture.Handle handle : MapGesture.Handle.values())
+            if (handle.x == across && handle.z == down) return handle;
+        return null;
+    }
+
+    private static int sideAt(double at, int low, int high, double inside) {
+        boolean lower = at <= low + inside, upper = at >= high - inside;
+        if (lower && upper) return at < (low + high) / 2.0 ? -1 : 1;
+        return lower ? -1 : upper ? 1 : 0;
+    }
+
+    private static int cornerAt(double at, int low, int high) {
+        double middle = (low + high) / 2.0;
+        if (at <= low + ARM - OUTSIDE && at < middle) return -1;
+        return at >= high - ARM + OUTSIDE && at >= middle ? 1 : 0;
+    }
+
+    /** The part of the frame that is held, or that a press here would take. */
+    private MapGesture.Handle lit() {
+        if (drag != null) return drag.handle;
+        if (exportRunning || !ui.mapFree(ui.lastMouseX, ui.lastMouseY)) return null;
+        return handleAt(shownView(), ui.lastMouseX, ui.lastMouseY);
     }
 
     // ---- the viewfinder
@@ -438,7 +627,13 @@ final class MapExport extends UiPart {
         };
         // Every dark edge first, so that the two arms of a corner join without a seam.
         for (int[] s : strokes) g.fill(s[0] - 1, s[1] - 1, s[0] + s[2] + 1, s[1] + s[3] + 1, EDGE);
-        for (int[] s : strokes) g.fill(s[0], s[1], s[0] + s[2], s[1] + s[3], Skin.GOLD);
+        MapGesture.Handle lit = lit();
+        for (int i = 0; i < strokes.length; i++) {
+            int[] s = strokes[i];
+            // Taking the whole frame lights the four corners, which are the first eight strokes.
+            boolean light = lit == STROKES[i] || lit == MapGesture.Handle.MOVE && i < 8;
+            g.fill(s[0], s[1], s[0] + s[2], s[1] + s[3], light ? Skin.TITLE : Skin.GOLD);
+        }
     }
 
     /** The picture's size in pixels. */
@@ -631,7 +826,7 @@ final class MapExport extends UiPart {
     }
 
     private void renderChoices(GuiGraphicsExtractor g) {
-        if (target == null) return;
+        if (target == null || drag != null) return;
         Font font = ui.mc.font;
         Rect r = optionsRect();
         if (aside() < 0) g.fill(r.x() - 4, r.y() - 2, r.right() + 4, r.bottom() + 2, PLATE);
@@ -677,8 +872,21 @@ final class MapExport extends UiPart {
             shoot();
             return true;
         }
+        // Esc lets go of a held frame first and leaves the viewfinder open.
+        if (event.key() == InputConstants.KEY_ESCAPE && drag != null) {
+            cancelDrag();
+            return true;
+        }
         boolean editing = ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field);
-        if (editing || (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) return false;
+        if (editing) return false;
+        if ((event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) {
+            boolean shift = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
+            if (event.key() != InputConstants.KEY_Z && event.key() != InputConstants.KEY_Y) return false;
+            if (drag != null) cancelDrag();
+            else if (event.key() == InputConstants.KEY_Y || shift) step(later, earlier);
+            else step(earlier, later);
+            return true;
+        }
         Choice choice = switch (event.key()) {
             case InputConstants.KEY_M -> Choice.SCALE;
             case InputConstants.KEY_T -> Choice.TIME;
@@ -715,6 +923,8 @@ final class MapExport extends UiPart {
     }
 
     void createExportWidgets() {
+        // The screen was rebuilt: its size changed under a held frame.
+        cancelDrag();
         String typed = folder == null ? preferences.folder : folder.getValue();
         folder = new SkinField(ui.mc.font, Component.empty());
         folder.setMaxLength(1024);

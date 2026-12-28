@@ -6,9 +6,16 @@ import static dev.exactselection.SelectionTip.formatNumber;
 import static dev.exactselection.SelectionTip.shown;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.exactselection.BrushReader.Square;
 import dev.exactselection.ExactSelectionController.Dialog;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -23,33 +30,71 @@ import net.minecraft.util.Util;
  * has the one slider of how much land to take.
  */
 final class BrushTool extends UiPart {
-    /** The widest square around a click that is searched, and how long its regions are waited for. */
-    private static final int MOST = 1024;
-
+    /** How far from the click the search goes at first, by how much more where the shape runs on, and at most. */
+    private static final int NEAR = 256, FURTHER = 512, FARTHEST = 1536;
+    /** How long the next region is waited for. */
     private static final long WAIT_MILLIS = 5000;
-    /** Corners that change the shape by no more than this many blocks of area are dropped. */
-    private static final double DETAIL = 2;
 
     private static final int LINE = 10;
 
     SkinButton brushSave, brushEdit;
 
-    private boolean supported = BrushReader.supported();
-    /** The block clicked last and the square around it that is searched. */
-    private int clickX, clickZ, x0, z0, width, length;
-    /** When the reading of the map began to wait for its regions; 0 when it does not wait. */
-    private long waitingSince;
-    /** The map around the last click, and the reach its shape was last made with. */
-    private BrushMap map;
+    /** Where the brush gets the map from; a check puts its own in. */
+    interface Source {
+        /** The cave layer the map shows now. */
+        int layer();
 
+        /** As {@link BrushReader#collect}. */
+        int collect(Map<Long, BrushMap> read, Square square);
+    }
+
+    Source source = new Source() {
+        @Override
+        public int layer() {
+            return ui.bridge.exactselection$processor().getCurrentCaveLayer();
+        }
+
+        @Override
+        public int collect(Map<Long, BrushMap> read, Square square) {
+            return BrushReader.collect(ui.bridge.exactselection$processor(), read, square);
+        }
+    };
+
+    private boolean supported = BrushReader.supported();
+    /** The block clicked last, and the part of the world around it that is searched. */
+    private int clickX, clickZ;
+
+    private Square square;
+    /** The regions read since the click, null for those that have nothing, and the map made of them. */
+    private final Map<Long, BrushMap> regions = new HashMap<>();
+
+    private BrushMap map;
+    /** When the last region came in, or the wait for them began; 0 when nothing is waited for. */
+    private long waitingSince;
+    /** How many regions were still missing then. */
+    private int missing;
+    /** The shape being worked out beside the game, null when none is. */
+    private CompletableFuture<Result> work;
+    /** Tells the latest of that work to stop: nothing will look at what it makes. */
+    private AtomicBoolean cancelled = new AtomicBoolean();
+    /** The cave layer the regions are read from. */
+    private int layer;
+    /** A region did not come in time, and the map was taken without it. */
+    private boolean late;
+    /** The selection the work began with: when it is another one by the end, the player went on without the brush. */
+    private AreaGeometry expected;
+
+    /** The reach the last shape was made with. */
     private int applied;
     /** What the last click that gave a contour covered, and that contour. */
     private BrushFill fill;
 
     private PolygonGeometry taken;
     private boolean onWater, failed, sliding;
-    /** The selection when the slider was taken: its whole drag is one step of undo. */
+    /** The selection before the click or the drag of the slider, until what came of it is one step of undo. */
     private SelectionState.Snapshot before;
+
+    private record Result(BrushMap map, BrushFill fill, PolygonGeometry shape, int reach) {}
 
     /** Where the parts of the window stand, from its top. */
     private record Plan(
@@ -85,19 +130,22 @@ final class BrushTool extends UiPart {
 
         @Override
         void render(GuiGraphicsExtractor g, Rect r) {
+            Rect badge = badge(r);
+            Skin.badge(g, ui.mc.font, ui.tr("brush_experimental"), badge.x(), badge.y());
             renderBrush(g, r);
         }
 
         @Override
         void renderOver(GuiGraphicsExtractor g, Rect r) {
             if (slidable() && track(r).contains(ui.lastMouseX, ui.lastMouseY) && !sliding) sliderTip(g);
+            else if (badge(r).contains(ui.lastMouseX, ui.lastMouseY)) badgeTip(g);
         }
 
         @Override
         void click(MouseButtonEvent event, Rect r) {
             if (!slidable() || !track(r).contains(event.x(), event.y())) return;
             sliding = true;
-            before = ui.historyBase();
+            if (before == null) before = ui.historyBase();
             slide(event.x(), r);
         }
 
@@ -110,13 +158,15 @@ final class BrushTool extends UiPart {
         void release(double x, double y) {
             if (!sliding) return;
             slide(x, ui.windows.dialogRect());
+            sliding = false;
+            ui.uiState.save();
             tick();
-            finishSlide();
         }
 
         @Override
         void scroll(int step, Rect r, double x, double y) {
             if (!slidable() || !track(r).contains(x, y)) return;
+            if (before == null) before = ui.historyBase();
             ui.uiState.brushReach = clamp(ui.uiState.brushReach + step * 5);
             ui.uiState.save();
             tick();
@@ -125,7 +175,7 @@ final class BrushTool extends UiPart {
         @Override
         boolean key(KeyEvent event) {
             boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
-            if (!enter || !current() || ui.screen.getFocused() instanceof Button) return false;
+            if (!enter || !current() || busy() || ui.screen.getFocused() instanceof Button) return false;
             ui.hotbar.quickSave();
             return true;
         }
@@ -151,22 +201,42 @@ final class BrushTool extends UiPart {
         ui.windows.openDialog(Dialog.BRUSH);
     }
 
-    /** The slider was let go, or its window closed under it: the drag becomes one step of undo. */
-    void finishSlide() {
-        if (!sliding) return;
+    /** The window is closed: what the brush has taken so far stays, as one step of undo. */
+    void leave() {
+        if (sliding) ui.uiState.save();
         sliding = false;
-        ui.commitSelection(before, ui.state.snapshot(), "brush");
-        ui.uiState.save();
+        drop();
+        waitingSince = 0;
+        // The map that was read takes tens of megabytes.
+        regions.clear();
+        map = null;
+        fill = null;
+        commit();
+    }
+
+    private void commit() {
+        if (before == null) return;
+        SelectionState.Snapshot old = before;
+        before = null;
+        ui.commitSelection(old, ui.state.snapshot(), "brush");
     }
 
     /** Forgets the last click. */
     void reset() {
+        regions.clear();
         map = null;
         fill = null;
         taken = null;
+        drop();
+        before = null;
         waitingSince = 0;
         onWater = failed = sliding = false;
         ui.message = "";
+    }
+
+    /** Whether the brush is still reading the map or working the shape out. */
+    boolean busy() {
+        return waitingSince != 0 || work != null;
     }
 
     /** Whether the selection is still the contour the last click took. */
@@ -174,39 +244,59 @@ final class BrushTool extends UiPart {
         return taken != null && taken.equals(ui.state.geometry());
     }
 
-    /** A click on the map: searches the part of it that is seen, but no more than {@link #MOST} blocks across. */
+    /** Clicks taken on the map, which the tutorial waits for. */
+    int clicks;
+
+    /** A click on the map: searches around it, on the screen or past it, as far as the shape goes. */
     void click(double x, double y) {
         MapBridge.Frame frame = ui.checkedFrame();
         if (frame == null || !supported) return;
+        clicks++;
+        if (before == null) before = ui.historyBase();
         clickX = (int) Math.floor(frame.worldX(x));
         clickZ = (int) Math.floor(frame.worldZ(y));
-        // The square holds the clicked block whatever the point.
-        x0 = Math.min(clickX, Math.max((int) Math.floor(frame.worldX(0)), clickX - MOST / 2));
-        z0 = Math.min(clickZ, Math.max((int) Math.floor(frame.worldZ(0)), clickZ - MOST / 2));
-        int x1 = Math.max(clickX, Math.min((int) Math.floor(frame.worldX(ui.screen.width)), clickX + MOST / 2 - 1));
-        int z1 = Math.max(clickZ, Math.min((int) Math.floor(frame.worldZ(ui.screen.height)), clickZ + MOST / 2 - 1));
-        width = x1 - x0 + 1;
-        length = z1 - z0 + 1;
-        map = null;
         fill = null;
         taken = null;
         onWater = failed = false;
-        waitingSince = Util.getMillis();
+        begin();
         tick();
     }
 
-    /** Each frame the window is open: reads the map once its regions are in, and follows the slider. */
+    /** Starts the reading for the click, from near it. */
+    private void begin() {
+        square = new Square(clickX - NEAR, clickZ - NEAR, clickX + NEAR, clickZ + NEAR);
+        regions.clear();
+        map = null;
+        late = false;
+        drop();
+        layer = source.layer();
+        read();
+    }
+
+    private void drop() {
+        cancelled.set(true);
+        work = null;
+    }
+
+    private void read() {
+        waitingSince = Util.getMillis();
+        missing = Integer.MAX_VALUE;
+        expected = ui.state.geometry();
+    }
+
+    /** Each frame the window is open: reads the map, works the shape out beside the game, and follows the slider. */
     void tick() {
         try {
-            if (waitingSince != 0) {
-                var processor = ui.bridge.exactselection$processor();
-                if (!BrushReader.ready(processor, x0, z0, width, length)
-                        && Util.getMillis() - waitingSince < WAIT_MILLIS) return;
-                waitingSince = 0;
-                map = BrushReader.read(processor, x0, z0, width, length);
-                onWater = map.kind[map.index(clickX, clickZ)] == BrushMap.WATER;
-                take();
-            } else if (map != null && applied != ui.uiState.brushReach) take();
+            // Parts of two cave layers do not make one map.
+            if (busy() && source.layer() != layer) begin();
+            if (waitingSince != 0) collect();
+            if (work != null && work.isDone()) finish();
+            boolean moved = map != null && applied != ui.uiState.brushReach;
+            if (moved && !busy()) {
+                expected = ui.state.geometry();
+                start(map);
+            }
+            if (!busy() && !sliding) commit();
         } catch (LinkageError e) {
             LOG.warn("The brush cannot read this version of the World Map", e);
             supported = false;
@@ -215,21 +305,96 @@ final class BrushTool extends UiPart {
         }
     }
 
-    private void take() {
-        applied = ui.uiState.brushReach;
-        BrushFill next = BrushFill.from(map, clickX, clickZ, applied);
-        PolygonGeometry shape = next == null ? null : BrushOutline.of(map, next, DETAIL);
-        failed = shape == null;
+    private void collect() {
+        int left = source.collect(regions, square);
+        if (left < missing) {
+            missing = left;
+            waitingSince = Util.getMillis();
+        }
+        if (left > 0 && Util.getMillis() - waitingSince < WAIT_MILLIS) return;
+        late |= BrushReader.giveUp(regions, square) > 0;
+        waitingSince = 0;
+        start(null);
+    }
+
+    /** Works out the shape on the map, or on one made of the regions when it is null. */
+    private void start(BrushMap ready) {
+        int x = clickX, z = clickZ, reach = ui.uiState.brushReach;
+        Square around = square;
+        List<BrushMap> parts = new ArrayList<>(regions.values());
+        AtomicBoolean cancel = cancelled = new AtomicBoolean();
+        work = CompletableFuture.supplyAsync(
+                () -> {
+                    BrushMap on = ready;
+                    if (on == null) {
+                        on = new BrushMap(
+                                around.west(),
+                                around.north(),
+                                around.east() - around.west(),
+                                around.south() - around.north());
+                        for (BrushMap part : parts) if (part != null) on.copy(part);
+                        on.ground();
+                    }
+                    if (cancel.get()) return null;
+                    BrushFill next = BrushFill.from(on, x, z, reach);
+                    if (cancel.get()) return null;
+                    PolygonGeometry shape = next == null ? null : BrushOutline.of(on, next);
+                    // The triangles are kept with the shape: the first frame that draws it does not wait for them. A
+                    // shape about to be searched for further is never drawn.
+                    if (shape != null
+                            && !cancel.get()
+                            && widened(around, next.cut, x, z).equals(around)) shape.triangulate();
+                    return new Result(on, next, shape, reach);
+                },
+                Util.backgroundExecutor());
+    }
+
+    private void finish() {
+        Result result;
+        try {
+            result = work.join();
+        } catch (CompletionException e) {
+            LOG.warn("The brush could not work out a shape", e);
+            result = new Result(map, null, null, ui.uiState.brushReach);
+        }
+        work = null;
+        map = result.map;
+        applied = result.reach;
+        if (!Objects.equals(expected, ui.state.geometry())) {
+            before = null;
+            return;
+        }
+        // Only the whole shape is shown: one cut by the square would flash up with straight sides.
+        if (result.shape != null) {
+            Square wider = widened(square, result.fill.cut, clickX, clickZ);
+            if (!wider.equals(square)) {
+                square = wider;
+                read();
+                return;
+            }
+        }
+        failed = result.shape == null;
         // A click that gives nothing leaves what was selected.
         if (failed) return;
-        fill = next;
-        taken = shape;
-        SelectionState.Snapshot old = ui.historyBase();
-        ui.state.setGeometry(shape);
+        onWater = map.kind[map.index(clickX, clickZ)] == BrushMap.WATER;
+        fill = result.fill;
+        taken = result.shape;
+        ui.state.setGeometry(taken);
         ui.state.detach();
         ui.gesture = null;
-        if (!sliding) ui.commitSelection(old, ui.state.snapshot(), "brush");
         ui.updateSelection();
+    }
+
+    /**
+     * The square with the sides that the shape ran into moved out, as far as a click at {@code x, z} may search; the
+     * same square when none of them can.
+     */
+    static Square widened(Square square, boolean[] cut, int x, int z) {
+        return new Square(
+                cut[0] ? Math.max(x - FARTHEST, square.west() - FURTHER) : square.west(),
+                cut[2] ? Math.max(z - FARTHEST, square.north() - FURTHER) : square.north(),
+                cut[1] ? Math.min(x + FARTHEST, square.east() + FURTHER) : square.east(),
+                cut[3] ? Math.min(z + FARTHEST, square.south() + FURTHER) : square.south());
     }
 
     private void editPoints() {
@@ -237,9 +402,9 @@ final class BrushTool extends UiPart {
         if (!ui.polygonTool.mode) ui.polygonTool.togglePolygonMode();
     }
 
-    /** A click on water takes all of it: there is nothing to set. */
+    /** A click on water takes all of it: while that is selected there is nothing to set. */
     private boolean slidable() {
-        return !onWater;
+        return !onWater || !current();
     }
 
     private static int clamp(int reach) {
@@ -259,11 +424,12 @@ final class BrushTool extends UiPart {
     /** What happened with the last click, a line or two each. */
     private List<Component> notes() {
         List<Component> notes = new ArrayList<>();
-        if (waitingSince != 0) notes.add(ui.tr("brush_reading"));
+        if (busy() && !sliding) notes.add(ui.tr("brush_reading"));
         else if (failed) notes.add(ui.tr("brush_failed"));
-        else if (current()) {
-            if (fill.cut) notes.add(ui.tr("brush_cut"));
-            if (fill.unexplored) notes.add(ui.tr("brush_unexplored"));
+        else if (current() && fill != null) {
+            if (fill.cut()) notes.add(ui.tr("brush_cut"));
+            if (late) notes.add(ui.tr("brush_not_loaded"));
+            else if (fill.unexplored) notes.add(ui.tr("brush_unexplored"));
             if (fill.islands > 0) notes.add(ui.tr(onWater ? "brush_islands" : "brush_lakes"));
         }
         return notes;
@@ -334,12 +500,33 @@ final class BrushTool extends UiPart {
         g.text(font, value, r.right() - 8 - font.width(value), y, Skin.TEXT, true);
     }
 
+    /** Beside the title, in the middle of its row. */
+    private Rect badge(Rect r) {
+        Font font = ui.mc.font;
+        int x = r.x() + 8 + font.width(ui.tr("brush_title")) + 6;
+        return new Rect(x, r.y() + 7, Skin.badgeWidth(font, ui.tr("brush_experimental")), 13);
+    }
+
+    private void badgeTip(GuiGraphicsExtractor g) {
+        // Two lines: one would be as wide as a small screen.
+        showTip(
+                g,
+                new Skin.Tip(
+                        ui.tr("brush_experimental_tip"),
+                        Skin.TITLE,
+                        List.of(Skin.Tip.Line.note(ui.tr("brush_experimental_check"), Skin.TEXT))));
+    }
+
     private void sliderTip(GuiGraphicsExtractor g) {
         Font font = ui.mc.font;
         List<Skin.Tip.Line> lines = new ArrayList<>();
         for (String key : new String[] {"brush_tip_less", "brush_tip_more", "brush_tip_top"})
             lines.add(Skin.Tip.Line.note(ui.tr(key), Skin.TEXT));
-        Skin.Tip tip = new Skin.Tip(ui.tr("brush_reach"), Skin.TITLE, lines);
+        showTip(g, new Skin.Tip(ui.tr("brush_reach"), Skin.TITLE, lines));
+    }
+
+    private void showTip(GuiGraphicsExtractor g, Skin.Tip tip) {
+        Font font = ui.mc.font;
         int wide = tip.width(font);
         int x = Math.min((int) ui.lastMouseX + 12, ui.screen.width - 4 - wide);
         int y = Math.min((int) ui.lastMouseY + 12, ui.screen.height - 4 - tip.height());
@@ -347,8 +534,8 @@ final class BrushTool extends UiPart {
     }
 
     void updateWidgets() {
-        brushSave.active = current() && ui.hotbar.canSave();
-        brushEdit.active = current();
+        brushSave.active = current() && !busy() && ui.hotbar.canSave();
+        brushEdit.active = current() && !busy();
     }
 
     void createBrushWidgets() {

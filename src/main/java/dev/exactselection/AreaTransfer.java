@@ -25,7 +25,16 @@ import java.util.UUID;
 /** Area exchange files: the saved-area schema with a format marker, written to and read from one folder. */
 final class AreaTransfer {
     static final String FORMAT = "xaero-exact-selection-areas";
+    /** A vertex takes about 30 bytes in a file, so 500 areas of 2048 vertices are about 30 MB. */
     static final long MAX_FILE_BYTES = 64L * 1024 * 1024;
+
+    static final class TooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        TooLargeException() {
+            super("Area file is too large");
+        }
+    }
 
     record Merge(State state, int added, int skipped, int groupsAdded) {}
 
@@ -78,8 +87,8 @@ final class AreaTransfer {
 
     /** Reads and validates an exchange file with the same rules as saved-area files. */
     static State read(Path file) throws IOException {
-        // Files come from other people; the largest valid one (5000 areas of 256 vertices) is about 40 MB.
-        if (Files.size(file) > MAX_FILE_BYTES) throw new IOException("Area file is too large");
+        // Files come from other people.
+        if (Files.size(file) > MAX_FILE_BYTES) throw new TooLargeException();
         try {
             JsonObject json = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8))
                     .getAsJsonObject();
@@ -154,7 +163,7 @@ final class AreaTransfer {
         for (Group group : incoming.groups()) {
             String groupName = clean(group.name());
             Group existing = groups.stream()
-                    .filter(g -> g.name().equals(groupName))
+                    .filter(g -> g.name().equalsIgnoreCase(groupName))
                     .findFirst()
                     .orElse(null);
             if (existing == null) {

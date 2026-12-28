@@ -64,9 +64,16 @@ final class AreaWindowChecks {
                     "Esc did not cancel the drag");
             set(controller, "lastRowId", null);
 
-            // The eye hides one area and leaves the choice as it was.
+            // The window is as high as what it shows, and choosing an area leaves its rows under the pointer.
             unselect(controller);
+            Rect none = controller.windows.dialogRect(), first = window.rowRect(0);
+            require(window.rows() == 2, "Two areas have " + window.rows() + " rows");
             row(controller, 0, false);
+            require(
+                    controller.windows.dialogRect().height() > none.height() + 50 && first.equals(window.rowRect(0)),
+                    "The card did not open under the list, or moved it");
+
+            // The eye hides one area and leaves the choice as it was.
             click(controller, window.eyeRect(1));
             require(
                     !store.state().areas().get(1).visible()

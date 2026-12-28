@@ -35,6 +35,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         in.pressKey(ControlsRegister.keyOpenMap);
         c.waitForScreen(GuiMap.class);
         c.waitTicks(25);
+        declineTutorial();
     }
 
     private void closeMap() {
@@ -227,8 +228,8 @@ public class BugHuntGameTest extends MapUiGameTest {
             System.out.println("E2E: speed updateVisibility " + (System.nanoTime() - u) / 200000 + " us each");
             MapBridge.Frame f = ui.bridge.exactselection$frame();
             u = System.nanoTime();
-            for (int i = 0; i < 200; i++) ui.zoneSnap.point(f, 400, 200);
-            System.out.println("E2E: speed zoneSnap.point " + (System.nanoTime() - u) / 200000 + " us each");
+            for (int i = 0; i < 200; i++) ui.areaSnap.point(f, 400, 200);
+            System.out.println("E2E: speed areaSnap.point " + (System.nanoTime() - u) / 200000 + " us each");
             u = System.nanoTime();
             for (int i = 0; i < 200; i++) ui.areasWindow.areaAt(f, 400, 200);
             System.out.println("E2E: speed areaAt " + (System.nanoTime() - u) / 200000 + " us each");

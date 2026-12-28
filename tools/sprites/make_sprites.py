@@ -1,4 +1,4 @@
-"""Renders the interface's own 16x16 item icons and the window's nine-slice body to PNG sprites (no dependencies).
+"""Renders the interface's own 16x16 item icons, the mod's icon and the window's nine-slice body to PNG sprites (no dependencies).
 
 From the repository root:
     python3 tools/sprites/make_sprites.py src/main/resources/assets/xaero_exact_selection/textures/gui/sprites
@@ -46,6 +46,11 @@ def main(out):
     put('dye_over', icon('dye', {'k': base['k'], 'Q': (255, 255, 255, 115)}))
     put('banner', icon('banner', {'R': rgba('#FFFFFF'), 'r': rgba('#B3B3B3')}))
     put('banner_over', icon('banner', {**{k: v for k, v in base.items() if k not in 'Rr'}, 'w': base['k']}))
+
+    # The button of the tool that is off is grey; the mod's icon is the same picture, 16 times larger.
+    tool = icon('tool', base)
+    put('tool_off', [[(round((.3 * r + .59 * g + .11 * b) * .72),) * 3 + (a,) for r, g, b, a in row] for row in tool])
+    png(os.path.join(out, '..', '..', '..', 'icon.png'), [[p for p in row for _ in range(16)] for row in tool for _ in range(16)])
 
     size, last = 24, 23
     clear, edge = (0, 0, 0, 0), rgba('#08080A')

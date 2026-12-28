@@ -27,12 +27,12 @@ public final class SavedAreaStoreCheck {
                     .orElseThrow();
         }
         Path backup = file.resolveSibling(file.getFileName() + ".bak");
-        String newest = Files.readString(file).replace("\"schema\":3", "\"schema\":4");
+        String newest = Files.readString(file).replace("\"schema\":3", "\"schema\":5");
         Files.writeString(file, newest);
         // The edit keeps the size; on a file system with coarse times it could also keep the time of the write above.
         Files.setLastModifiedTime(
                 file, FileTime.from(Files.getLastModifiedTime(file).toInstant().plusSeconds(2)));
-        Files.writeString(backup, Files.readString(backup).replace("\"schema\":3", "\"schema\":4"));
+        Files.writeString(backup, Files.readString(backup).replace("\"schema\":3", "\"schema\":5"));
         SavedAreaStore newer = new SavedAreaStore(directory);
         try {
             newer.useContext(context);
@@ -54,7 +54,7 @@ public final class SavedAreaStoreCheck {
                 !Files.exists(file.resolveSibling(file.getFileName() + ".broken")),
                 "A restore that could not work moved the area file");
         // A second damaged file never replaces the first one kept beside it.
-        Files.writeString(backup, Files.readString(backup).replace("\"schema\":4", "\"schema\":3"));
+        Files.writeString(backup, Files.readString(backup).replace("\"schema\":5", "\"schema\":3"));
         for (String damage : List.of("{first", "{second")) {
             Files.writeString(file, damage);
             newer.reload();
@@ -196,7 +196,26 @@ public final class SavedAreaStoreCheck {
                         + kept.state().areas());
     }
 
+    /** Versions before 2.0 take a shape of over 256 vertices for a broken file, so only such a file has a newer schema. */
+    private static void checkSchemaOfManyVertices() {
+        for (int vertices : new int[] {256, 258, PolygonGeometry.MAX_VERTICES}) {
+            java.util.List<GridPoint> comb = new java.util.ArrayList<>();
+            for (int i = 0; i < vertices / 2; i++) comb.add(new GridPoint(i, i % 2));
+            for (int i = vertices / 2 - 1; i >= 0; i--) comb.add(new GridPoint(i, 5));
+            var area = SavedAreaStore.create("Comb", new PolygonGeometry(comb), 0x123456, 25, null);
+            var state = new SavedAreaStore.State(List.of(area), List.of());
+            var json = SavedAreaStore.encode(state);
+            require(
+                    json.get("schema").getAsInt() == (vertices > 256 ? 4 : 3),
+                    "The schema of " + vertices + " vertices is " + json.get("schema"));
+            require(
+                    SavedAreaStore.decode(json).areas().equals(state.areas()),
+                    "An area of " + vertices + " vertices is not read back");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkSchemaOfManyVertices();
         checkGroupPictures();
         Path directory = Files.createTempDirectory("exact-selection-store-");
         try {

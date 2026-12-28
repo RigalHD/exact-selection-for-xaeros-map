@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "package": "dev.exactselection.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "client": [
+    "MapTileUploadMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

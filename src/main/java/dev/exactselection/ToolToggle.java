@@ -3,17 +3,19 @@ package dev.exactselection;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 /**
  * The switch that turns the tool on, under Xaero's gear: a pixel icon with no button behind it, which rises a pixel and
  * dims under the pointer, as Xaero's own map buttons do.
  */
 final class ToolToggle extends Button {
-    /** Xaero's tints for its map buttons: resting, under the pointer and unavailable. */
-    private static final int XAERO_ICON = 0xFFFCFCFC, XAERO_HOVER = 0xFFE6E6E6, XAERO_INACTIVE = 0xFF404040;
-    /** The teal of the tool that is on, and the same dimmed under the pointer as Xaero dims its white. */
-    private static final int ACCENT = 0xFF59E3CE, ACCENT_HOVER = 0xFF51CFBC;
+    /** Xaero's tints for its map buttons: under the pointer and unavailable. */
+    private static final int HOVER = 0xFFE6E6E6, INACTIVE = 0xFF404040;
+    /** A piece of the map in a selection frame: in color while the tool is on, grey while it is off. */
+    private static final Identifier ON = Skin.sprite("item/tool"), OFF = Skin.sprite("item/tool_off");
 
     private final ExactSelectionController ui;
 
@@ -32,14 +34,13 @@ final class ToolToggle extends Button {
     *///?}
     // spotless:on
         boolean on = ui.enabled(), raised = active && isHovered();
-        String[] icon = on ? PixelIcons.TOOL_ON : PixelIcons.TOOL;
-        int color =
-                !active ? XAERO_INACTIVE : on ? (raised ? ACCENT_HOVER : ACCENT) : raised ? XAERO_HOVER : XAERO_ICON;
-        PixelIcons.renderIcon(
-                g,
-                icon,
-                getX() + (getWidth() - icon[0].length()) / 2,
-                getY() + (getHeight() - icon.length) / 2 - (raised ? 1 : 0),
-                color);
+        g.blitSprite(
+                RenderPipelines.GUI_TEXTURED,
+                on ? ON : OFF,
+                getX() + (getWidth() - Item.SIZE) / 2,
+                getY() + (getHeight() - Item.SIZE) / 2 - (raised ? 1 : 0),
+                Item.SIZE,
+                Item.SIZE,
+                !active ? INACTIVE : raised ? HOVER : -1);
     }
 }

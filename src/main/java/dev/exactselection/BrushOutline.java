@@ -7,8 +7,10 @@ import java.util.PriorityQueue;
 /** Turns the blocks under the brush into a contour an area can have: few vertices, no side crossing another. */
 final class BrushOutline {
     private static final int BUCKET = 8;
+    /** Cutting covered blocks off is so many times worse than taking the same area of others in. */
+    private static final long INWARD = 1000;
 
-    /** A corner that may go, with the area of the triangle it makes with its neighbours, doubled. */
+    /** A corner that may go, with what that costs: the doubled area it changes, more when covered blocks are lost. */
     private record Corner(long area, int index, int version) implements Comparable<Corner> {
         @Override
         public int compareTo(Corner other) {
@@ -54,14 +56,14 @@ final class BrushOutline {
     }
 
     /**
-     * The contour of a click in world coordinates. Corners that change the shape by no more than {@code detail} blocks
-     * of area go first, then as many more as the limit asks for; null when the shape cannot be made simple enough.
+     * The contour of a click in world coordinates, along the edges of the blocks. Only a shape with more corners than
+     * an area may have is made simpler, outwards, so that it keeps every covered block; null when it cannot be.
      */
-    static PolygonGeometry of(BrushMap map, BrushFill fill, double detail) {
+    static PolygonGeometry of(BrushMap map, BrushFill fill) {
         List<int[]> corners = trace(map, fill.mask);
         if (corners.size() < 4) return null;
         BrushOutline outline = new BrushOutline(corners);
-        outline.simplify(Math.round(detail * 2), PolygonGeometry.MAX_VERTICES);
+        outline.simplify(PolygonGeometry.MAX_VERTICES);
         if (outline.left > PolygonGeometry.MAX_VERTICES) return null;
         List<GridPoint> points = new ArrayList<>(outline.left);
         for (int i = 0; i < outline.xs.length; i++)
@@ -97,7 +99,7 @@ final class BrushOutline {
         return bx >= 0 && bz >= 0 && bx < map.width && bz < map.length && mask[bz * map.width + bx];
     }
 
-    private void simplify(long small, int limit) {
+    private void simplify(int limit) {
         PriorityQueue<Corner> queue = new PriorityQueue<>();
         for (int i = 0; i < xs.length; i++) queue.add(corner(i));
         // Corners that could not go yet; a neighbour's leaving may free them.
@@ -114,7 +116,7 @@ final class BrushOutline {
             }
             int b = next.index;
             if (gone[b] || next.version != version[b]) continue;
-            if (left <= limit && next.area > small) return;
+            if (left <= limit && next.area > 0) return;
             int a = before[b], c = after[b];
             if (next.area != 0 && occupied(a, b, c)) {
                 stuck.add(b);
@@ -132,7 +134,8 @@ final class BrushOutline {
     }
 
     private Corner corner(int i) {
-        return new Corner(Math.abs(cross(before[i], i, after[i])), i, version[i]);
+        long turn = cross(before[i], i, after[i]);
+        return new Corner(turn > 0 ? turn * INWARD : -turn, i, version[i]);
     }
 
     private long cross(int a, int b, int c) {

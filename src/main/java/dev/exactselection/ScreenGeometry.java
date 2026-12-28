@@ -16,12 +16,112 @@ final class ScreenGeometry {
 
     private ScreenGeometry() {}
 
+    /**
+     * A convex view to draw into, prepared once. Most triangles and sides of a large shape lie wholly inside it or
+     * wholly outside, which its box and the circle inside it tell without cutting anything.
+     */
+    static final class View {
+        final List<Point> corners;
+        private final double orientation, minX, minY, maxX, maxY, middleX, middleY;
+        /** The square of the radius of a circle about the middle that lies inside; 0 when the view is its box. */
+        private final double inner;
+
+        View(List<Point> corners) {
+            this.corners = corners;
+            orientation = signedArea(corners) >= 0 ? 1 : -1;
+            double x0 = Double.POSITIVE_INFINITY, y0 = x0, x1 = Double.NEGATIVE_INFINITY, y1 = x1, x = 0, y = 0;
+            boolean box = corners.size() == 4;
+            for (int i = 0; i < corners.size(); i++) {
+                Point a = corners.get(i), b = corners.get((i + 1) % corners.size());
+                box &= a.x == b.x || a.y == b.y;
+                x0 = Math.min(x0, a.x);
+                y0 = Math.min(y0, a.y);
+                x1 = Math.max(x1, a.x);
+                y1 = Math.max(y1, a.y);
+                x += a.x / corners.size();
+                y += a.y / corners.size();
+            }
+            minX = x0;
+            minY = y0;
+            maxX = x1;
+            maxY = y1;
+            middleX = x;
+            middleY = y;
+            double radius = Double.POSITIVE_INFINITY;
+            for (int i = 0; !box && i < corners.size(); i++) {
+                Point a = corners.get(i), b = corners.get((i + 1) % corners.size());
+                double side = Math.hypot(b.x - a.x, b.y - a.y);
+                if (side > 0) radius = Math.min(radius, Math.abs(cross(a, b, new Point(x, y))) / side);
+            }
+            inner = box ? 0 : radius * radius;
+        }
+
+        /** Whether the point is surely in the view. */
+        boolean holds(double x, double y) {
+            if (inner == 0) return x >= minX && x <= maxX && y >= minY && y <= maxY;
+            double dx = x - middleX, dy = y - middleY;
+            return dx * dx + dy * dy <= inner;
+        }
+
+        /** Whether the box from {@code x0, y0} to {@code x1, y1} surely has no part in the view. */
+        boolean misses(double x0, double y0, double x1, double y1) {
+            return x1 < minX || x0 > maxX || y1 < minY || y0 > maxY;
+        }
+    }
+
+    /** Adds the part in the view of the triangle whose corners are in {@code at}, x and y in turn. */
+    static void fill(View view, double[] at, int color, List<Vertex> out) {
+        if (view.holds(at[0], at[1]) && view.holds(at[2], at[3]) && view.holds(at[4], at[5])) {
+            for (int i = 0; i < 6; i += 2) out.add(new Vertex(new Point(at[i], at[i + 1]), color));
+            return;
+        }
+        if (view.misses(
+                Math.min(at[0], Math.min(at[2], at[4])),
+                Math.min(at[1], Math.min(at[3], at[5])),
+                Math.max(at[0], Math.max(at[2], at[4])),
+                Math.max(at[1], Math.max(at[3], at[5])))) return;
+        List<Point> clipped = clipPolygon(
+                List.of(new Point(at[0], at[1]), new Point(at[2], at[3]), new Point(at[4], at[5])),
+                view.corners,
+                view.orientation);
+        for (int i = 1; i < clipped.size() - 1; i++) {
+            out.add(new Vertex(clipped.get(0), color));
+            out.add(new Vertex(clipped.get(i), color));
+            out.add(new Vertex(clipped.get(i + 1), color));
+        }
+    }
+
+    /** Adds the part in the view of a smoothed line, as {@link #stroke} draws it. */
+    static void line(View view, Point start, Point end, double half, double fringe, int color, List<Vertex> out) {
+        if (!view.holds(start.x, start.y) || !view.holds(end.x, end.y)) {
+            if (view.misses(
+                    Math.min(start.x, end.x),
+                    Math.min(start.y, end.y),
+                    Math.max(start.x, end.x),
+                    Math.max(start.y, end.y))) return;
+            Point[] clipped = clipSegment(start, end, view.corners, view.orientation);
+            if (clipped == null) return;
+            start = clipped[0];
+            end = clipped[1];
+        }
+        stroke(start, end, half, fringe, color, (a, b, c) -> {
+            out.add(a);
+            out.add(b);
+            out.add(c);
+        });
+    }
+
     /** The part of {@code subject} inside the convex polygon {@code clip}, which may wind either way. */
     static List<Point> clipPolygon(List<Point> subject, List<Point> clip) {
+        return clipPolygon(subject, clip, signedArea(clip) >= 0 ? 1 : -1);
+    }
+
+    private static List<Point> clipPolygon(List<Point> subject, List<Point> clip, double orientation) {
         List<Point> output = new ArrayList<>(subject);
-        double orientation = signedArea(clip) >= 0 ? 1 : -1;
         for (int i = 0; i < clip.size() && !output.isEmpty(); i++) {
             Point a = clip.get(i), b = clip.get((i + 1) % clip.size());
+            // A side that the whole shape is within leaves it as it is.
+            if (within(output, a, b, orientation)) continue;
             List<Point> input = output;
             output = new ArrayList<>();
             Point previous = input.get(input.size() - 1);
@@ -40,9 +140,17 @@ final class ScreenGeometry {
         return output;
     }
 
+    private static boolean within(List<Point> points, Point a, Point b, double orientation) {
+        for (Point point : points) if (orientation * cross(a, b, point) < -1.0E-7) return false;
+        return true;
+    }
+
     /** The part of a segment inside the convex polygon {@code clip}, or null when none is. */
     static Point[] clipSegment(Point start, Point end, List<Point> clip) {
-        double orientation = signedArea(clip) >= 0 ? 1 : -1;
+        return clipSegment(start, end, clip, signedArea(clip) >= 0 ? 1 : -1);
+    }
+
+    private static Point[] clipSegment(Point start, Point end, List<Point> clip, double orientation) {
         double startT = 0, endT = 1;
         for (int i = 0; i < clip.size(); i++) {
             Point a = clip.get(i), b = clip.get((i + 1) % clip.size());

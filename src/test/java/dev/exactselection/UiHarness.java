@@ -23,7 +23,9 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import org.joml.Matrix3x2fStack;
 import xaero.map.MapProcessor;
 import xaero.map.gui.GuiMap;
@@ -63,6 +65,13 @@ final class UiHarness {
         @Override
         public StringSplitter getSplitter() {
             return widths;
+        }
+
+        @Override
+        public List<FormattedCharSequence> split(FormattedText text, int width) {
+            return widths.splitLines(text, width, Style.EMPTY).stream()
+                    .map(line -> FormattedCharSequence.forward(line.getString(), Style.EMPTY))
+                    .toList();
         }
     }
 
@@ -131,6 +140,16 @@ final class UiHarness {
         @Override
         public void text(Font font, Component text, int x, int y, int color, boolean shadow) {
             events.add(new DrawEvent(text.getString(), stratum));
+        }
+
+        @Override
+        public void text(Font font, FormattedCharSequence text, int x, int y, int color, boolean shadow) {
+            StringBuilder line = new StringBuilder();
+            text.accept((index, style, point) -> {
+                line.appendCodePoint(point);
+                return true;
+            });
+            events.add(new DrawEvent(line.toString(), stratum));
         }
 
         /** Sprites need the game's atlas; the checks look only at what is drawn over what. */

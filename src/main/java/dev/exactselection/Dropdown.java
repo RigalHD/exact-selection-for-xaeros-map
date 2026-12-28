@@ -26,7 +26,7 @@ final class Dropdown extends UiPart {
         }
     }
 
-    private static final int ROW = 19, MOST = 8;
+    private static final int ROW = 19, MOST = 12;
 
     private List<Choice> choices = List.of();
     private Rect anchor;
@@ -45,7 +45,7 @@ final class Dropdown extends UiPart {
         this.choices = choices;
         this.current = current;
         lit = Math.max(0, current);
-        scroll = Math.max(0, Math.min(current - MOST / 2, choices.size() - MOST));
+        scroll = Math.max(0, Math.min(current - shownRows() / 2, choices.size() - shownRows()));
         owner = ui.dialog;
     }
 
@@ -62,8 +62,14 @@ final class Dropdown extends UiPart {
         choices = List.of();
     }
 
+    /** As many as the screen is high enough for, up to {@link #MOST}. */
     private int shownRows() {
-        return Math.min(MOST, choices.size());
+        return Math.max(1, Math.min(choices.size(), Math.min(MOST, (ui.screen.height - 10) / ROW)));
+    }
+
+    /** Whether some choices are scrolled out of the list. */
+    private boolean scrolls() {
+        return choices.size() > shownRows();
     }
 
     Rect rect() {
@@ -74,11 +80,7 @@ final class Dropdown extends UiPart {
         for (Choice choice : choices)
             width = Math.max(
                     width,
-                    font.width(choice.text())
-                            + (icons ? 24 : 8)
-                            + 8
-                            + (editable ? ROW : 0)
-                            + (choices.size() > MOST ? 10 : 0));
+                    font.width(choice.text()) + (icons ? 24 : 8) + 8 + (editable ? ROW : 0) + (scrolls() ? 10 : 0));
         width = Math.min(width, ui.screen.width - 8);
         int height = shownRows() * ROW + 2;
         int x = Math.max(4, Math.min(anchor.x(), ui.screen.width - width - 4));
@@ -91,7 +93,7 @@ final class Dropdown extends UiPart {
     Rect editRect(int index) {
         Rect row = choiceRect(index);
         if (row == null || choices.get(index).edit() == null) return null;
-        int right = row.right() - (choices.size() > MOST ? 10 : 0);
+        int right = row.right() - (scrolls() ? 10 : 0);
         return new Rect(right - ROW, row.y(), ROW, ROW);
     }
 
@@ -153,7 +155,7 @@ final class Dropdown extends UiPart {
         Font font = ui.mc.font;
         Rect r = rect();
         g.fill(r.x(), r.y(), r.right(), r.bottom(), 0xFF0B0B0D);
-        int width = r.width() - 2 - (choices.size() > MOST ? 10 : 0);
+        int width = r.width() - 2 - (scrolls() ? 10 : 0);
         for (int i = scroll; i < scroll + shownRows(); i++) {
             Choice choice = choices.get(i);
             int y = r.y() + 1 + (i - scroll) * ROW;
@@ -178,14 +180,14 @@ final class Dropdown extends UiPart {
                     i == current ? Skin.CHOSEN_TEXT : Skin.TEXT,
                     true);
         }
-        if (choices.size() > MOST)
+        if (scrolls())
             Skin.scrollbar(
                     g,
                     r.right() - 11,
                     r.y() + 1,
                     r.height() - 2,
-                    MOST / (double) choices.size(),
-                    scroll / (double) (choices.size() - MOST));
+                    shownRows() / (double) choices.size(),
+                    scroll / (double) (choices.size() - shownRows()));
         for (int i = scroll; i < scroll + shownRows(); i++) {
             Rect feather = editRect(i);
             if (feather == null || !feather.contains(mouseX, mouseY)) continue;

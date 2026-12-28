@@ -164,7 +164,7 @@ final class ToolChecks {
                 "PASS: ruler points, drag, Shift, copy rounding, Nether distance, Esc, tool exclusion, group area total");
     }
 
-    static void checkZoneSnap(
+    static void checkAreaSnap(
             GuiMap map, MapBridge bridge, Minecraft minecraft, Path directory, MapBridge.Context context)
             throws Exception {
         Object children = get(map, "children");
@@ -234,7 +234,7 @@ final class ToolChecks {
                     "The second corner did not stick from inside: " + cornerState.bounds());
 
             // Chunk mode keeps its own grid, a hidden area and the area being edited attract nothing.
-            ZoneSnap snap = (ZoneSnap) get(corners, "zoneSnap");
+            AreaSnap snap = (AreaSnap) get(corners, "areaSnap");
             MapBridge.Frame frame = (MapBridge.Frame) call(corners, "checkedFrame");
             require(snap.point(frame, 316, 230) != null, "Nothing to stick to");
             set(corners, "chunks", true);
@@ -352,7 +352,7 @@ final class ToolChecks {
                     "A route offers to be edited or exported");
             call(routes, "cancelDialog");
             // A saved route's points stick like an area's, but not its open end to its start.
-            ZoneSnap snap = (ZoneSnap) get(routes, "zoneSnap");
+            AreaSnap snap = (AreaSnap) get(routes, "areaSnap");
             require(
                     new GridPoint(-160, 140).equals(snap.point(frame, 160, 320)),
                     "A route's point did not attract the pointer");

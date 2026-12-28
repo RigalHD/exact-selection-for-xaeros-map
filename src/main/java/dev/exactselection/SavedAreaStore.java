@@ -28,8 +28,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * Every change replaces the whole {@link State}; a file that cannot be read is never overwritten.
  */
 public final class SavedAreaStore {
-    /** The newest file schema this version reads and the one it writes. */
-    static final int SCHEMA = 3;
+    /** The newest file schema this version reads. */
+    static final int SCHEMA = 4;
+    /**
+     * The schema written while no shape has more vertices than versions before 2.0 read. With such a shape the newest
+     * one is written, and they say that the file is from a newer version instead of taking it for a broken one.
+     */
+    private static final int SCHEMA_BEFORE = 3, VERTICES_BEFORE = 256;
 
     /**
      * The file was written by a newer version of the mod: it is intact, so it is neither overwritten nor "restored".
@@ -369,7 +374,8 @@ public final class SavedAreaStore {
 
     static JsonObject encode(State state) {
         JsonObject root = new JsonObject();
-        root.addProperty("schema", SCHEMA);
+        boolean many = state.areas().stream().anyMatch(area -> area.vertices().size() > VERTICES_BEFORE);
+        root.addProperty("schema", many ? SCHEMA : SCHEMA_BEFORE);
         root.addProperty("showOnMap", state.showOnMap());
         root.addProperty("showOnMinimap", state.showOnMinimap());
         root.addProperty("showNames", state.showNames());

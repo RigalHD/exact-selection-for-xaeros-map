@@ -73,6 +73,8 @@ final class InputRouter extends UiPart {
         boolean left = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
         // Messages lie over everything, windows included.
         if (ui.toasts.click(event.x(), event.y(), left)) return true;
+        // The tutorial's card works with the tool off too.
+        if (ui.tutorial.click(event.x(), event.y(), left)) return true;
         if (ui.dropdown.click(event.x(), event.y(), left)) return true;
         if (clickColorPopup(event, twice)) return true;
         if (ui.windows.modal()) {
@@ -101,6 +103,7 @@ final class InputRouter extends UiPart {
             else if (!left) ui.mapPointer.pressMap(event, twice);
             else if (ui.dialog == Dialog.AREAS) ui.areasWindow.pickOnMap(event.x(), event.y(), event.modifiers());
             else if (ui.dialog == Dialog.BRUSH) ui.brushTool.click(event.x(), event.y());
+            else if (ui.dialog == Dialog.EXPORT) ui.mapExport.grab(event.x(), event.y());
             // The frame whose numbers are open can still be dragged.
             else if (ui.dialog == Dialog.EXACT && ui.hitHandle(ui.checkedFrame(), event.x(), event.y()) != null)
                 ui.mapPointer.pressMap(event, twice);
@@ -139,6 +142,8 @@ final class InputRouter extends UiPart {
             ui.rulerTool.releaseRuler(event);
             return true;
         }
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.mapExport.release(event.x(), event.y()))
+            return true;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.gesture instanceof MapGesture.Held held) {
             ui.mapPointer.releaseHeld(event, held);
             return true;
@@ -149,6 +154,8 @@ final class InputRouter extends UiPart {
     }
 
     boolean mouseScrolled(double x, double y, double vertical) {
+        // The map under the offer of the tutorial stays where it is.
+        if (ui.tutorial.offerShown()) return true;
         // Zooming moves the selection away from the menu, which stays where it opened.
         ui.actionMenu.close();
         int step = vertical > 0 ? 1 : vertical < 0 ? -1 : 0;
@@ -188,6 +195,11 @@ final class InputRouter extends UiPart {
         ui.altDown = event.key() == InputConstants.KEY_LALT
                 || event.key() == InputConstants.KEY_RALT
                 || (event.modifiers() & InputConstants.MOD_ALT) != 0;
+        // The offer of the tutorial is answered by Esc with the tool off too.
+        if (event.key() == InputConstants.KEY_ESCAPE && ui.tutorial.offerShown()) {
+            ui.tutorial.decline();
+            return true;
+        }
         if (!ui.enabled()) return false;
         if (ui.dropdown.key(event.key()) || ui.colorPick.key(event.key())) return true;
         if (ui.actionMenu.open && ui.actionMenu.key(event)) return true;

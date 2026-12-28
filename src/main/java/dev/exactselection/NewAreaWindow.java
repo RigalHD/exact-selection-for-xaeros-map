@@ -299,6 +299,7 @@ final class NewAreaWindow extends UiPart {
         ui.uiState.save();
         if (route) ui.rulerTool.clearRuler();
         else ui.reset();
+        if (ui.dialog == Dialog.BRUSH) ui.brushTool.reset();
         routeToSave = null;
         ui.message = "";
         ui.toasts.show(

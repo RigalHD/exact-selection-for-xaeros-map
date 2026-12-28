@@ -40,7 +40,13 @@ final class ActionMenu extends UiPart {
 
     private final List<SkinButton> buttons = new ArrayList<>();
     /** The saved area the menu opened on; null when it opened on the selection. */
-    private String zoneId;
+    private String areaId;
+
+    /** Whether the menu's area can go up or down a layer, and for which areas and which of them that was found. */
+    private boolean raises, lowers;
+
+    private SavedAreaStore.State layersOf;
+    private String layersFor;
 
     private int atX, atY;
     /** Whether it stands in the middle of the screen, having been opened from the search. */
@@ -65,12 +71,12 @@ final class ActionMenu extends UiPart {
 
     /** The saved area the menu acts on: the one it opened on, or the territory being edited. */
     Area menuArea() {
-        return zoneId != null ? ui.areasWindow.area(zoneId) : ui.areasWindow.editedArea();
+        return areaId != null ? ui.areasWindow.area(areaId) : ui.areasWindow.editedArea();
     }
 
     /** The saved area whose name the open menu shows, or null. */
     String namedArea() {
-        return open ? zoneId : null;
+        return open ? areaId : null;
     }
 
     /** Opens at the point when the finished selection or a saved area is there, with nothing else going on. */
@@ -78,9 +84,9 @@ final class ActionMenu extends UiPart {
         if (frame == null || ui.dialog != Dialog.NONE || ui.gesture != null || !ui.polygonTool.draft.isEmpty())
             return false;
         boolean inside = ui.insideBounds(frame, x, y);
-        Area zone = inside ? null : ui.areasWindow.areaAt(frame, x, y);
-        if (!inside && zone == null) return false;
-        show(zone == null ? null : zone.id(), (int) x, (int) y, false);
+        Area under = inside ? null : ui.areasWindow.areaAt(frame, x, y);
+        if (!inside && under == null) return false;
+        show(under == null ? null : under.id(), (int) x, (int) y, false);
         return true;
     }
 
@@ -90,7 +96,7 @@ final class ActionMenu extends UiPart {
     }
 
     private void show(String area, int x, int y, boolean middle) {
-        zoneId = area;
+        areaId = area;
         atX = x;
         atY = y;
         centred = middle;
@@ -122,8 +128,8 @@ final class ActionMenu extends UiPart {
         else if (key == InputConstants.KEY_DOWN) step(1);
         else if (key == InputConstants.KEY_TAB) step((event.modifiers() & InputConstants.MOD_SHIFT) != 0 ? -1 : 1);
         else if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) enter();
-        else if (key == InputConstants.KEY_F2 && zoneId != null) use(menuName);
-        else if (key == InputConstants.KEY_DELETE && zoneId != null) use(menuDelete);
+        else if (key == InputConstants.KEY_F2 && areaId != null) use(menuName);
+        else if (key == InputConstants.KEY_DELETE && areaId != null) use(menuDelete);
         else return false;
         return true;
     }
@@ -159,7 +165,7 @@ final class ActionMenu extends UiPart {
 
     /** The rows of one action each, from the top. */
     private List<SkinButton> rows() {
-        return zoneId == null
+        return areaId == null
                 ? List.of(menuSave, menuPlace, menuPicture, menuWaypoints, menuCenter, menuClear)
                 : List.of(menuBorders, menuName, menuGroup, menuPicture, menuHide, menuDelete);
     }
@@ -171,9 +177,9 @@ final class ActionMenu extends UiPart {
                 && (!ui.enabled()
                         || ui.dialog != Dialog.NONE
                         || ui.gesture != null
-                        || (zoneId == null ? !finished : menuArea() == null))) close();
+                        || (areaId == null ? !finished : menuArea() == null))) close();
         if (!open) return;
-        if (zoneId == null) describeSelection();
+        if (areaId == null) describeSelection();
         else describeArea(menuArea());
         arrange();
     }
@@ -220,8 +226,15 @@ final class ActionMenu extends UiPart {
                 menuPicture,
                 closed && writable && !ui.mapExport.exportRunning,
                 !closed ? "menu_route_picture" : writable ? "shot_running" : ui.loadFailedKey());
-        allow(menuRaise, writable && ui.areaEdits.nextLayer(area, 1) >= 0, "menu_top_layer");
-        allow(menuLower, writable && ui.areaEdits.nextLayer(area, -1) >= 0, "menu_bottom_layer");
+        // Comparing shapes takes milliseconds, so the answers are kept until the areas change.
+        if (layersOf != ui.areaStore.state() || !area.id().equals(layersFor)) {
+            layersOf = ui.areaStore.state();
+            layersFor = area.id();
+            raises = ui.areaEdits.nextLayer(area, 1) >= 0;
+            lowers = ui.areaEdits.nextLayer(area, -1) >= 0;
+        }
+        allow(menuRaise, writable && raises, "menu_top_layer");
+        allow(menuLower, writable && lowers, "menu_bottom_layer");
     }
 
     private String blocks(double value, String written) {
@@ -248,7 +261,7 @@ final class ActionMenu extends UiPart {
 
     private void arrange() {
         Font font = ui.mc.font;
-        Area area = zoneId == null ? null : menuArea();
+        Area area = areaId == null ? null : menuArea();
         List<SkinButton> rows = rows();
         int width = NARROWEST;
         for (SkinButton row : rows) width = Math.max(width, row.fittingWidth(font) + 2 * PAD);
@@ -392,7 +405,7 @@ final class ActionMenu extends UiPart {
         menuSave = row(Item.EMERALD, "menu_save", closing(() -> ui.hotbar.quickSave()));
         menuPlace = row(Item.ANVIL, "exact_title", closing(() -> ui.exactNumbers.open(DialogField.WIDTH)));
         menuPicture = row(Item.PAINT, "tool_picture", () -> {
-            Area area = zoneId == null ? null : menuArea();
+            Area area = areaId == null ? null : menuArea();
             close();
             if (area == null) ui.mapExport.exportFromHotbar();
             else ui.mapExport.exportArea(area, Dialog.NONE);
@@ -423,7 +436,7 @@ final class ActionMenu extends UiPart {
         menuLower = add(SkinButton.of(Skin.Kind.NORMAL, null, ui.tr("menu_lower"), button -> moveLayer(-1)));
 
         menuSize = add(new SkinButton(SkinButton.Look.PLAIN, null, Component.empty(), b -> {
-            Area area = zoneId == null ? null : menuArea();
+            Area area = areaId == null ? null : menuArea();
             if (area == null) ui.selectionTip.copyMetric(Metric.AREA, ui.state.geometry(), ui.state.bounds());
             else
                 ui.selectionTip.copyMetric(

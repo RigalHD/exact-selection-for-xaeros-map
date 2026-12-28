@@ -30,6 +30,11 @@ abstract class Window {
 
     abstract int height();
 
+    /** The most height the window grows to by clicks inside it: its place leaves room for that, so it stays put. */
+    int grownHeight() {
+        return height();
+    }
+
     /** The translation key of the title. */
     abstract String title();
 

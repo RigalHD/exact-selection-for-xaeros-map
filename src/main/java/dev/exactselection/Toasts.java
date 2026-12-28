@@ -75,6 +75,9 @@ final class Toasts extends UiPart {
 
     /** The viewfinder's size and choices are not covered when the messages fit at the very top instead. */
     private int top() {
+        // Under the tutorial's card where it reaches their side of the screen.
+        Rect card = ui.tutorial.rect;
+        if (card != null && card.right() > ui.screen.width - WIDTH - MARGIN) return Math.max(TOP, card.bottom() + 4);
         if (ui.dialog != Dialog.EXPORT || !coversViewfinder(TOP)) return TOP;
         return coversViewfinder(HIGHEST) ? TOP : HIGHEST;
     }

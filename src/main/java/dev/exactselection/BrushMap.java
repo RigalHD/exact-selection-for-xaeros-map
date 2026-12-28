@@ -9,12 +9,16 @@ final class BrushMap {
     /** How far the ground under a tree is looked for, and how high its crown is taken to be when none is near. */
     private static final int CROWN_REACH = 8, CROWN_HEIGHT = 6;
 
+    /** What stands on the ground and is no wider than twice this and one, as a house or a lone tree, is not ground. */
+    private static final int THIN = 5;
+
     /** Steepness is told in blocks up for this many along, from the ground this far around. */
     private static final int RUN = 3, AROUND = 3;
 
     final int x0, z0, width, length;
     final byte[] kind;
     final short[] height;
+    private float[] steepness;
 
     BrushMap(int x0, int z0, int width, int length) {
         this.x0 = x0;
@@ -36,8 +40,45 @@ final class BrushMap {
         return x < x0 || z < z0 || x >= x0 + width || z >= z0 + length ? -1 : (z - z0) * width + x - x0;
     }
 
-    /** Gives every tree the height of the nearest ground, so that a forest does not look like a field of cliffs. */
-    void groundUnderPlants() {
+    /** Copies the blocks of another map that lie in this one. */
+    void copy(BrushMap from) {
+        int west = Math.max(x0, from.x0), east = Math.min(x0 + width, from.x0 + from.width);
+        if (west >= east) return;
+        int south = Math.min(z0 + length, from.z0 + from.length);
+        for (int z = Math.max(z0, from.z0); z < south; z++) {
+            System.arraycopy(from.kind, from.index(west, z), kind, index(west, z), east - west);
+            System.arraycopy(from.height, from.index(west, z), height, index(west, z), east - west);
+        }
+    }
+
+    /** Finds the ground under trees and buildings, so that a forest or a town does not look like a field of cliffs. */
+    void ground() {
+        underPlants();
+        // The lowest ground around each block and then the highest of that takes off what is thin and keeps slopes.
+        widen(true);
+        widen(false);
+    }
+
+    /** Gives every land block the lowest, or the highest, height of the land in the square {@link #THIN} around it. */
+    private void widen(boolean lowest) {
+        short[] rows = new short[height.length];
+        for (int i = 0; i < rows.length; i++) rows[i] = best(height, i, i % width, width, 1, lowest);
+        for (int i = 0; i < rows.length; i++)
+            if (kind[i] == LAND) height[i] = best(rows, i, i / width, length, width, lowest);
+    }
+
+    private short best(short[] of, int i, int at, int size, int step, boolean lowest) {
+        short best = of[i];
+        if (kind[i] != LAND) return best;
+        for (int d = -Math.min(THIN, at); d <= THIN && at + d < size; d++) {
+            int j = i + d * step;
+            if (kind[j] == LAND && (lowest ? of[j] < best : of[j] > best)) best = of[j];
+        }
+        return best;
+    }
+
+    /** Gives every tree the height of the nearest ground. */
+    private void underPlants() {
         int[] queue = new int[kind.length];
         byte[] steps = new byte[kind.length];
         int tail = 0;
@@ -66,8 +107,14 @@ final class BrushMap {
      * or the single steps of a gentle slope would look like walls between terraces. Only land counts.
      */
     float[] steepness() {
+        if (steepness == null) steepness = measure();
+        return steepness;
+    }
+
+    private float[] measure() {
         int w = width + 1;
-        long[] sums = new long[w * (length + 1)];
+        // These may overflow; the differences of nearby ones that are taken from them do not.
+        int[] sums = new int[w * (length + 1)];
         int[] counts = new int[sums.length];
         for (int z = 0; z < length; z++)
             for (int x = 0; x < width; x++) {
@@ -83,7 +130,7 @@ final class BrushMap {
                 int i = z * width + x;
                 if (kind[i] != LAND) continue;
                 int west = Math.max(0, x - AROUND), east = Math.min(width, x + AROUND + 1);
-                long sum = sums[south + east] - sums[south + west] - sums[north + east] + sums[north + west];
+                int sum = sums[south + east] - sums[south + west] - sums[north + east] + sums[north + west];
                 int count = counts[south + east] - counts[south + west] - counts[north + east] + counts[north + west];
                 level[i] = (float) sum / count;
             }

@@ -40,6 +40,8 @@ stonecutter.parameters {
              'com\\.mojang\\.blaze3d\\.pipeline\\.RenderPipeline\\b', 'com.mojang.renderpearl.api.pipeline.RenderPipeline'],
             ['com\\.mojang\\.renderpearl\\.api\\.pipeline\\.PrimitiveTopology\\b', 'com.mojang.blaze3d.PrimitiveTopology',
              'com\\.mojang\\.blaze3d\\.PrimitiveTopology\\b', 'com.mojang.renderpearl.api.pipeline.PrimitiveTopology'],
+            ['com\\.mojang\\.renderpearl\\.api\\.buffers\\.GpuBufferSlice\\b', 'com.mojang.blaze3d.buffers.GpuBufferSlice',
+             'com\\.mojang\\.blaze3d\\.buffers\\.GpuBufferSlice\\b', 'com.mojang.renderpearl.api.buffers.GpuBufferSlice'],
         ],
     ]
     renames.each { since, pairs ->

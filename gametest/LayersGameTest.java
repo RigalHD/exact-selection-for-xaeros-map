@@ -27,6 +27,7 @@ public class LayersGameTest extends MapUiGameTest {
             in.pressKey(ControlsRegister.keyOpenMap);
             c.waitForScreen(GuiMap.class);
             c.waitTicks(25);
+            declineTutorial();
             section("layers and overlap", this::layers);
             section("shift on a vertex", this::shiftVertex);
         }

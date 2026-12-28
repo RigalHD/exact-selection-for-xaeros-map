@@ -375,6 +375,7 @@ public class MapUiGameTest implements FabricClientGameTest {
                 "search",
                 "windows and plate",
                 "brush",
+                "tutorial",
                 "export",
                 "close and reopen",
                 "resize",
@@ -392,6 +393,7 @@ public class MapUiGameTest implements FabricClientGameTest {
             in.pressKey(ControlsRegister.keyOpenMap);
             c.waitForScreen(GuiMap.class);
             c.waitTicks(30);
+            declineTutorial();
             section("tool on", this::toolOn);
             section("selection", this::selection);
             section("panel", this::panel);
@@ -408,6 +410,7 @@ public class MapUiGameTest implements FabricClientGameTest {
             section("search", this::search);
             section("windows and plate", this::windowsAndPlate);
             section("brush", () -> brush(world));
+            section("tutorial", () -> tutorial(world));
             section("export", this::export);
             section("close and reopen", this::reopen);
             section("resize", this::resize);
@@ -1287,6 +1290,76 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.dialog == Dialog.NONE, "the viewfinder closes once the picture is written");
         shot("56_exported");
         viewfinderShots(ui, framed);
+        frameDrags(ui);
+    }
+
+    /** The picture's frame dragged by hand and shot, at a large and at a small screen. */
+    private void frameDrags(ExactSelectionController ui) throws Exception {
+        for (int[] size : new int[][] {SIZES[0], SIZES[3]}) {
+            size(size);
+            clearScreen();
+            int w = ui.screen.width, h = ui.screen.height;
+            String name = "56_frame_" + w + "x" + h + "_";
+            selectRect(w * .3, h * .25, w * .5, h * .55);
+            SelectionBounds selected = c.computeOnClient(mc -> ui.state.bounds());
+            press("selectionExportButton");
+            check(ui.dialog == Dialog.EXPORT, "the viewfinder opens at " + w);
+            shot(name + "1_before");
+            String first = c.computeOnClient(mc -> ui.mapExport.sizeText().getString());
+
+            // The corner, held so the frame shows without its choices.
+            Rect frame = c.computeOnClient(mc -> ui.mapExport.shownView());
+            at(frame.right() + 6, frame.bottom() + 6);
+            in.holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+            c.waitTick();
+            at(frame.right() + 46, frame.bottom() + 26);
+            c.waitTicks(3);
+            shot(name + "2_held");
+            check(!w("scale").visible, "the choices are put away while the frame is held");
+            in.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+            pause();
+            String grown = c.computeOnClient(mc -> ui.mapExport.sizeText().getString());
+            check(!grown.equals(first), "the corner changes the size: " + first + " to " + grown);
+
+            Rect moved = c.computeOnClient(mc -> ui.mapExport.shownView());
+            double midX = moved.x() + moved.width() / 2.0, midY = moved.y() + moved.height() / 2.0;
+            drag(moved.x() - 6, midY, moved.x() - 26, midY);
+            moved = c.computeOnClient(mc -> ui.mapExport.shownView());
+            midX = moved.x() + moved.width() / 2.0;
+            drag(midX, midY, midX + 20, midY + 10);
+            at(midX + 20, midY + 10);
+            c.waitTicks(3);
+            shot(name + "3_after");
+            check(
+                    c.computeOnClient(mc -> ui.state.bounds()).equals(selected),
+                    "dragging the frame leaves the selection alone");
+
+            String written = c.computeOnClient(mc -> ui.mapExport.sizeText().getString());
+            java.nio.file.Path folder = c.computeOnClient(mc -> ui.mapExport.folder());
+            Set<java.nio.file.Path> old = pictures(folder);
+            key(InputConstants.KEY_RETURN);
+            c.waitFor(mc -> !ui.mapExport.exportRunning, 1200);
+            c.waitTick();
+            Set<java.nio.file.Path> fresh = pictures(folder);
+            fresh.removeAll(old);
+            check(fresh.size() == 1, "the dragged frame is shot: " + fresh);
+            if (fresh.size() == 1) {
+                var image = javax.imageio.ImageIO.read(fresh.iterator().next().toFile());
+                String[] sides = written.split("×");
+                check(
+                        image.getWidth() == Integer.parseInt(sides[0].replaceAll("\\D", ""))
+                                && image.getHeight() == Integer.parseInt(sides[1].replaceAll("\\D", "")),
+                        "the PNG is " + image.getWidth() + " x " + image.getHeight() + ", promised " + written);
+            }
+        }
+        size(SIZES[0]);
+        clearScreen();
+    }
+
+    private static Set<java.nio.file.Path> pictures(java.nio.file.Path folder) throws java.io.IOException {
+        try (var files = java.nio.file.Files.list(folder)) {
+            return files.filter(f -> f.toString().endsWith(".png")).collect(java.util.stream.Collectors.toSet());
+        }
     }
 
     /** A polygon, and a selection larger than the screen, whose corners keep to the screen's edges. */
@@ -1517,7 +1590,7 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         long start = System.currentTimeMillis();
         clickBlock(x, z);
-        c.waitFor(mc -> ui.brushTool.current(), 400);
+        c.waitFor(mc -> ui.brushTool.current() && !ui.brushTool.busy(), 400);
         System.out.println("E2E: brush at " + x + "," + z + " took " + (System.currentTimeMillis() - start) + " ms");
     }
 
@@ -1613,10 +1686,10 @@ public class MapUiGameTest implements FabricClientGameTest {
                         .anyMatch(area ->
                                 area.name().equals("Озеро") && area.geometry().equals(lake)),
                 "the lake is saved as an area");
+        check(ui.dialog == Dialog.BRUSH, "and the brush stays for the next place");
         cmd(InputConstants.KEY_Z);
 
         c.runOnClient(mc -> ui.reset());
-        press("brushButton");
         brushClick(30, -50);
         press("brushEdit");
         check(ui.dialog == Dialog.NONE && ui.polygonTool.mode, "Edit points goes to the contour tool");
@@ -1647,6 +1720,190 @@ public class MapUiGameTest implements FabricClientGameTest {
         ExactSelectionController ui = ui();
         Rect r = ui.windows.dialogRect();
         return c.computeOnClient(mc -> ui.brushTool.track(r));
+    }
+
+    /** A fresh folder has not answered the offer of the tutorial; the other scenarios refuse it first. */
+    void declineTutorial() {
+        try {
+            if (w("tutorialLater").visible) press("tutorialLater");
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private void waitStep(Tutorial.Step step) {
+        ExactSelectionController ui = ui();
+        c.waitFor(mc -> ui.tutorial.step == step, 400);
+        c.waitTicks(3);
+    }
+
+    /** The offer, both parts of the tutorial taken for real, and pictures of every card at every size. */
+    void tutorial(TestSingleplayerContext world) throws Exception {
+        ExactSelectionController ui = ui();
+        c.runOnClient(mc -> ui.bridge.exactselection$moveCamera(0, 0, 3));
+        // A pool for the brush to take, written into Xaero's map while it is closed.
+        world.getServer().runCommand("fill 20 -61 -64 64 -61 -28 minecraft:water");
+        in.pressKey(ControlsRegister.keyOpenMap);
+        c.waitTicks(200);
+        in.pressKey(ControlsRegister.keyOpenMap);
+        c.waitForScreen(GuiMap.class);
+        c.waitTicks(40);
+
+        clearScreen();
+        c.runOnClient(mc -> ui.uiState.tutorialSeen = false);
+        c.waitTicks(5);
+        check(w("tutorialStart").visible, "a first opening offers the tutorial");
+        shot("97_offer");
+        click(60, 200);
+        check(ui.state.bounds() == null && ui.tutorial.offerShown(), "a click beside the offer does nothing");
+        key(InputConstants.KEY_ESCAPE);
+        check(!w("tutorialStart").visible && ui.uiState.tutorialSeen, "Esc puts it away");
+        check(c.computeOnClient(mc -> screen(mc) instanceof GuiMap), "and leaves the map open");
+
+        int areas = ui.areas().size();
+        press("settingsButton");
+        shot("97_settings_button");
+        press("tutorialButton");
+        check(ui.tutorial.step == Tutorial.Step.SELECT && ui.dialog == Dialog.NONE, "the settings start it");
+        at(300, 320);
+        shot("97_select");
+        selectRect(420, 200, 560, 300);
+        waitStep(Tutorial.Step.ADJUST);
+        shot("97_adjust");
+        SelectionBounds b = ui.state.bounds();
+        double right = sx(b.maxX() + 1L), bottom = sy(b.maxZ() + 1L);
+        drag(right, bottom, right + 30, bottom + 20);
+        waitStep(Tutorial.Step.MENU);
+        shot("97_menu");
+
+        // Closed and opened again, the tutorial goes on where it was.
+        in.pressKey(ControlsRegister.keyOpenMap);
+        c.waitTicks(10);
+        in.pressKey(ControlsRegister.keyOpenMap);
+        c.waitForScreen(GuiMap.class);
+        c.waitTicks(20);
+        check(ui.tutorial.step == Tutorial.Step.MENU && ui.tutorial.rect != null, "it survives closing the map");
+
+        SelectionBounds moved = ui.state.bounds();
+        rightClick((sx(moved.minX()) + sx(moved.maxX() + 1L)) / 2, (sy(moved.minZ()) + sy(moved.maxZ() + 1L)) / 2);
+        waitStep(Tutorial.Step.SAVE);
+        shot("97_save_menu");
+        press("menuSave");
+        shot("97_save_name");
+        key(InputConstants.KEY_RETURN);
+        check(ui.areas().size() == areas + 1, "the area is saved on the way");
+        waitStep(Tutorial.Step.LIST);
+        shot("97_list");
+        press("areasButton");
+        waitStep(Tutorial.Step.REST);
+        check(w("tutorialTry").visible && w("tutorialRemove").visible, "the basics end with a choice");
+        shot("97_rest");
+
+        press("tutorialTry");
+        check(ui.tutorial.step == Tutorial.Step.CONTOUR && ui.dialog == Dialog.NONE, "the tools follow");
+        shot("97_contour");
+        key(InputConstants.KEY_2);
+        click(200, 250);
+        click(300, 250);
+        click(250, 330);
+        key(InputConstants.KEY_RETURN);
+        waitStep(Tutorial.Step.RULER);
+        shot("97_ruler");
+        key(InputConstants.KEY_3);
+        click(200, 340);
+        click(330, 380);
+        waitStep(Tutorial.Step.BRUSH);
+        shot("97_brush");
+        key(InputConstants.KEY_0);
+        check(ui.dialog == Dialog.BRUSH, "0 opens the brush");
+        clickBlock(30, -32);
+        waitStep(Tutorial.Step.PICTURE);
+        shot("97_picture");
+        press("selectionExportButton");
+        check(ui.dialog == Dialog.EXPORT, "the viewfinder opens");
+        key(InputConstants.KEY_ESCAPE);
+        waitStep(Tutorial.Step.SEARCH);
+        shot("97_search");
+        press("searchButton");
+        key(InputConstants.KEY_ESCAPE);
+        waitStep(Tutorial.Step.CHUNKS);
+        shot("97_chunks_contour");
+        key(InputConstants.KEY_ESCAPE);
+        check(ui.state.bounds() == null && ui.enabled(), "Esc clears the contour");
+        shot("97_chunks");
+        press("chunkMode");
+        press("chunkMode");
+        waitStep(Tutorial.Step.KEYS);
+        shot("97_keys");
+        press("tutorialRemove");
+        check(ui.areas().size() == areas, "only the practice area is removed");
+        cmd(InputConstants.KEY_Z);
+        check(ui.areas().size() == areas + 1, "and undo brings it back");
+        press("tutorialDone");
+        check(ui.tutorial.step == null, "Done ends it");
+        clearScreen();
+        tutorialPictures();
+    }
+
+    /** Every card at every check size in both languages. */
+    private void tutorialPictures() throws Exception {
+        for (String code : new String[] {"ru_ru", "en_us"}) {
+            language(code);
+            for (int[] at : SIZES) {
+                size(at);
+                ExactSelectionController ui = ui();
+                clearScreen();
+                String name = "97_" + code.substring(0, 2) + "_" + ui.screen.width + "x" + ui.screen.height + "_";
+                c.runOnClient(mc -> ui.uiState.tutorialSeen = false);
+                c.waitTicks(3);
+                shot(name + "00_offer");
+                c.runOnClient(mc -> ui.uiState.tutorialSeen = true);
+                int w = ui.screen.width, h = ui.screen.height;
+                press("toggle");
+                c.runOnClient(mc -> ui.tutorial.start(Tutorial.Part.BASICS));
+                c.waitTicks(15);
+                shot(name + "01_enable");
+                press("toggle");
+                at(w * .25, h * .6);
+                c.waitTicks(15);
+                shot(name + "02_select");
+                selectRect(w * .35, h * .6, w * .55, h * .74);
+                waitStep(Tutorial.Step.ADJUST);
+                c.waitTicks(12);
+                shot(name + "03_adjust");
+                press("tutorialNext");
+                c.waitTicks(12);
+                shot(name + "04_menu");
+                SelectionBounds b = ui.state.bounds();
+                rightClick((sx(b.minX()) + sx(b.maxX() + 1L)) / 2, (sy(b.minZ()) + sy(b.maxZ() + 1L)) / 2);
+                waitStep(Tutorial.Step.SAVE);
+                c.waitTicks(12);
+                shot(name + "05_save");
+                key(InputConstants.KEY_ESCAPE);
+                press("tutorialNext");
+                c.waitTicks(12);
+                shot(name + "06_list");
+                press("tutorialNext");
+                c.waitTicks(12);
+                shot(name + "07_rest");
+                press("tutorialTry");
+                String[] tools = {"08_contour", "09_ruler", "10_brush", "11_picture", "12_search", "13_chunks"};
+                for (String tool : tools) {
+                    c.waitTicks(12);
+                    shot(name + tool);
+                    press("tutorialNext");
+                }
+                c.waitTicks(12);
+                check(ui.tutorial.step == Tutorial.Step.KEYS, "the sheet ends the tools");
+                shot(name + "14_keys");
+                press("tutorialDone");
+                clearScreen();
+            }
+        }
+        language("en_us");
+        size(SIZES[0]);
+        ExactSelectionController ui = ui();
+        c.runOnClient(mc -> ui.focus(null));
     }
 
     void resize() throws Exception {
@@ -2018,8 +2275,8 @@ public class MapUiGameTest implements FabricClientGameTest {
         check(ui.dialog == Dialog.SEARCH && box.searchField.getValue().isEmpty(), "the slot opens it, empty");
         shot("91_search_start");
         check(box.searchChoices.get(0).name().equals("Порт"), "the area just opened is recent");
-        // Recent, the group, what is hidden, the settings.
-        check(box.searchChoices.size() == 4, "four things to choose: " + box.searchChoices.size());
+        // Recent, the group, what is hidden, the settings, the two parts of the tutorial.
+        check(box.searchChoices.size() == 6, "six things to choose: " + box.searchChoices.size());
         choice(2);
         check(
                 ui.dialog == Dialog.NONE && ui.areas().stream().allMatch(SavedAreaStore.Area::visible),

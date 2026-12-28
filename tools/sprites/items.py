@@ -40,6 +40,8 @@ def rope():
     return '/'.join(''.join(r) for r in g)
 I['rope']=rope()
 I['chunk']='/'.join(''.join('k' if x%5==0 or y%5==0 else ('N' if (x//5+y//5)%2 else 'n') for x in range(16)) for y in range(16))
+# The tool's button on the map and, enlarged, the mod's own icon.
+I['tool']='kkkkk......kkkkk/kwwwkkkkkkkkwwwk/kwkwCCCCCCCCwkwk/kwwwNNNNNNUUwwwk/kkCNNnNNNUUUUCkk/.kCNnnnNNUUuUCk./.kCNNnNNmUUUUCk./.kCNNNNNmmUUUCk./.kCNNNNNNmmmmCk./.kCNRNNNNNNNNCk./.kCNNNNNNNnNNCk./kkCNNNNNNnnnNCkk/kwwwNNNNNNnNwwwk/kwkwCCCCCCCCwkwk/kwwwkkkkkkkkwwwk/kkkkk......kkkkk'
 def shade(c,k):
     r,g,b=(int(c[i:i+2],16) for i in (1,3,5)); f=lambda v:max(0,min(255,round(v*k if k<=1 else v+(255-v)*(k-1)))); return '#%02X%02X%02X'%(f(r),f(g),f(b))
 def it(n,s=2,col=None,style=''):

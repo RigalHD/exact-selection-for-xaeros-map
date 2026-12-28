@@ -10,7 +10,7 @@
 
 **English** | [Русский](README.ru.md)
 
-A client-side Fabric addon for Minecraft **1.21.11, 26.1, 26.2 and 26.3** that adds precise area selection, saved zones, groups, and PNG map exports to Xaero’s World Map.
+A client-side Fabric addon for Minecraft **1.21.11, 26.1, 26.2 and 26.3** that adds precise area selection, saved areas, groups, and PNG map exports to Xaero’s World Map.
 
 Create rectangles or custom polygons, edit their boundaries, and display your saved areas on both the world map and minimap.
 
@@ -160,7 +160,7 @@ The contour tool (slot 2 or O): click to add a vertex, press Enter or click the 
 
 - Areas show on the map also with the tool off; while it is on they are always drawn on the world map.
 - What shows where is saved per world, dimension and subworld.
-- The minimap overlay needs Xaero's Minimap **26.5.1 or newer**.
+- The minimap overlay needs Xaero's Minimap, from the version in the table above.
 - The technical mod ID `xaero_exact_selection` and the legacy storage directory are retained for compatibility with existing installations.
 - Settings and areas are stored per world/server, dimension and subworld in `config/xaero-exact-selection/`.
 - A file names its world in its `context` field. Writes use a temporary file and atomic replacement where supported, and keep the previous version beside the file as `.bak`.
@@ -182,15 +182,16 @@ Ordinary saved waypoints of the current set in the shown world and dimension are
 Slot 6 takes a picture of the selection (without one, of the area checked in the Areas window); so do "PNG picture" in a menu and "To PNG" on an area's card. The map becomes a viewfinder: the frame of the picture with its size, and the choices beside it:
 
 - **M**: scale, 1, 2, 4 or 8 image pixels per block, without blurring;
-- **T**: day or night (night uses Xaero's own night export);
+- **T**: the light: as on the map now (the default), day or night;
 - **O**: saved areas in the picture;
 - **L**: names;
-- **F**: the fill of the exported area (for a saved area);
+- **F**: the fill of the areas; their outlines and names stay;
+- **W**: waypoints, the ones the map shows now (needs Xaero's Minimap);
 - **D**: another folder: Xaero's own export folder (normally `map exports/`) or any absolute path.
 
 Below is the file that will be written. The map can be moved and zoomed meanwhile. Drag a corner, a side or the middle of the frame to change the picture only: the selection and the saved area stay as they are, a contour's picture becomes a rectangle, and Cmd/Ctrl+Z brings the frame back. Enter takes the picture, E opens the folder, Esc goes back.
 
-The image looks like the in-game World Map: translucent area fills with thin outlines and names in the area's color with Minecraft's pixel font. Pixels outside a polygon are transparent. The choices are remembered for all worlds. Map data must be loaded; export is limited to 8,000,000 map blocks and 16,000,000 image pixels.
+What the frame shows is what the file gets: the light, the areas' fill, outlines and names in Minecraft's pixel font, as large against the map and in the same places as on screen. Players, mobs and your own arrow are not in the picture. Pixels outside a polygon are transparent. The choices are remembered for all worlds. Map data must be loaded; export is limited to 8,000,000 map blocks and 16,000,000 image pixels.
 
 ## Building
 
@@ -224,7 +225,7 @@ The checks run under JUnit for every version as part of `./gradlew build`; the r
 
 In-game scenarios in `gametest/` drive the tool in a real client; they are not part of the build and run with `./gradlew -PgameTest :<version>:runClientGameTest`.
 
-Each version is compiled against Xaero’s World Map 1.47.2 and Minimap 26.6.2 for its Minecraft version. The built JARs were checked with `XaeroApiCheck` against every World Map and Minimap release for their Minecraft version (the ranges in the table above), also with the oldest XaeroLib those releases bring. The in-game scenarios pass in a real client of each version.
+Each version is compiled against Xaero’s World Map 1.47.2 and Minimap 26.6.2 for its Minecraft version. The built JARs were checked with `XaeroApiCheck` against those releases, and the 1.21.11 one also against World Map 1.41.0, Minimap 26.1.0 and XaeroLib 1.1.15. The in-game scenarios pass in a real client of each version.
 
 Tests cover geometry, saved-area persistence, waypoint write rollback, editing/undo, localization, and UI widget layouts at 320×240, 480×270 and 960×540. They run without a game; the in-game scenarios above check drawing and input in a real client.
 

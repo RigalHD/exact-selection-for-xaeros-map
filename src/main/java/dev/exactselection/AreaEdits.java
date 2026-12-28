@@ -2,6 +2,7 @@ package dev.exactselection;
 
 import static dev.exactselection.ModLog.LOG;
 
+import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
 import dev.exactselection.SavedAreaStore.Area;
 import dev.exactselection.SavedAreaStore.Group;
@@ -35,7 +36,7 @@ final class AreaEdits extends UiPart {
         try {
             ui.areaStore.replace(next);
         } catch (Exception e) {
-            ui.say("area_save_failed");
+            ui.sayError("area_save_failed");
             LOG.error("Could not autosave the edited territory", e);
             return selection;
         }
@@ -98,7 +99,7 @@ final class AreaEdits extends UiPart {
             });
             return true;
         } catch (Exception e) {
-            ui.say("area_save_failed");
+            ui.sayError("area_save_failed");
             LOG.error("Could not save saved areas", e);
             return false;
         }
@@ -129,6 +130,8 @@ final class AreaEdits extends UiPart {
 
     /** Before the checked areas change or the window closes: autosaved fields are written, the rest dropped. */
     void flushDraft() {
+        // A typed group name is saved on the way out of its window, like an area's properties out of theirs.
+        if (ui.dialog == Dialog.GROUP) ui.groupsWindow.commitName();
         if (areaDraft.isEmpty()) return;
         commitDraft(ui.autosave::covers);
         if (!areaDraft.isEmpty()) {
@@ -190,7 +193,7 @@ final class AreaEdits extends UiPart {
             ui.loadFailed = false;
             ui.say("area_restored");
         } catch (IOException e) {
-            ui.say("area_restore_failed");
+            ui.sayError("area_restore_failed");
             LOG.error("Could not restore saved areas", e);
         }
     }

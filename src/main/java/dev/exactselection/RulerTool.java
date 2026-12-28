@@ -1,7 +1,7 @@
 package dev.exactselection;
 
 import static dev.exactselection.ExactSelectionController.CLICK_SLOP;
-import static dev.exactselection.SelectionPanel.formatLength;
+import static dev.exactselection.SelectionTip.formatLength;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
@@ -11,13 +11,10 @@ import net.minecraft.client.input.MouseButtonEvent;
 
 /** The ruler: measures the length of a line through block corners on the map, which can be saved as a route. */
 final class RulerTool extends UiPart {
-    /** The ruler is drawn in the warning yellow, which stands out against the teal selection. */
-    static final int COLOR = Theme.WARNING;
     /** Ruler: block corners A and B (B null while it follows the cursor); a press that drags sets B on release. */
     boolean mode;
 
     boolean pressed;
-    private boolean compactBefore;
     GridPoint pointA;
     /** The points between A and B, added with Ctrl/Cmd + click. */
     private final List<GridPoint> via = new ArrayList<>();
@@ -41,24 +38,19 @@ final class RulerTool extends UiPart {
             if (ui.state.phase() == SelectionState.Phase.PREVIEW) {
                 if (!(ui.gesture instanceof MapGesture.Corners corners && corners.cancel(ui.gestureHost)))
                     ui.state.reset();
-                ui.syncFields();
             }
             ui.polygonTool.turnOff();
             ui.polygonTool.clearDraft();
         }
-        ui.message = mode ? ui.tr("ruler_controls").getString() : "";
+        ui.message = "";
         ui.updateSelection();
     }
 
-    /** The ruler shows the compact panel, without the selection's fields; leaving it brings the previous one back. */
     void setRulerMode(boolean on) {
         if (on == mode) return;
-        if (on) compactBefore = ui.selectionPanel.compact;
         mode = on;
         clearRuler();
-        ui.selectionPanel.showCompact(on || compactBefore);
         ui.focus(null);
-        ui.selectionPanel.layoutMainPanel();
     }
 
     void clearRuler() {
@@ -83,7 +75,7 @@ final class RulerTool extends UiPart {
     }
 
     /** A, the points on the way and the current end. */
-    private List<GridPoint> route() {
+    List<GridPoint> route() {
         List<GridPoint> route = new ArrayList<>();
         if (pointA != null) route.add(pointA);
         route.addAll(via);
@@ -115,75 +107,57 @@ final class RulerTool extends UiPart {
         return length;
     }
 
-    String rulerDistanceText() {
-        return pointA == null || rulerEnd() == null
-                ? ui.tr("ruler_distance_empty").getString()
-                : ui.tr("ruler_distance", formatLength(distance())).getString();
-    }
-
-    List<String> rulerDeltaParts() {
-        GridPoint end = rulerEnd();
-        if (pointA == null || end == null) return List.of(ui.tr("ruler_start").getString());
-        long dx = Math.abs(end.x() - pointA.x()), dz = Math.abs(end.z() - pointA.z());
-        return List.of(
-                ui.tr("ruler_dx", dx).getString(),
-                ui.tr("ruler_dz", dz).getString(),
-                ui.tr("ruler_axes", dx + dz).getString());
-    }
-
-    /** The same distance in the Nether (one block per eight) or, from the Nether, in the Overworld. */
-    String rulerOtherDimensionText() {
-        if (pointA == null || rulerEnd() == null || ui.context == null) return null;
-        // By name: the Level constants would load the game's registries.
-        String dimension = ui.context.dimension() == null
+    /** The id of the map's dimension, empty when unknown; by name, as the Level constants load the registries. */
+    String dimension() {
+        return ui.context == null || ui.context.dimension() == null
                 ? ""
                 : ui.context.dimension().identifier().toString();
-        if (dimension.equals("minecraft:the_nether"))
-            return ui.tr("ruler_overworld", formatLength(distance() * 8)).getString();
-        if (dimension.equals("minecraft:overworld"))
-            return ui.tr("ruler_nether", formatLength(distance() / 8)).getString();
-        return null;
     }
 
     void copyRulerDistance() {
         if (pointA == null || pointB == null) return;
         double distance = distance();
-        ui.selectionPanel.copyToClipboard(
+        ui.selectionTip.copyToClipboard(
                 ui.autosave.rounding() == ModSettings.Rounding.EXACT
                         ? formatLength(distance)
-                        : ui.selectionPanel.rounded(distance));
+                        : ui.selectionTip.rounded(distance));
     }
 
     void renderRuler(GuiGraphicsExtractor g, MapBridge.Frame frame) {
         List<GridPoint> route = route();
         if (route.isEmpty()) return;
-        for (int i = 1; i < route.size(); i++) {
-            GridPoint a = route.get(i - 1), b = route.get(i);
-            if (!a.equals(b))
-                GeometryScreenRenderer.drawSegment(
-                        g,
-                        frame.screenX(a.x()),
-                        frame.screenY(a.z()),
-                        frame.screenX(b.x()),
-                        frame.screenY(b.z()),
-                        ui.screen.width,
-                        ui.screen.height,
-                        COLOR);
-        }
+        GeometryScreenRenderer.Batch tape =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        // A route being named takes the color chosen for it.
+        int color = ui.dialog == ExactSelectionController.Dialog.AREA_NAME && ui.newAreaWindow.routeToSave != null
+                ? 0xFF000000 | ui.newAreaWindow.previewColor()
+                : 0xFFE8C86A;
+        List<ScreenGeometry.Point> line =
+                route.stream().map(point -> tape.project(point, frame)).toList();
+        for (int i = 1; i < line.size(); i++) tape.line(line.get(i - 1), line.get(i), 3, 0xFF141014);
+        for (int i = 1; i < line.size(); i++) tape.line(line.get(i - 1), line.get(i), 2, color);
+        // A tick every eight units of the screen.
+        for (int i = 1; i < line.size(); i++) tape.dashed(line.get(i - 1), line.get(i), 2, 1, 7, 1, 0xFF5A3A1E);
+        tape.submit(g);
         g.nextStratum();
         for (GridPoint point : route) {
             double px = frame.screenX(point.x()), py = frame.screenY(point.z());
             if (px < -5 || px > ui.screen.width + 5 || py < -5 || py > ui.screen.height + 5) continue;
-            MapOverlays.marker(g, (int) px, (int) py, 2, COLOR);
+            MapOverlays.knot(g, (int) px, (int) py, 4, 0xFFFFB13D);
         }
-        if (distance() > 0) {
-            GridPoint a = route.get(route.size() - 2), b = route.getLast();
-            ui.mapOverlays.label(
+        for (int i = 1; i < route.size(); i++) {
+            GridPoint a = route.get(i - 1), b = route.get(i);
+            double ax = frame.screenX(a.x()), ay = frame.screenY(a.z());
+            double bx = frame.screenX(b.x()), by = frame.screenY(b.z());
+            if (Math.hypot(bx - ax, by - ay) <= 30) continue;
+            ui.mapOverlays.mapLabel(
                     g,
-                    ui.tr("ruler_label", formatLength(distance())),
-                    (int) ((frame.screenX(a.x()) + frame.screenX(b.x())) / 2),
-                    (int) ((frame.screenY(a.z()) + frame.screenY(b.z())) / 2) - 14,
-                    COLOR);
+                    ui.tr("ruler_label", Math.round(Math.hypot(b.x() - a.x(), b.z() - a.z())))
+                            .getString(),
+                    (int) ((ax + bx) / 2),
+                    (int) ((ay + by) / 2) - 13,
+                    Skin.TITLE,
+                    false);
         }
     }
 
@@ -228,7 +202,7 @@ final class RulerTool extends UiPart {
     }
 
     void trackRulerCursor(MapBridge.Frame frame, double mouseX, double mouseY) {
-        if (mode && pointA != null && pointB == null && !ui.selectionPanel.overPanel(mouseX, mouseY)) {
+        if (mode && pointA != null && pointB == null && !ui.overInterface(mouseX, mouseY)) {
             GridPoint point = rulerPoint(frame, mouseX, mouseY, pointA);
             if (point != null) cursor = point;
         }

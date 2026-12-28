@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -34,34 +35,13 @@ final class ToolChecks {
         ClipboardKeyboard keyboard = (ClipboardKeyboard) unsafe.allocateInstance(ClipboardKeyboard.class);
         set(minecraft, "keyboardHandler", keyboard);
         try {
-            // The ruler shows the compact panel in place of the selection's fields, and gives the previous one back.
-            set(controller, "compact", false);
-            call(controller, "layoutMainPanel");
-            call(controller, "updateVisibility");
-            int rowWidth = ((Button) get(controller, "chunkMode")).getWidth();
-            require(
-                    rowWidth >= ((Button) get(controller, "clear")).getWidth() - 3,
-                    "The ruler still narrows the button row");
             press(controller, "rulerButton");
             require((boolean) get(ruler(controller), "mode"), "The ruler did not turn on");
-            require(
-                    (boolean) get(controller, "compact")
-                            && !((EditBox) ((Object[]) get(controller, "fields"))[0]).visible,
-                    "The ruler left the selection's fields in the panel");
+            press(controller, "frameButton");
+            require(!(boolean) get(ruler(controller), "mode"), "The Frame slot did not leave the ruler");
             press(controller, "rulerButton");
-            require(!(boolean) get(controller, "compact"), "Leaving the ruler did not restore the expanded panel");
-            press(controller, "rulerButton");
-            press(controller, "panelModeButton");
-            require(
-                    !(boolean) get(ruler(controller), "mode") && !(boolean) get(controller, "compact"),
-                    "Expanding did not leave the ruler");
-            set(controller, "compact", true);
-            call(controller, "layoutMainPanel");
-            call(controller, "updateVisibility");
-            press(controller, "rulerButton");
-            require(
-                    !((Button) get(controller, "copyRulerDistance")).active,
-                    "The distance can be copied before B is set");
+            call(controller, "copyRulerDistance");
+            require(keyboard.copied == null, "A distance was copied before B is set");
             // Screen x 320 is world X 0: corners (80, 20) and (110, 60) are 30 and 40 blocks apart, 50 in a straight
             // line.
             // A point snaps to the nearest block corner, like a contour vertex.
@@ -83,24 +63,24 @@ final class ToolChecks {
             require((double) call(controller, "distance") == 50, "Ruler distance is wrong");
             require(selection.snapshot().equals(before), "Ruler clicks changed the selection");
             call(controller, "updateVisibility");
-            press(controller, "copyRulerDistance");
+            call(controller, "copyRulerDistance");
             require("50".equals(keyboard.copied), "Copied distance is wrong: " + keyboard.copied);
             // A diagonal of 1 x 1 is 1.41: rounded down, up, or kept.
             clickMap(controller, 400, 200, 0);
             clickMap(controller, 401, 201, 0);
             call(controller, "updateVisibility");
-            press(controller, "copyRulerDistance");
+            call(controller, "copyRulerDistance");
             require("1".equals(keyboard.copied), "Distance was not rounded down: " + keyboard.copied);
             ModSettings autosave = (ModSettings) get(controller, "autosave");
             ModSettings.Rounding rounding = autosave.rounding();
             try {
                 autosave.setRounding(ModSettings.Rounding.UP);
                 call(controller, "updateVisibility");
-                press(controller, "copyRulerDistance");
+                call(controller, "copyRulerDistance");
                 require("2".equals(keyboard.copied), "Distance was not rounded up: " + keyboard.copied);
                 autosave.setRounding(ModSettings.Rounding.EXACT);
                 call(controller, "updateVisibility");
-                press(controller, "copyRulerDistance");
+                call(controller, "copyRulerDistance");
                 require("1.41".equals(keyboard.copied), "Exact distance is wrong: " + keyboard.copied);
             } finally {
                 autosave.setRounding(rounding);
@@ -116,7 +96,9 @@ final class ToolChecks {
             clickMap(controller, 400, 200, 0);
             clickMap(controller, 460, 210, InputConstants.MOD_SHIFT);
             require(new GridPoint(140, 20).equals(get(ruler(controller), "pointB")), "Shift did not align B with A");
-            require(call(controller, "rulerOtherDimensionText") == null, "An unknown dimension got a Nether distance");
+            call(controller, "updateVisibility");
+            SelectionTip tip = (SelectionTip) get(controller, "selectionTip");
+            require(tip.rowRect("tip_nether") == null, "An unknown dimension got a Nether distance");
             set(
                     controller,
                     "context",
@@ -128,7 +110,8 @@ final class ToolChecks {
                                             net.minecraft.resources.Identifier.parse("minecraft:dimension")),
                                     net.minecraft.resources.Identifier.parse("minecraft:overworld")),
                             context.subworld()));
-            require(call(controller, "rulerOtherDimensionText") != null, "The Overworld has no Nether distance");
+            call(controller, "updateVisibility");
+            require(tip.rowRect("tip_nether") != null, "The Overworld has no Nether distance");
             set(controller, "context", context);
             // The measurement is drawn above saved area names.
             RecordingGraphics graphics = (RecordingGraphics) unsafe.allocateInstance(RecordingGraphics.class);
@@ -181,7 +164,7 @@ final class ToolChecks {
                 "PASS: ruler points, drag, Shift, copy rounding, Nether distance, Esc, tool exclusion, group area total");
     }
 
-    static void checkZoneSnap(
+    static void checkAreaSnap(
             GuiMap map, MapBridge bridge, Minecraft minecraft, Path directory, MapBridge.Context context)
             throws Exception {
         Object children = get(map, "children");
@@ -251,7 +234,7 @@ final class ToolChecks {
                     "The second corner did not stick from inside: " + cornerState.bounds());
 
             // Chunk mode keeps its own grid, a hidden area and the area being edited attract nothing.
-            ZoneSnap snap = (ZoneSnap) get(corners, "zoneSnap");
+            AreaSnap snap = (AreaSnap) get(corners, "areaSnap");
             MapBridge.Frame frame = (MapBridge.Frame) call(corners, "checkedFrame");
             require(snap.point(frame, 316, 230) != null, "Nothing to stick to");
             set(corners, "chunks", true);
@@ -286,30 +269,29 @@ final class ToolChecks {
             ExactSelectionController routes = toolOn(map, bridge, minecraft, directory, context, true, "routes");
             SavedAreaStore store = (SavedAreaStore) get(routes, "areaStore");
             press(routes, "rulerButton");
-            Button save = (Button) get(routes, "quickSave");
-            require(!save.visible, "A ruler with no line offers to save it");
+            require(!(boolean) call(routes, "canSave"), "A ruler with no line offers to save it");
             // Ctrl/Cmd + click goes on from B; the length adds up, the same point twice adds nothing.
-            mapClick(routes, 100, 300, left);
-            mapClick(routes, 160, 300, left);
+            mapClick(routes, 100, 280, left);
+            mapClick(routes, 160, 280, left);
             require((double) call(get(routes, "rulerTool"), "distance") == 60, "The ruler's first segment is wrong");
-            clickMap(routes, 160, 340, InputConstants.MOD_CONTROL);
-            clickMap(routes, 160, 340, InputConstants.MOD_CONTROL);
+            clickMap(routes, 160, 320, InputConstants.MOD_CONTROL);
+            clickMap(routes, 160, 320, InputConstants.MOD_CONTROL);
             require((double) call(get(routes, "rulerTool"), "distance") == 100, "The route's length is wrong");
             key(routes, InputConstants.KEY_BACKSPACE, 0);
             require(
                     (double) call(get(routes, "rulerTool"), "distance") == 60,
                     "Backspace did not take the last point back");
             // Cmd does the same on a Mac, where Minecraft turns Ctrl + left click into a right click.
-            clickMap(routes, 160, 340, InputConstants.MOD_SUPER);
+            clickMap(routes, 160, 320, InputConstants.MOD_SUPER);
             require((double) call(get(routes, "rulerTool"), "distance") == 100, "Cmd + click did not add a point");
             // Saving makes it an entry of the Areas list, and leaves the ruler on and empty.
             call(routes, "updateVisibility");
-            require(save.visible && save.active, "A finished line cannot be saved");
-            press(routes, "quickSave");
+            require((boolean) call(routes, "canSave"), "A finished line cannot be saved");
+            key(routes, InputConstants.KEY_RETURN, 0);
             require(
-                    window(routes).equals("AREA_NAME") && !((Button) get(routes, "newAreaOpacityButton")).visible,
+                    window(routes).equals("AREA_NAME") && dialogRect(routes)[3] % 90 == 88,
                     "The route's name window is wrong");
-            text(routes, 8).setValue("Road");
+            text(routes, 7).setValue("Road");
             press(routes, "modalApply");
             require(
                     window(routes).equals("NONE")
@@ -353,12 +335,12 @@ final class ToolChecks {
             require(
                     count[0] == 2 * 12,
                     "A route of two segments was drawn with " + count[0] + " vertices, closed or filled");
-            mapClick(routes, 130, 300, InputConstants.MOUSE_BUTTON_RIGHT);
+            mapClick(routes, 130, 280, InputConstants.MOUSE_BUTTON_RIGHT);
             require(
-                    (boolean) get(routes, "quickMenu")
-                            && ((Button) get(routes, "quickMenuHide")).visible
-                            && !((Button) get(routes, "quickMenuEdit")).visible
-                            && !((Button) get(routes, "quickMenuOpacity")).visible,
+                    routes.actionMenu.open
+                            && routes.actionMenu.menuHide.visible
+                            && !routes.actionMenu.menuBorders.active
+                            && !routes.actionMenu.menuPicture.active,
                     "The route's menu is wrong");
             key(routes, InputConstants.KEY_ESCAPE, 0);
             // In the Areas window it shows its length and cannot be edited or exported as a territory.
@@ -370,13 +352,13 @@ final class ToolChecks {
                     "A route offers to be edited or exported");
             call(routes, "cancelDialog");
             // A saved route's points stick like an area's, but not its open end to its start.
-            ZoneSnap snap = (ZoneSnap) get(routes, "zoneSnap");
+            AreaSnap snap = (AreaSnap) get(routes, "areaSnap");
             require(
-                    new GridPoint(-160, 160).equals(snap.point(frame, 160, 340)),
+                    new GridPoint(-160, 140).equals(snap.point(frame, 160, 320)),
                     "A route's point did not attract the pointer");
             // A route across a selection counts as inside it when a point is in there.
             require(
-                    road.geometry().overlaps(new RectangleGeometry(new SelectionBounds(-170, 110, -150, 130))),
+                    road.geometry().overlaps(new RectangleGeometry(new SelectionBounds(-170, 90, -150, 110))),
                     "A route's point in a shape did not count");
             require(
                     !road.geometry().overlaps(new RectangleGeometry(new SelectionBounds(0, 0, 10, 10))),
@@ -395,6 +377,8 @@ final class ToolChecks {
         Object children = get(map, "children");
         try {
             ExactSelectionController keys = toolOn(map, bridge, minecraft, directory, context, true, "keys");
+            // The game draws a frame before any key, which binds the areas to the map's world.
+            call(keys, "checkedFrame");
             key(keys, InputConstants.KEY_O, 0);
             require((boolean) get(polygon(keys), "mode"), "The Polygon key did not switch the tool on");
             key(keys, InputConstants.KEY_O, 0);
@@ -405,19 +389,52 @@ final class ToolChecks {
             key(keys, InputConstants.KEY_N, 0);
             require(
                     (boolean) get(keys, "chunks")
-                            && get(keys, "message").toString().contains("units_chunks"),
+                            && get(keys, "message").toString().contains("units_now_chunks"),
                     "The units key did not say the new units");
             key(keys, InputConstants.KEY_N, 0);
             key(keys, InputConstants.KEY_J, 0);
-            require(window(keys).equals("AREAS"), "The Areas key did not open the window");
+            require(window(keys).equals("SEARCH"), "The Search key did not open the search box");
             // A window or a text field keeps the keys.
             key(keys, InputConstants.KEY_R, 0);
             require(!(boolean) get(ruler(keys), "mode"), "A key acted behind a window");
-            call(keys, "cancelDialog");
-            set(keys, "compact", false);
-            call(keys, "layoutMainPanel");
+            SavedAreaStore store = (SavedAreaStore) get(keys, "areaStore");
+            SavedAreaStore.State saved = store.state();
+            var port = SavedAreaStore.create("Порт", new SelectionBounds(0, 0, 9, 9), 0x123456, 25, null);
+            store.replace(new SavedAreaStore.State(List.of(port), List.of(), true, true));
+            ((EditBox) get(keys, "searchField")).setValue("пор");
             call(keys, "updateVisibility");
-            map.setFocused(((EditBox[]) get(keys, "fields"))[0]);
+            key(keys, InputConstants.KEY_RETURN, 0);
+            require(
+                    window(keys).equals("AREAS") && ((Set<?>) get(keys, "selectedAreaIds")).equals(Set.of(port.id())),
+                    "Enter on a found area did not open the areas window at it");
+            call(keys, "cancelDialog");
+            call(keys, "updateVisibility");
+            press(keys, "searchButton");
+            ((EditBox) get(keys, "searchField")).setValue("пор");
+            call(keys, "updateVisibility");
+            SearchWindow search = (SearchWindow) get(keys, "searchWindow");
+            Rect found = search.choiceRect(0);
+            mapClick(keys, found.x() + 40, found.y() + 8, InputConstants.MOUSE_BUTTON_RIGHT);
+            ActionMenu menu = keys.actionMenu;
+            require(
+                    window(keys).equals("NONE") && port.id().equals(menu.namedArea()),
+                    "A right click on a found area did not open its menu");
+            key(keys, InputConstants.KEY_ESCAPE, 0);
+            require(!menu.open, "Esc did not close the menu of a found area");
+            press(keys, "searchButton");
+            ((EditBox) get(keys, "searchField")).setValue("4 4");
+            call(keys, "updateVisibility");
+            List<?> choices = (List<?>) get(keys, "searchChoices");
+            require(
+                    choices.stream().anyMatch(choice -> choice.toString().contains("search_go"))
+                            && choices.stream()
+                                    .anyMatch(choice -> choice.toString().contains("Порт")),
+                    "Coordinates did not offer to go there and name the area there: " + choices);
+            press(keys, "searchButton");
+            require(window(keys).equals("NONE"), "The search slot did not close its box");
+            store.replace(saved);
+            call(keys, "updateVisibility");
+            map.setFocused(((EditBox[]) get(keys, "dialogFields"))[0]);
             key(keys, InputConstants.KEY_O, 0);
             require(!(boolean) get(polygon(keys), "mode"), "A key acted while typing");
             // An unavailable action stays unavailable from its key: a held contour blocks the ruler.

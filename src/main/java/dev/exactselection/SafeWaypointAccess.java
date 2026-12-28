@@ -5,6 +5,7 @@ import static dev.exactselection.ModLog.LOG;
 import java.io.IOException;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 /**
  * Keeps an unsupported Xaero's Minimap version from crashing the game: the bridge links against Minimap internals,
@@ -13,7 +14,7 @@ import java.util.function.Supplier;
  */
 final class SafeWaypointAccess implements WaypointAccess {
     private final WaypointAccess delegate;
-    private boolean broken;
+    private boolean broken, marksBroken;
 
     private SafeWaypointAccess(WaypointAccess delegate) {
         this.delegate = delegate;
@@ -41,6 +42,19 @@ final class SafeWaypointAccess implements WaypointAccess {
             broken = true;
             log(error);
             return fallback;
+        }
+    }
+
+    /** The list is partly the World Map's: failing to read it must not cost the Minimap's other features. */
+    @Override
+    public Marks marks(double scale) {
+        if (broken || marksBroken) return Marks.NONE;
+        try {
+            return delegate.marks(scale);
+        } catch (LinkageError error) {
+            marksBroken = true;
+            LOG.warn("This Xaero version is not supported; pictures are taken without waypoints", error);
+            return Marks.NONE;
         }
     }
 
@@ -88,6 +102,11 @@ final class SafeWaypointAccess implements WaypointAccess {
     @Override
     public int colorRgb(int index) {
         return query(() -> delegate.colorRgb(index), 0xFFFFFF);
+    }
+
+    @Override
+    public Component colorName(int index) {
+        return query(() -> delegate.colorName(index), Component.literal(Integer.toString(index + 1)));
     }
 
     @Override

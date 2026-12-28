@@ -10,11 +10,8 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.geom.Area;
 import java.awt.geom.Path2D;
-import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -63,13 +60,22 @@ public final class AreaExportService {
         }
     }
     /**
-     * What the export window chose: target folder and file name, Xaero's night lighting, image pixels per block,
-     * saved-area overlays and labels, and the game's pixel font (null draws labels with a plain system font).
+     * What the export window chose: target folder and file name, Xaero's map brightness, image pixels per block,
+     * the saved areas with their names and fill, the game's pixel font (null draws names with a plain system font)
+     * the map's own zoom in interface pixels per block, which sizes and places them as on screen, and the waypoint
+     * marks (null: none).
      */
     public record Options(
-            Path folder, String fileName, boolean night, int scale, boolean labels, boolean areas, PixelFont font) {}
-
-    private record VisibleOverlay(SavedAreaStore.Area area, Area visibleShape) {}
+            Path folder,
+            String fileName,
+            float brightness,
+            int scale,
+            boolean labels,
+            boolean areas,
+            boolean fill,
+            PixelFont font,
+            double guiPerBlock,
+            WaypointPainter waypoints) {}
 
     public static final long MAX_PIXELS = 8_000_000L;
     /** Upper bound for the scaled output image, which is held in memory as 4 bytes per pixel. */
@@ -209,7 +215,7 @@ public final class AreaExportService {
             selection.setEnd(Math.toIntExact(maxChunkX), Math.toIntExact(maxChunkZ));
             PNGExportResult nativeResult;
             try (AreaExportConfigOverride.Scope ignored = AreaExportConfigOverride.begin(
-                    new AreaExportConfigOverride.Values(false, 0, false, options.night()))) {
+                    new AreaExportConfigOverride.Values(false, 0, false, options.brightness()))) {
                 nativeResult = mapExporter.export(
                         processor,
                         processor.worldBiomeRegistry,
@@ -287,9 +293,7 @@ public final class AreaExportService {
                     job.territory(),
                     job.options().areas() ? job.overlays() : List.of(),
                     job.groups(),
-                    job.options().scale(),
-                    job.options().labels(),
-                    job.options().font());
+                    job.options());
             if (!ImageIO.write(output, "png", tempFinal.toFile())) throw new IOException("PNG writer is unavailable");
             try {
                 Files.move(tempFinal, finalPath, StandardCopyOption.ATOMIC_MOVE);
@@ -326,7 +330,8 @@ public final class AreaExportService {
 
     /**
      * Draws the map like the in-game World Map: Xaero's pixels enlarged without smoothing, then each visible area
-     * as a translucent fill with a thin outline, then names in the area's color on a dark backing, above all fills.
+     * with its outline, then the names, above all fills, and the waypoints over everything. Lines, letters and plates
+     * are as large against the map as they are on screen.
      */
     private static BufferedImage compose(
             BufferedImage raw,
@@ -337,9 +342,10 @@ public final class AreaExportService {
             AreaGeometry territory,
             List<SavedAreaStore.Area> areas,
             List<Group> groups,
-            int scale,
-            boolean labels,
-            PixelFont font) {
+            Options options) {
+        int scale = options.scale();
+        // Image pixels in one interface pixel: whole, so that letters and lines stay sharp.
+        int unit = (int) Math.max(1, Math.round(scale / options.guiPerBlock()));
         BufferedImage image = new BufferedImage(width * scale, height * scale, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
         try {
@@ -355,33 +361,39 @@ public final class AreaExportService {
             graphics.clip(clip);
             graphics.drawImage(
                     raw, -cropX * scale, -cropZ * scale, raw.getWidth() * scale, raw.getHeight() * scale, null);
-            List<VisibleOverlay> visibleOverlays = new ArrayList<>();
-            Area territoryShape = new Area(clip);
-            float outline = Math.max(1, scale / 2);
+            List<SavedAreaStore.Area> named = new ArrayList<>();
             for (SavedAreaStore.Area area : areas) {
                 if (!area.visible() || !groupVisibility.getOrDefault(area.groupId(), true)) continue;
                 AreaGeometry geometry = area.geometry();
                 if (!geometry.bounds().intersectsPositiveArea(territory.bounds())) continue;
+                named.add(area);
                 Path2D.Double areaPath = path(geometry, originX, originZ, scale);
                 graphics.setColor(new Color(area.color() & 0xFFFFFF));
-                graphics.setStroke(new BasicStroke(outline, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
-                if (!geometry.closed()) {
-                    // A route is only its line, and has no inside for a name to fit in.
-                    graphics.draw(areaPath);
-                    continue;
+                graphics.setStroke(new BasicStroke(unit, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
+                // A route is only its line.
+                if (geometry.closed() && options.fill()) {
+                    graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, area.opacity() / 100.0f));
+                    graphics.fill(areaPath);
+                    graphics.setComposite(AlphaComposite.SrcOver);
                 }
-                Area visibleShape = new Area(areaPath);
-                visibleShape.intersect(territoryShape);
-                if (visibleShape.isEmpty()) continue;
-                graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, area.opacity() / 100.0f));
-                graphics.fill(areaPath);
-                graphics.setComposite(AlphaComposite.SrcOver);
                 graphics.draw(areaPath);
-                visibleOverlays.add(new VisibleOverlay(area, visibleShape));
             }
-            if (labels) {
-                int textScale = Math.max(1, scale / 2);
-                for (VisibleOverlay overlay : visibleOverlays) drawAreaLabel(graphics, overlay, font, textScale);
+            if (options.labels()) {
+                // A name near the edge of a polygon may reach past it, like one on the map.
+                graphics.setClip(null);
+                for (SavedAreaStore.Area area : named) {
+                    MapOverlays.ScreenPoint at =
+                            LabelAnchor.inPicture(territory, area.geometry(), options.guiPerBlock());
+                    if (at == null) continue;
+                    double pixels = scale / options.guiPerBlock();
+                    drawAreaLabel(graphics, image, area, at.x() * pixels, at.y() * pixels, options.font(), unit);
+                }
+            }
+            if (options.waypoints() != null) {
+                // A rectangle's picture is cut at its edge alone; a contour cuts a mark as it cuts the map.
+                graphics.setClip(territory instanceof RectangleGeometry ? null : clip);
+                options.waypoints()
+                        .paint(graphics, originX, originZ, scale, unit, options.brightness(), options.font());
             }
         } finally {
             graphics.dispose();
@@ -390,71 +402,43 @@ public final class AreaExportService {
     }
 
     /**
-     * The in-game map label: the name in the area's color with Minecraft's drop shadow on a dark backing, centred
-     * near the top of the area's visible part and only where the whole backing fits inside it.
+     * The in-game map label around a point: the name in the area's color with Minecraft's drop shadow on a dark
+     * plate, moved as far as it takes to lie inside the picture.
      */
-    private static void drawAreaLabel(Graphics2D graphics, VisibleOverlay overlay, PixelFont font, int scale) {
-        String name = overlay.area().name();
+    private static void drawAreaLabel(
+            Graphics2D graphics,
+            BufferedImage image,
+            SavedAreaStore.Area area,
+            double x,
+            double y,
+            PixelFont font,
+            int unit) {
+        String name = area.name();
         boolean pixel = font != null && font.supports(name);
-        Font fallback = new Font(Font.SANS_SERIF, Font.PLAIN, 8 * scale);
+        Font fallback = new Font(Font.SANS_SERIF, Font.PLAIN, 8 * unit);
+        // The game counts the gap after the last letter in a name's width.
         int textWidth = pixel
-                ? font.width(name) * scale
+                ? (font.width(name) + 1) * unit
                 : graphics.getFontMetrics(fallback).stringWidth(name);
-        int boxWidth = textWidth + 4 * scale, boxHeight = (PixelFont.LINE_HEIGHT + 2) * scale;
-        Rectangle2D visible = overlay.visibleShape().getBounds2D();
-        // The in-game map labels an area once it is wider than 50 and taller than 14 GUI pixels on screen.
-        if (visible.getWidth() <= 50 * scale || visible.getHeight() <= 14 * scale) return;
-        double preferredX = visible.getCenterX() - boxWidth / 2.0, preferredY = visible.getMinY() + 3 * scale;
-        Rectangle best = null;
-        double bestDistance = Double.POSITIVE_INFINITY;
-        for (double y : samples(visible.getMinY(), visible.getMaxY() - boxHeight, preferredY))
-            for (double x : samples(visible.getMinX(), visible.getMaxX() - boxWidth, preferredX)) {
-                Rectangle box = new Rectangle((int) Math.round(x), (int) Math.round(y), boxWidth, boxHeight);
-                if (!overlay.visibleShape().contains(box)) continue;
-                double distance = (x - preferredX) * (x - preferredX) + (y - preferredY) * (y - preferredY);
-                if (distance < bestDistance) {
-                    bestDistance = distance;
-                    best = box;
-                }
-            }
-        if (best == null) {
-            // Like the in-game map: centred at the top of the area even when the name is wider than the area.
-            Rectangle image = graphics.getDeviceConfiguration().getBounds();
-            int x = (int) Math.round(Math.max(0, Math.min(image.width - boxWidth, preferredX)));
-            best = new Rectangle(x, (int) Math.round(preferredY), boxWidth, boxHeight);
-        }
-        graphics.setColor(new Color(0x10, 0x18, 0x20, 0xB0));
-        graphics.fillRect(best.x, best.y, best.width, best.height);
-        int color = readable(overlay.area().color());
+        int boxWidth = textWidth + 2 * Skin.LABEL_PAD * unit, boxHeight = Skin.LABEL_HEIGHT * unit;
+        int left = (int) Math.round(x) - boxWidth / 2, top = (int) Math.round(y) - Skin.LABEL_RISE * unit;
+        left = Math.max(0, Math.min(image.getWidth() - boxWidth, left));
+        top = Math.max(0, Math.min(image.getHeight() - boxHeight, top));
+        graphics.setColor(new Color(Skin.LABEL_PLATE, true));
+        graphics.fillRect(left, top, boxWidth, boxHeight);
+        int color = Skin.readable(area.color());
+        int textX = left + Skin.LABEL_PAD * unit, textY = top + Skin.LABEL_TEXT_TOP * unit;
         if (pixel) {
-            font.draw(graphics, name, best.x + 2 * scale, best.y + scale, scale, 0xFF000000 | color);
+            font.draw(graphics, name, textX, textY, unit, color);
         } else {
             graphics.setFont(fallback);
             graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
-            int baseline = best.y + scale + graphics.getFontMetrics().getAscent();
+            int baseline = textY + graphics.getFontMetrics().getAscent();
             graphics.setColor(new Color((color & 0xFCFCFC) >> 2));
-            graphics.drawString(name, best.x + 3 * scale, baseline + scale);
+            graphics.drawString(name, textX + unit, baseline + unit);
             graphics.setColor(new Color(color));
-            graphics.drawString(name, best.x + 2 * scale, baseline);
+            graphics.drawString(name, textX, baseline);
         }
-    }
-
-    /** Lifts very dark area colors so their names stay legible on the dark backing. */
-    private static int readable(int rgb) {
-        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
-        if (0.2126 * r + 0.7152 * g + 0.0722 * b >= 90) return rgb & 0xFFFFFF;
-        return (r + 255) / 2 << 16 | (g + 255) / 2 << 8 | (b + 255) / 2;
-    }
-
-    private static List<Double> samples(double minimum, double maximum, double preferred) {
-        if (maximum < minimum) return List.of();
-        List<Double> values = new ArrayList<>(10);
-        values.add(Math.max(minimum, Math.min(maximum, preferred)));
-        if (maximum > minimum) for (int i = 0; i <= 8; i++) values.add(minimum + (maximum - minimum) * i / 8.0);
-        return values.stream()
-                .distinct()
-                .sorted(Comparator.comparingDouble(value -> Math.abs(value - preferred)))
-                .toList();
     }
 
     private static Path2D.Double path(AreaGeometry geometry, long originX, long originZ, int scale) {

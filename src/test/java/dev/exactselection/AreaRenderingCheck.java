@@ -3,12 +3,23 @@ package dev.exactselection;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.world.phys.Vec3;
 import xaero.hud.minimap.element.render.over.MinimapElementOverMapRendererHandler;
 
 public final class AreaRenderingCheck {
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    private static double luminance(int rgb) {
+        double[] weights = {0.2126, 0.7152, 0.0722};
+        double sum = 0;
+        for (int i = 0; i < 3; i++) {
+            double s = (rgb >> (16 - 8 * i) & 0xFF) / 255.0;
+            sum += weights[i] * (s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4));
+        }
+        return sum;
     }
 
     public static void main(String[] args) {
@@ -72,6 +83,22 @@ public final class AreaRenderingCheck {
         require(clipped.size() >= 32, "Clipping removed an area enclosing the whole minimap");
         for (var point : clipped)
             require(Math.hypot(point.x(), point.y()) <= 50.0, "Area fill escaped the circular minimap mask");
+        // A side a million units long is cut into dashes only where it is on screen: 41 of them across 400 units, a
+        // quad of four vertices and two fading edges each.
+        GeometryScreenRenderer.Batch dashes = new GeometryScreenRenderer.Batch(new org.joml.Matrix3x2f(), 400, 300);
+        dashes.dashed(new ScreenGeometry.Point(-500000, 100), new ScreenGeometry.Point(500000, 100), 0.5, 6, 4, 0, -1);
+        GuiRenderState drawn = new GuiRenderState();
+        dashes.submit(drawn);
+        int[] vertices = {0};
+        drawn.forEachElement(
+                element -> vertices[0] += ((GeometryScreenRenderer.GeometryState) element).count(),
+                GuiRenderState.TraverseRange.ALL);
+        require(vertices[0] > 0 && vertices[0] <= 41 * 12, "Dashes are cut off screen: " + vertices[0] + " vertices");
+        for (int color : AreaPalette.COLORS) {
+            int light = Skin.readable(color);
+            require(light >>> 24 == 255 && luminance(light) >= 0.45, "Unreadable label for " + color);
+            require(luminance(color) < 0.45 || (light & 0xFFFFFF) == color, "A light color was changed: " + color);
+        }
         System.out.println("PASS: non-culling area pipeline, native Xaero projection, and minimap clipping");
     }
 }

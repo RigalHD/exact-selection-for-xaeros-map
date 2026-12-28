@@ -1,10 +1,8 @@
 package dev.exactselection;
 
-import static dev.exactselection.ModLog.LOG;
-import static dev.exactselection.Theme.ACCENT;
-
 import dev.exactselection.ExactSelectionController.Dialog;
 import dev.exactselection.ExactSelectionController.DialogField;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
@@ -14,81 +12,156 @@ import net.minecraft.network.chat.Component;
  * describes itself in a {@link Window}; {@link #window()} is the one place that lists them.
  */
 final class Windows extends UiPart {
+    /** A docked window's place: at the left edge, right of the tool's switch. */
+    static final int DOCKED_X = 26, DOCKED_WIDTH = 234;
+
+    /** The height of a docked window's title row, which drags it. */
+    private static final int TITLE_ROW = 24;
+
+    /** The cross at the right of a docked window's title. */
+    SkinButton close;
+
+    /** The window held by its title: where it stood and where the pointer took it; null while none is held. */
+    private Rect held;
+
+    private Dialog heldDialog;
+    private double heldX, heldY;
+    private boolean moved;
+
     Windows(ExactSelectionController ui) {
         super(ui);
     }
 
     void openDialog(Dialog next) {
-        if (ui.dirty || !ui.polygonTool.draft.isEmpty() || ui.holding() || ui.waypointsWindow.pending != null) return;
+        if (!ui.polygonTool.draft.isEmpty() || ui.holding() || ui.waypointsWindow.pending != null) return;
         ui.polygonTool.forgetDraftHistory();
+        dropTitle();
         ui.dialog = next;
-        if (next == Dialog.SIZE) {
-            SelectionBounds b = ui.state.bounds();
-            ui.setDialogValue(DialogField.WIDTH, b == null ? "1" : Long.toString(b.width()));
-            ui.setDialogValue(DialogField.LENGTH, b == null ? "1" : Long.toString(b.length()));
-        } else if (next == Dialog.MOVE) {
-            ui.setDialogValue(DialogField.OFFSET_X, "0");
-            ui.setDialogValue(DialogField.OFFSET_Z, "0");
-        } else if (next == Dialog.CENTER) {
-            ui.setDialogValue(
-                    DialogField.CENTER_NAME, ui.tr("center_waypoint_default").getString());
-        } else if (next == Dialog.AREAS) {
-            ui.areasWindow.resetForOpening();
-        }
-        if (next == Dialog.SIZE)
-            ui.selectionDialogs.anchorButton.setMessage(
-                    ui.tr(ui.selectionDialogs.sizeFromCenter ? "anchor_center" : "anchor_lower_left"));
-        if (next == Dialog.MOVE)
-            ui.selectionDialogs.moveUnitsButton.setMessage(
-                    ui.tr(ui.selectionDialogs.moveInChunks ? "units_chunks" : "units_blocks"));
+        if (next == Dialog.AREAS) ui.areasWindow.resetForOpening();
+        else if (next == Dialog.EXACT) ui.exactNumbers.reset();
+        else if (next == Dialog.SETTINGS) ui.settingsWindow.reset();
+        else if (next == Dialog.BRUSH) ui.brushTool.reset();
         ui.focus(null);
     }
 
     /** The open window, or null when none is open. */
     Window window() {
         return switch (ui.dialog) {
-            case SIZE -> ui.selectionDialogs.sizeWindow;
+            case EXACT -> ui.exactNumbers.window;
             case AREAS -> ui.areasWindow.window;
-            case MOVE -> ui.selectionDialogs.moveWindow;
-            case CENTER -> ui.selectionDialogs.centerWindow;
-            case GROUP_NAME -> ui.groupsWindow.nameWindow;
             case AREA_NAME -> ui.newAreaWindow.window;
-            case PICKER -> ui.colorWindows.pickerWindow;
-            case COLOR -> ui.colorWindows.colorWindow;
             case IMPORT -> ui.transferWindow.importWindow;
-            case ASSIGN_GROUP -> ui.groupsWindow.chooserWindow;
-            case GROUPS -> ui.groupsWindow.window;
+            case GROUP -> ui.groupsWindow.window;
             case WAYPOINTS -> ui.waypointsWindow.window;
             case EXPORT -> ui.mapExport.window;
+            case SETTINGS -> ui.settingsWindow.window;
+            case SEARCH -> ui.searchWindow.window;
+            case BRUSH -> ui.brushTool.window;
             case NONE -> null;
         };
     }
 
     void cancelDialog() {
-        if (ui.dialog == Dialog.AREAS && ui.areasWindow.areaDeleteConfirmation) {
-            ui.areasWindow.cancelAreaDelete();
-            ui.message = "";
-            ui.focus(null);
-            return;
-        }
-        if (ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupDeleteConfirmation) {
-            ui.groupsWindow.cancelGroupDelete();
-            ui.focus(null);
-            return;
-        }
         if (ui.dialog == Dialog.WAYPOINTS) ui.waypointsWindow.dropPending();
-        if (ui.dialog == Dialog.AREAS) ui.areaEdits.flushDraft();
+        ui.areaEdits.flushDraft();
+        dropTitle();
         Window open = window();
         ui.dialog = open == null ? Dialog.NONE : open.returnTo();
         ui.focus(null);
     }
 
-    /** Where the open window sits: centred, and never larger than the screen allows. */
+    /** Whether a window in the middle of the screen makes the map wait. */
+    boolean modal() {
+        Window open = window();
+        return open != null && open.mode() == Window.Mode.MODAL;
+    }
+
+    /**
+     * Where the open window sits, never larger than the screen allows: docked at the left edge or where the player
+     * left it, or else centred.
+     */
     Rect dialogRect() {
         Window open = window();
-        int width = Math.min(open == null ? 560 : open.width(), ui.screen.width - 20);
-        int height = open == null ? 0 : Math.min(open.height(), ui.screen.height - 16);
-        return new Rect((ui.screen.width - width) / 2, (ui.screen.height - height) / 2, width, height);
+        if (open.mode() == Window.Mode.DOCKED) {
+            // The hotbar stands beside a docked window or is hidden, so the window may reach the bottom.
+            int bottom = ui.screen.height - 4;
+            int width = Math.min(open.width(), ui.screen.width - DOCKED_X - 4);
+            int height = Math.min(open.height(), bottom - open.minTop());
+            int[] left = ui.uiState.places.get(ui.dialog.name());
+            int x = left == null ? DOCKED_X : Math.max(0, Math.min(left[0], ui.screen.width - width));
+            int y = Math.max(open.minTop(), Math.min(left == null ? open.top() : left[1], bottom - open.grownHeight()));
+            return new Rect(x, y, width, height);
+        }
+        int width = Math.min(open.width(), ui.screen.width - 20);
+        int height = Math.min(open.height(), ui.screen.height - 16);
+        // A window in the middle stands down from the screen's top, over the hotbar; one drawn on the map is centred.
+        int y = open.mode() == Window.Mode.MODAL
+                ? Math.max(4, Math.min(open.top(), ui.screen.height - height - 4))
+                : (ui.screen.height - height) / 2;
+        return new Rect((ui.screen.width - width) / 2, y, width, height);
+    }
+
+    /**
+     * A press on a docked window's title row, which then follows the pointer; a double press puts the window back.
+     */
+    boolean pressTitle(double x, double y, boolean twice) {
+        Window open = window();
+        if (open == null || open.mode() != Window.Mode.DOCKED) return false;
+        Rect r = dialogRect();
+        if (!r.contains(x, y) || y >= r.y() + TITLE_ROW) return false;
+        if (twice) {
+            if (ui.uiState.places.remove(ui.dialog.name()) != null) ui.uiState.save();
+            return true;
+        }
+        held = r;
+        heldDialog = ui.dialog;
+        heldX = x;
+        heldY = y;
+        moved = false;
+        ui.windowPressed = true;
+        return true;
+    }
+
+    /** Moves the held window after the pointer; false while none is held. */
+    boolean dragTitle(double x, double y) {
+        if (held == null || heldDialog != ui.dialog) return false;
+        if (!moved && Math.hypot(x - heldX, y - heldY) < ExactSelectionController.CLICK_SLOP) return true;
+        moved = true;
+        int[] at = {held.x() + (int) (x - heldX), held.y() + (int) (y - heldY)};
+        ui.uiState.places.put(ui.dialog.name(), at);
+        // What is kept is where the window could go.
+        Rect r = dialogRect();
+        at[0] = r.x();
+        at[1] = r.y();
+        return true;
+    }
+
+    /** Lets the held window go where the pointer is; false when none was held. */
+    boolean releaseTitle(double x, double y) {
+        boolean holding = dragTitle(x, y);
+        if (holding && moved) ui.uiState.save();
+        dropTitle();
+        return holding;
+    }
+
+    void dropTitle() {
+        held = null;
+    }
+
+    /**
+     * What the bottom of the screen keeps clear of: the docked window, or where it stood when it was taken, so that
+     * nothing moves under a window on its way; null without one.
+     */
+    Rect obstacle() {
+        Window open = window();
+        if (open == null || open.mode() != Window.Mode.DOCKED) return null;
+        return held != null && heldDialog == ui.dialog ? held : dialogRect();
+    }
+
+    /** Whether the open window takes the pointer there. */
+    boolean covers(double x, double y) {
+        Window open = window();
+        return open != null && open.covers(dialogRect(), x, y);
     }
 
     void layoutDialog() {
@@ -96,120 +169,57 @@ final class Windows extends UiPart {
         Rect r = dialogRect();
         // The bottom row of buttons, shared by every window.
         window().layout(r, r.y() + r.height() - 28);
+        ExactSelectionController.place(close, r.right() - 20, r.y() + 6, 14, 14);
     }
 
     /** The fields and buttons every window shares. */
     void createWindowWidgets() {
-        ui.confirm = ui.button("confirm", this::confirmDelete);
-        ui.cancel = ui.button("cancel", this::cancelDialog);
         for (DialogField kind : DialogField.values()) {
-            EditBox field = new EditBox(ui.mc.font, 0, 0, 100, 18, Component.empty());
+            EditBox field = new SkinField(ui.mc.font, Component.empty());
             field.setMaxLength(kind.maxLength);
             if (kind == DialogField.HEX) field.setHint(Component.literal("#RRGGBB"));
             ui.dialogFields[kind.ordinal()] = field;
             ui.widgets.add(field);
         }
-        ui.modalApply = ui.button("apply_short", this::applyDialog);
+        ui.modalApply = ui.button("button_save", () -> ui.newAreaWindow.saveArea());
+        ui.modalApply.kind = Skin.Kind.PRIMARY;
+        ui.modalApply.item = Item.EMERALD;
         ui.modalCancel = ui.button("cancel", this::cancelDialog);
-        ui.managementClose = ui.button("done", this::cancelDialog);
-        ui.managementUndo = ui.arrowButton("↶", ui::undo);
-        ui.managementRedo = ui.arrowButton("↷", ui::redo);
+        close = ui.add(new SkinButton(SkinButton.Look.PLAIN, null, ui.tr("close"), b -> cancelDialog()));
+        close.glyph = PixelIcons.CLOSE;
     }
 
     /** Makes the open window's widgets visible. */
     void showWindowWidgets() {
         Window open = window();
-        if (open != null) open.show();
+        if (open == null) return;
+        open.show();
+        ui.show(open.closeCross(), close);
     }
 
-    /** The shared buttons' labels and states for the open window. */
+    /** Whether the window of a new area or route can save it. */
     void updateWindowWidgets() {
-        if (ui.areasWindow.areaDeleteConfirmation && ui.dialog == Dialog.AREAS
-                || ui.groupsWindow.groupDeleteConfirmation && ui.dialog == Dialog.GROUPS) {
-            ui.confirm.setMessage(ui.tr(
-                    ui.groupsWindow.groupDeleteConfirmation
-                            ? "group_delete_confirm_button"
-                            : "area_delete_confirm_button"));
-            ui.cancel.setMessage(ui.tr("cancel"));
-            ui.confirm.active = (ui.groupsWindow.groupDeleteConfirmation
-                            ? ui.groupsWindow.selectedGroup() != null
-                            : !ui.areasWindow.selectedAreas().isEmpty())
-                    && !ui.loadFailed;
-        }
-        ui.selectionDialogs.centerCopy.active = ui.state.bounds() != null;
-        ui.selectionDialogs.centerCreate.active =
-                ui.state.phase() == SelectionState.Phase.SELECTED && ui.waypoints != null;
-        ui.managementUndo.active = ui.history.canUndo();
-        ui.managementRedo.active = ui.history.canRedo();
-        ui.managementClose.setMessage(ui.tr(
-                ui.dialog == Dialog.AREAS
-                                || ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupsReturnDialog == Dialog.NONE
-                        ? "back_to_map"
-                        : "back"));
-        ui.modalCancel.setMessage(ui.tr("cancel"));
-        ui.modalApply.setMessage(ui.tr(
-                ui.dialog == Dialog.AREA_NAME
-                        ? ui.newAreaWindow.routeToSave != null ? "route_create_button" : "area_create_button"
-                        : ui.dialog == Dialog.GROUP_NAME
-                                ? ui.groupsWindow.renamingGroup ? "save_name" : "group_create"
-                                : "apply_short"));
-        ui.modalApply.active = switch (ui.dialog) {
-            case AREA_NAME -> !ui.field(DialogField.NEW_AREA).getValue().trim().isEmpty() && !ui.loadFailed;
-            case GROUP_NAME ->
-                !ui.field(DialogField.GROUP_NAME).getValue().trim().isEmpty() && !ui.loadFailed;
-            default -> true;
-        };
-    }
-
-    void applyDialog() {
-        if (ui.dialog == Dialog.AREA_NAME) {
-            ui.newAreaWindow.saveArea();
-            return;
-        }
-        if (ui.dialog == Dialog.PICKER) {
-            ui.colorWindows.applyPicker();
-            return;
-        }
-        if (ui.dialog == Dialog.GROUP_NAME) {
-            if (ui.groupsWindow.renamingGroup) ui.groupsWindow.renameGroup();
-            else ui.groupsWindow.createGroup();
-            return;
-        }
-        try {
-            ui.selectionDialogs.applySizeOrMove();
-            ui.dialog = Dialog.NONE;
-            ui.focus(null);
-            ui.message = "";
-        } catch (IllegalArgumentException | ArithmeticException e) {
-            ui.say("invalid_dimensions");
-        } catch (Exception e) {
-            ui.say("invalid_dimensions");
-            LOG.error("Could not apply the size or move window", e);
-        }
+        ui.modalApply.active = !ui.field(DialogField.NEW_AREA).getValue().trim().isEmpty()
+                && !ui.loadFailed
+                && !ui.newAreaWindow.full();
     }
 
     void renderDialog(GuiGraphicsExtractor g) {
         Rect r = dialogRect();
         int x = r.x(), y = r.y(), w = r.width(), h = r.height();
         g.nextStratum();
-        g.fill(0, 0, ui.screen.width, ui.screen.height, 0xC0080D12);
-        g.fill(x, y, x + w, y + h, 0xFF141E29);
-        g.outline(x, y, w, h, Theme.BORDER);
         Window open = window();
-        if (open.titleOnLeft()) g.text(ui.mc.font, ui.tr(open.title()), x + 12, y + 12, ACCENT);
-        else g.centeredText(ui.mc.font, ui.tr(open.title()), x + w / 2, y + 10, ACCENT);
+        if (open.mode() == Window.Mode.ON_MAP) {
+            open.render(g, r);
+            return;
+        }
+        Skin.window(g, x, y, w, h);
+        // A window in the middle draws its own title; its map layer has already darkened what is behind it.
+        if (open.mode() == Window.Mode.DOCKED) {
+            Font font = ui.mc.font;
+            Component heading = open.heading() == null ? ui.tr(open.title()) : open.heading();
+            g.text(font, heading, x + 8, y + open.titleY(), Skin.TITLE, true);
+        }
         open.render(g, r);
-    }
-
-    private void confirmDelete() {
-        if (ui.dialog == Dialog.GROUPS && ui.groupsWindow.groupDeleteConfirmation) {
-            ui.groupsWindow.confirmGroupDelete();
-            return;
-        }
-        if (ui.dialog == Dialog.AREAS && ui.areasWindow.areaDeleteConfirmation) {
-            ui.areasWindow.confirmAreaDelete();
-            return;
-        }
-        if (ui.dialog == Dialog.WAYPOINTS) ui.waypointsWindow.confirmPointDelete();
     }
 }

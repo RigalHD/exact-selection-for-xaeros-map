@@ -1,6 +1,7 @@
 package dev.exactselection;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -22,6 +23,9 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import org.joml.Matrix3x2fStack;
 import xaero.map.MapProcessor;
 import xaero.map.gui.GuiMap;
@@ -61,6 +65,13 @@ final class UiHarness {
         @Override
         public StringSplitter getSplitter() {
             return widths;
+        }
+
+        @Override
+        public List<FormattedCharSequence> split(FormattedText text, int width) {
+            return widths.splitLines(text, width, Style.EMPTY).stream()
+                    .map(line -> FormattedCharSequence.forward(line.getString(), Style.EMPTY))
+                    .toList();
         }
     }
 
@@ -107,7 +118,8 @@ final class UiHarness {
 
         @Override
         public void fill(int x1, int y1, int x2, int y2, int color) {
-            if (color != 0xB0101820) events.add(new DrawEvent(null, stratum));
+            // A map label's own background is drawn with it and covers nothing else.
+            if (color != 0x8C0A0A0C && color != 0xD90A0A0C) events.add(new DrawEvent(null, stratum));
         }
 
         @Override
@@ -119,6 +131,38 @@ final class UiHarness {
         public void centeredText(Font font, Component text, int x, int y, int color) {
             events.add(new DrawEvent(text.getString(), stratum));
         }
+
+        @Override
+        public void text(Font font, String text, int x, int y, int color, boolean shadow) {
+            events.add(new DrawEvent(text, stratum));
+        }
+
+        @Override
+        public void text(Font font, Component text, int x, int y, int color, boolean shadow) {
+            events.add(new DrawEvent(text.getString(), stratum));
+        }
+
+        @Override
+        public void text(Font font, FormattedCharSequence text, int x, int y, int color, boolean shadow) {
+            StringBuilder line = new StringBuilder();
+            text.accept((index, style, point) -> {
+                line.appendCodePoint(point);
+                return true;
+            });
+            events.add(new DrawEvent(line.toString(), stratum));
+        }
+
+        /** Sprites need the game's atlas; the checks look only at what is drawn over what. */
+        @Override
+        public void blitSprite(RenderPipeline pipeline, Identifier sprite, int x, int y, int width, int height) {
+            events.add(new DrawEvent(null, stratum));
+        }
+
+        @Override
+        public void blitSprite(
+                RenderPipeline pipeline, Identifier sprite, int x, int y, int width, int height, int color) {
+            events.add(new DrawEvent(null, stratum));
+        }
     }
 
     /** The controller's parts; a member the checks ask of the controller may live in one of them. */
@@ -129,6 +173,8 @@ final class UiHarness {
                 if (!UiPart.class.isAssignableFrom(part.getType())) continue;
                 part.setAccessible(true);
                 holders.add(part.get(object));
+                // The settings window keeps the buttons it shares with Mod Menu's screen apart.
+                if (part.get(object) instanceof SettingsWindow settings) holders.add(settings.controls);
             }
         }
         return holders;
@@ -220,7 +266,14 @@ final class UiHarness {
     }
 
     static void press(ExactSelectionController controller, String name) throws Exception {
-        press(controller, (Button) get(controller, name), name);
+        if (dockedOpen(controller) && name.equals("managementClose")) {
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            controller.updateVisibility();
+        } else if (dockedOpen(controller) && (name.equals("managementUndo") || name.equals("managementRedo"))) {
+            int shift = name.equals("managementRedo") ? InputConstants.MOD_SHIFT : 0;
+            key(controller, InputConstants.KEY_Z, InputConstants.MOD_CONTROL | shift);
+            controller.updateVisibility();
+        } else press(controller, (Button) get(controller, name), name);
     }
 
     static void press(ExactSelectionController controller, Button button, String name) throws Exception {
@@ -235,6 +288,19 @@ final class UiHarness {
 
     static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    /** Types into a field of the exact numbers and presses Enter; the numbers stay open. */
+    static void exact(ExactSelectionController controller, ExactSelectionController.DialogField field, String value)
+            throws Exception {
+        if (!window(controller).equals("EXACT")) controller.exactNumbers.open(null);
+        controller.updateVisibility();
+        require(window(controller).equals("EXACT"), "The exact numbers did not open");
+        EditBox box = controller.field(field);
+        controller.screen.setFocused(box);
+        box.setValue(value);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        controller.updateVisibility();
     }
 
     static EditBox text(ExactSelectionController controller, int index) throws Exception {
@@ -253,16 +319,63 @@ final class UiHarness {
         return get(controller, "dialog").toString();
     }
 
-    static void row(ExactSelectionController controller, int index, boolean checkbox) throws Exception {
-        int[] rect = dialogRect(controller);
-        controller.mouseClicked(
-                new MouseButtonEvent(
-                        rect[0] + (checkbox ? 17 : 54),
-                        rect[1] + 54 + index * 20,
-                        new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)),
-                false);
+    static void row(ExactSelectionController controller, int index, boolean toggle) throws Exception {
+        clickRow(controller, index, toggle ? InputConstants.MOD_CONTROL : 0);
         // Separate clicks, whatever time passes here between them: never the two of a double click.
         set(controller, "lastRowId", null);
+    }
+
+    /** Opens a group's window by a right click on its tab. */
+    static void groupWindow(ExactSelectionController controller, String id) throws Exception {
+        controller.updateVisibility();
+        AreasWindow window = areas(controller);
+        Rect tab = window.tabRect(window.tabs().indexOf(id));
+        MouseButtonEvent event = new MouseButtonEvent(
+                tab.x() + 15, tab.y() + 12, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
+        controller.mouseClicked(event, false);
+        controller.mouseReleased(event);
+        controller.updateVisibility();
+        require(window(controller).equals("GROUP"), "The group's window did not open");
+    }
+
+    /** A right click on a dye of the card, which opens the popup with a color of one's own. */
+    static void ownColor(ExactSelectionController controller, int index) throws Exception {
+        controller.updateVisibility();
+        Rect window = (Rect) call(controller, "dialogRect");
+        Rect dye = ColorPick.dyeRect(window.x() + 8, areas(controller).dyesTop(window), index);
+        MouseButtonEvent event = new MouseButtonEvent(
+                dye.x() + 9, dye.y() + 9, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
+        controller.mouseClicked(event, false);
+        controller.mouseReleased(event);
+        controller.updateVisibility();
+        require(((ColorPick) get(controller, "colorPick")).isOpen(), "The own color popup did not open");
+    }
+
+    /** Drags the row of the area at {@code index} onto the tab of a group. */
+    static void dragToTab(ExactSelectionController controller, int index, String tab) throws Exception {
+        AreasWindow window = areas(controller);
+        controller.updateVisibility();
+        Rect row = window.rowRect(index), to = window.tabRect(window.tabs().indexOf(tab));
+        MouseButtonInfo button = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+        controller.mouseClicked(new MouseButtonEvent(row.x() + 40, row.y() + 9, button), false);
+        controller.mouseReleased(new MouseButtonEvent(to.x() + 15, to.y() + 12, button));
+        controller.updateVisibility();
+        set(controller, "lastRowId", null);
+    }
+
+    /** Unchecks every area of the Areas window: its button for several, a Ctrl click for one. */
+    static void unselect(ExactSelectionController controller) throws Exception {
+        AreasWindow window = areas(controller);
+        controller.updateVisibility();
+        if (window.selectedAreaIds.size() > 1) press(controller, "areaClearSelection");
+        else if (!window.selectedAreaIds.isEmpty()) {
+            List<?> shown = window.displayedAreas();
+            for (int i = 0; i < shown.size(); i++)
+                if (window.selectedAreaIds.contains(((SavedAreaStore.Area) shown.get(i)).id())) {
+                    row(controller, i, true);
+                    return;
+                }
+        }
     }
 
     /** Checks only {@code id} in the open Areas window, as a click on its row name would. */
@@ -279,15 +392,33 @@ final class UiHarness {
     /** Legacy flows expect immediate writes: autosave every property except the territory shape. */
     static void autosaveProperties(ExactSelectionController controller) throws Exception {
         ModSettings autosave = (ModSettings) get(controller, "autosave");
-        if (!autosave.enabled()) autosave.setEnabled(true);
-        if (autosave.includes(ModSettings.Field.GEOMETRY)) autosave.toggle(ModSettings.Field.GEOMETRY);
+        autosave.set(
+                true,
+                ModSettings.Field.NAME,
+                ModSettings.Field.GROUP,
+                ModSettings.Field.COLOR,
+                ModSettings.Field.OPACITY);
+        autosave.set(false, ModSettings.Field.GEOMETRY);
     }
 
     static void checkLayout(ExactSelectionController controller) throws Exception {
         call(controller, "layoutDialog");
         int[] rect = dialogRect(controller);
+        // The hotbar and the tool's switch stand outside the window, which only a docked one leaves shown.
+        Hotbar hotbar = (Hotbar) get(controller, "hotbar");
+        Rect bar = hotbar.bar;
         List<AbstractWidget> visible = ((List<?>) get(controller, "widgets"))
-                .stream().map(AbstractWidget.class::cast).filter(w -> w.visible).toList();
+                .stream()
+                        .map(AbstractWidget.class::cast)
+                        .filter(w -> w.visible && w != hotbar.toggle)
+                        // The tabs of the Areas window stand above it.
+                        .filter(w -> !(w instanceof SkinButton button && button.look == SkinButton.Look.TAB))
+                        .filter(w -> bar == null || !bar.contains(w.getX(), w.getY()))
+                        .toList();
+        if (bar != null)
+            require(
+                    !bar.overlaps(new Rect(rect[0], rect[1], rect[2], rect[3])),
+                    "The window lies over the hotbar: " + bar);
         for (AbstractWidget widget : visible) {
             require(
                     widget.getX() >= rect[0]
@@ -311,32 +442,53 @@ final class UiHarness {
         }
     }
 
+    /** The hotbar, the strip, the tooltip and the messages stay on the screen and clear of each other. */
     static void checkMainLayout(ExactSelectionController controller, GuiMap map) throws Exception {
-        int width = (Integer) get(controller, "panelWidth"), height = (Integer) get(controller, "panelHeight");
-        require(34 + width <= map.width && 26 + height <= map.height, "Main panel exceeds screen");
-        List<AbstractWidget> visible = ((List<?>) get(controller, "widgets"))
-                .stream()
-                        .map(AbstractWidget.class::cast)
-                        .filter(w -> w.visible && w != uncheckedGet(controller, "toggle"))
-                        .toList();
-        for (AbstractWidget widget : visible) {
+        controller.updateVisibility();
+        Hotbar hotbar = (Hotbar) get(controller, "hotbar");
+        SelectionTip tip = (SelectionTip) get(controller, "selectionTip");
+        Toasts toasts = (Toasts) get(controller, "toasts");
+        List<Rect> parts = new ArrayList<>();
+        for (Rect part : new Rect[] {hotbar.bar, hotbar.strip, tip.rect}) if (part != null) parts.add(part);
+        for (int i = 0; i < toasts.shown.size(); i++) parts.add(toasts.rect(i));
+        require(hotbar.bar != null, "No hotbar with the tool on");
+        for (Rect a : parts) {
             require(
-                    widget.getX() >= 34
-                            && widget.getY() >= 26
-                            && widget.getX() + widget.getWidth() <= 34 + width
-                            && widget.getY() + widget.getHeight() <= 26 + height,
-                    "Main widget outside panel: " + widget.getMessage().getString());
-            for (AbstractWidget other : visible) {
-                if (widget == other) continue;
+                    a.x() >= 0 && a.y() >= 0 && a.right() <= map.width && a.bottom() <= map.height,
+                    "Outside the screen " + map.width + "x" + map.height + ": " + a);
+            for (Rect b : parts)
                 require(
-                        widget.getX() >= other.getX() + other.getWidth()
-                                || widget.getX() + widget.getWidth() <= other.getX()
-                                || widget.getY() >= other.getY() + other.getHeight()
-                                || widget.getY() + widget.getHeight() <= other.getY(),
-                        "Main panel widgets overlap: " + widget.getMessage().getString() + " " + widget.getRectangle()
-                                + " / " + other.getMessage().getString() + " " + other.getRectangle());
-            }
+                        // A message lies over the tooltip for its few seconds on a small screen.
+                        a == b || a == tip.rect || b == tip.rect || !overlap(a, b),
+                        "Overlapping at " + map.width + ": " + a + " / " + b);
         }
+        if (tip.rect != null) require(!overlap(tip.rect, hotbar.bar), "The tooltip covers the hotbar at " + map.width);
+        for (SkinButton slot : hotbar.slots)
+            require(
+                    slot.visible
+                            && hotbar.bar.contains(slot.getX(), slot.getY())
+                            && hotbar.bar.contains(slot.getX() + 19, slot.getY() + 19),
+                    "A slot outside the hotbar: " + slot.getMessage().getString());
+    }
+
+    private static boolean overlap(Rect a, Rect b) {
+        return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
+    }
+
+    /** Clicks the tooltip's line with this label, as the user would. */
+    static void clickTip(ExactSelectionController controller, String key) throws Exception {
+        controller.updateVisibility();
+        Rect row = ((SelectionTip) get(controller, "selectionTip")).rowRect(key);
+        require(row != null, "The tooltip has no line " + key);
+        mapClick(controller, row.x() + row.width() / 2.0, row.y() + 5, InputConstants.MOUSE_BUTTON_LEFT);
+        controller.updateVisibility();
+    }
+
+    /** The newest message that offers to open a file; null when there is none. */
+    static Toasts.Toast fileToast(ExactSelectionController controller) throws Exception {
+        List<Toasts.Toast> shown = ((Toasts) get(controller, "toasts")).shown;
+        for (int i = shown.size() - 1; i >= 0; i--) if (shown.get(i).action != null) return shown.get(i);
+        return null;
     }
 
     static Object polygon(Object controller) throws Exception {
@@ -382,6 +534,8 @@ final class UiHarness {
             ExactSelectionController controller, SelectionBounds start, int fromX, int fromY, int toX, int toY) {
         SelectionState selection = (SelectionState) uncheckedGet(controller, "state");
         selection.set(start);
+        // The frame that draws the new selection also moves the tooltip beside it.
+        controller.updateVisibility();
         controller.mouseClicked(left(fromX, fromY, 0), false);
         controller.mouseReleased(left(toX, toY, 0));
         return selection.bounds();
@@ -460,19 +614,44 @@ final class UiHarness {
         return Enum.valueOf((Class) field(controller.getClass(), "dialog").getType(), name);
     }
 
-    /** A rectangle of the color picker for the window at {@code r}, as {x, y, width, height}. */
-    static int[] pickerRect(String name, int[] r) throws Exception {
-        Method method = declared(name, int.class, int.class, int.class, int.class);
-        method.setAccessible(true);
-        return array((Rect) method.invoke(null, r[0], r[1], r[2], r[3]));
-    }
-
     /** The Areas window's copy buttons in the order of {@code AreasWindow.AreaCopy}. */
     @SuppressWarnings("unchecked")
-    static Button[] areaCopies(Object controller) throws Exception {
-        return ((java.util.Map<?, Button>) get(controller, "areaCopies"))
-                .values()
-                .toArray(Button[]::new);
+    static AreasWindow areas(ExactSelectionController controller) throws Exception {
+        return (AreasWindow) get(controller, "areasWindow");
+    }
+
+    /** Opens the list of values the card's picture offers to copy. */
+    static List<String> copyChoices(ExactSelectionController controller) throws Exception {
+        controller.updateVisibility();
+        click(controller, areas(controller).shapeRect());
+        return ((Dropdown) get(controller, "dropdown"))
+                .choices().stream().map(c -> c.text().getString()).toList();
+    }
+
+    /** Copies one value of the card's picture by its choice's text. */
+    static void copyShape(ExactSelectionController controller, String key) throws Exception {
+        copyChoices(controller);
+        choose(controller, "exactselection." + key);
+    }
+
+    /** A click on the card's line of the area (0), the perimeter (1) or the overlap (2). */
+    static void clickMetric(ExactSelectionController controller, int index) throws Exception {
+        controller.updateVisibility();
+        click(controller, areas(controller).metricRect(index));
+    }
+
+    /** A click on the fill slider where it means {@code percent}. */
+    static void fill(ExactSelectionController controller, int percent) throws Exception {
+        controller.updateVisibility();
+        Rect track = areas(controller).sliderTrack((Rect) call(controller, "dialogRect"));
+        click(controller, track.x() + 4 + (track.width() - 8) * percent / 100.0, track.y() + 7, 0);
+    }
+
+    /** A click on the dye at {@code index} of the card's palette. */
+    static void dye(ExactSelectionController controller, int index) throws Exception {
+        controller.updateVisibility();
+        Rect window = (Rect) call(controller, "dialogRect");
+        click(controller, ColorPick.dyeRect(window.x() + 8, areas(controller).dyesTop(window), index));
     }
 
     /** The open window's rectangle as {x, y, width, height}. */
@@ -558,7 +737,7 @@ final class UiHarness {
     }
 
     static void drawContour(ExactSelectionController controller) throws Exception {
-        for (int[] point : new int[][] {{100, 300}, {160, 300}, {220, 320}, {200, 345}, {120, 345}})
+        for (int[] point : new int[][] {{100, 280}, {160, 280}, {220, 320}, {200, 345}, {120, 345}})
             mapClick(controller, point[0], point[1], InputConstants.MOUSE_BUTTON_LEFT);
         require(draft(controller).size() == 5, "The contour was not drawn");
     }
@@ -594,19 +773,47 @@ final class UiHarness {
         }
     }
 
-    static boolean exportTooltipSet(ExactSelectionController controller) throws Exception {
-        Object holder = field(AbstractWidget.class, "tooltip").get(get(controller, "openExportButton"));
-        return holder.getClass().getMethod("get").invoke(holder) != null;
+    /** A click on the row of the area at {@code index} of the list, as the Areas window places it. */
+    static void clickRow(ExactSelectionController controller, int index, int modifiers) throws Exception {
+        AreasWindow window = areas(controller);
+        // A low screen shows fewer rows: bring the wanted one into view, as the wheel would.
+        if (window.rowRect(index) == null && index < window.displayedAreas().size())
+            window.areaScroll =
+                    Math.max(0, Math.min(index, window.displayedAreas().size() - window.rows()));
+        Rect row = window.rowRect(index);
+        require(row != null, "No row " + index + " is shown");
+        click(controller, row.x() + 40, row.y() + 9, modifiers);
     }
 
-    static void clickRow(ExactSelectionController controller, int index, int modifiers) throws Exception {
-        int[] rect = dialogRect(controller);
-        controller.mouseClicked(
-                new MouseButtonEvent(
-                        rect[0] + 54,
-                        rect[1] + 54 + index * 20,
-                        new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers)),
-                false);
+    /** A left click that is let go at once. */
+    static void click(ExactSelectionController controller, double x, double y, int modifiers) throws Exception {
+        MouseButtonEvent event =
+                new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers));
+        controller.updateVisibility();
+        controller.mouseClicked(event, false);
+        controller.mouseReleased(event);
+        controller.updateVisibility();
+    }
+
+    static void click(ExactSelectionController controller, Rect place) throws Exception {
+        click(controller, place.x() + place.width() / 2.0, place.y() + place.height() / 2.0, 0);
+    }
+
+    /** Chooses the entry of the open drop-down whose text is {@code text}. */
+    static void choose(ExactSelectionController controller, String text) throws Exception {
+        Dropdown dropdown = (Dropdown) get(controller, "dropdown");
+        for (int i = 0; i < dropdown.choices().size(); i++)
+            if (dropdown.choices().get(i).text().getString().equals(text)) {
+                click(controller, dropdown.choiceRect(i));
+                return;
+            }
+        throw new AssertionError("No choice " + text + " in " + dropdown.choices());
+    }
+
+    /** Whether the Areas or a group's window is open: they have no close button, and their undo is the hotbar's. */
+    private static boolean dockedOpen(ExactSelectionController controller) throws Exception {
+        String dialog = get(controller, "dialog").toString();
+        return dialog.equals("AREAS") || dialog.equals("GROUP") || dialog.equals("IMPORT") || dialog.equals("SETTINGS");
     }
 
     static Set<String> checkedNames(ExactSelectionController controller, SavedAreaStore store) throws Exception {

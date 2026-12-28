@@ -2,10 +2,42 @@ package dev.exactselection;
 
 import java.io.IOException;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /** Optional Minimap integration stays out of the controller's class signatures. */
 public interface WaypointAccess {
     int COLOR_COUNT = 16;
+
+    /** A waypoint on the World Map's own list, at a point of the viewed map. */
+    record Mark(
+            double x,
+            double z,
+            int color,
+            String symbol,
+            boolean death,
+            boolean global,
+            boolean temporary,
+            boolean disabled) {}
+
+    /**
+     * What the World Map draws now: its marks, whether they have pins, the size of a pin's pixel in interface pixels
+     * and Xaero's own waypoint size setting.
+     */
+    record Marks(List<Mark> list, boolean backgrounds, double size, double setting) {
+        static final Marks NONE = new Marks(List.of(), false, 1, 1);
+    }
+
+    /** The marks of the map drawn at {@code scale} screen pixels per block. */
+    default Marks marks(double scale) {
+        return Marks.NONE;
+    }
+
+    /** Xaero's rules for which of its waypoints the map draws at a zoom. */
+    static boolean drawn(Mark mark, boolean deathpoints, boolean disabledShown, double zoom, double localZoom) {
+        return (!mark.death() || deathpoints)
+                && (mark.global() || zoom >= localZoom)
+                && (!mark.disabled() || disabledShown);
+    }
 
     record Point(
             Object identity,
@@ -47,6 +79,34 @@ public interface WaypointAccess {
                     disabled,
                     editable,
                     newColor,
+                    symbol,
+                    visibility,
+                    initials,
+                    type,
+                    yaw,
+                    rotation,
+                    yIncluded,
+                    global,
+                    purpose,
+                    temporary,
+                    destination,
+                    serverWaypoint,
+                    createdAt,
+                    worldIdentity,
+                    setIdentity);
+        }
+
+        /** The same waypoint with Xaero's own switch that hides it on or off. */
+        public Point withDisabled(boolean hidden) {
+            return new Point(
+                    identity,
+                    x,
+                    y,
+                    z,
+                    name,
+                    hidden,
+                    editable,
+                    color,
                     symbol,
                     visibility,
                     initials,
@@ -120,6 +180,11 @@ public interface WaypointAccess {
     void edit(Snapshot snapshot, List<Point> from, List<Point> to) throws IOException;
 
     int colorRgb(int index);
+
+    /** Xaero's name of the color; its number where this Minimap gives none. */
+    default Component colorName(int index) {
+        return Component.literal(Integer.toString(index + 1));
+    }
 
     Snapshot captureSet(Snapshot snapshot);
 

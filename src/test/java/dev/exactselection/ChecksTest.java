@@ -15,6 +15,19 @@ class ChecksTest {
     }
 
     @Test
+    void faster() throws Exception {
+        SpeedChecks.checkClipping();
+        SpeedChecks.checkHitRuns();
+        SpeedChecks.checkPolygons();
+        SpeedChecks.checkFillPasses();
+    }
+
+    @Test
+    void brush() {
+        BrushChecks.main(new String[0]);
+    }
+
+    @Test
     void exportFinish() throws Exception {
         ExportFinishCheck.main(new String[0]);
     }

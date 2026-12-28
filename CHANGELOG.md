@@ -1,5 +1,68 @@
 # Changelog
 
+## 2.0.0
+
+A new interface, built from the game's own inventory parts. One release for every supported Minecraft version:
+
+| Minecraft | Java | Fabric Loader | Fabric API | Xaero's World Map | Xaero's Minimap (optional) |
+| --- | --- | --- | --- | --- | --- |
+| 26.3 | 25 | 0.19.5+ | 0.167.0+ | 1.46.2 – 1.47.x | 26.5.1+ |
+| 26.2 | 25 | 0.19.5+ | 0.161.0+ | 1.41.0 – 1.47.x | 26.1.0+ |
+| 26.1, 26.1.1, 26.1.2 | 25 | 0.19.5+ | 0.145.1+ | 1.40.14 – 1.47.x | 25.3.10+ |
+| 1.21.11 | 21 | 0.17.3+ | 0.139.4+ | 1.40.4 – 1.47.x | 25.3.5+ |
+
+Before updating:
+
+- J now opens the new search box; the Areas window moved to 4.
+- A group's icon and its separate Minimap visibility are lost if the area file is written by 1.4 again.
+- Deleting no longer asks first; the message that follows offers Undo.
+- Without a settings file, everything but the borders of an edited area now saves at once.
+- An area can have 2048 vertices instead of 256. Version 1.4 cannot read a file that holds an area with more than 256, and says it is from a newer version.
+
+### Added
+
+- A tutorial for the first opening of the map, taken on your own map: the basics in five steps, then, if you like, the other tools and a sheet of hotkeys. Skippable, and started again from the settings or the search.
+- Magic brush (experimental), slot 0: one click takes the water, a whole hill from its side, or level ground up to a steep slope or water as a contour, with one slider for how much land to take. Trees and houses do not count as hills, a bridge does not lead to the other shore, and mapped places far from you work too. The contour goes along the edges of the blocks and does not stop at the edge of the screen. Edit points hands the contour to the contour tool.
+- The Areas window says what to do when there are no areas yet, offers to restore a file that cannot be read or to open its folder, and a full dimension says so before asking for a name, with the list and an export one click away.
+- Search: J or the ninth slot opens a box that finds areas, waypoints and actions by name, offers to go to typed coordinates, place a waypoint or a selection corner there and names the areas at that place, and with nothing typed shows the recent areas, the groups and a way to bring back everything hidden.
+
+### Changed
+
+- The World Map is drawn much faster on Vulkan (Minecraft 26.2 and 26.3): its tiles go to the graphics card together instead of one by one. On a map with hundreds of tiles in view this took it from about 100 to 490 FPS on 26.3.
+- The right-click menu is a list beside the pointer, for the selection and for a saved area, with the size or name in its title and the keys at its rows. A saved area's menu renames it, changes its group, paints it, moves it a layer and deletes it without leaving the map. A right click on an area in the search box takes the map there and opens the same menu.
+- J opens the search box instead of the Areas window; the window is on 4.
+- A new dark look built from the game's own inventory parts, starting with the map: the selection has a dashed gold border and labels with its sides, a contour being drawn looks like a lead, the ruler shows the length of every segment, and area names are written in the area's colour.
+- The panel beside the map gave way to a hotbar at the bottom (tools on the number keys 1–9 and 0, undo and redo, the frame on any block or on whole chunks, the magnet), a strip above it that says what the keys do now, and a tooltip with the numbers of the selection, the contour or the ruler in a corner of the map, out of the shape's way; click a line to copy it. Saving, exporting, importing and deleting are reported by messages at the top right, where an exported file can be opened and a deletion undone.
+- File exchange is now "Share areas" (7): all or the chosen areas go into a file, a button opens the folder for files you were sent, and they appear in the list by themselves. Each file says how many areas it holds and when it was written, or why it cannot be read. Before adding, the window shows the new areas on the map and can keep both of two areas with one name or replace yours (keeping its layer). The message offers Undo.
+- The Areas window is a chest at the left edge of the map: tabs for all areas, each group and the areas in no group; a list with each area's shape, size and an eye; a card for the chosen area with its group, the dyes, a fill slider, Borders, To PNG and Delete. Several areas show their totals (and, for two, the overlap) and are hidden, saved to a file or deleted together.
+- "Size and position" is one window beside the map, opened from the menu or by a double click on a size: width, length, both corners, arrows that move the frame by 1, 8 or 16, nine points that can stay in place while the size changes, and a waypoint in the center. The three separate windows are gone.
+- Naming a new area or route happens beside the map, which shows it in the chosen color and fill at once: the dyes, any color of your own and the fill slider are in the same window.
+- The waypoint window stands beside the map: all waypoints of the set or those inside the frame, and it says which of the two a search looks through; a search and filters by visibility and color, rows chosen with Ctrl and Shift, Xaero's sixteen colors as dyes, renaming (F2), hiding and deleting. The waypoints of the frame show as banners, the chosen ones larger.
+- The PNG export is a viewfinder on the map: the picture's frame and size, the choices beside it (M scale, T the light (as on the map now, day or night), O areas, L names, F the areas' fill, W waypoints), the file it writes and D for another folder. The map can be moved and zoomed meanwhile; Enter takes the picture, E opens the folder. The frame can be dragged by its corners, sides and middle: only the picture changes, and Cmd/Ctrl+Z brings the frame back.
+- A group has a window of its own at the left edge (its tab's Edit group button, or a double or right click on the tab): its name, one of twelve pictures for the tab, separate switches for the map and the Minimap, saving to a file and deletion, which can be undone. A new group is a draft in the same window until Save group writes it.
+- Settings have a window of their own behind the lever (8): lamps for what shows on the map, the Minimap and as names, lamps for what saves at once (name and group; color and fill; borders), three ways to round copied numbers with an example, and the four keys of the tool, rebound right there. The Mod Menu screen has the same choices of saving and rounding. Without a settings file, everything but the borders now saves at once.
+- Areas are chosen on the map beside the window too, and dragged onto a tab to change their group; dragging onto "+" puts them into a new group.
+- Deleting areas no longer asks first: the message that follows offers Undo.
+- A color of your own is picked by right-clicking a dye; the last four are remembered.
+- Buttons and text fields in every window have the new dark look.
+- Windows are dragged by their titles, remember where they were left and close with a cross.
+- Chunk and magnet switches say in words what they do, and sizes of a chunk frame are also given in chunks.
+
+### Fixed
+
+- Importing no longer makes a second group when a file writes a group's name in another case.
+- A number typed in "Size and position" is kept when you move to another field.
+- Saving from the magic brush returns to it, lily pads on a swamp count as water, and a map that did not load in time is said to be so rather than unexplored.
+- Large contours are lighter on the minimap, while they are dragged and in the brush.
+- A PNG picture now looks like the frame it was taken from: at night it is no longer lighter than the map, and names and outlines have the size and places they have on screen.
+- Names in PNG pictures work again on a server whose resource pack replaces the default font.
+- On Minecraft 26.1 taking a PNG picture could freeze the game for good.
+- Names of saved areas no longer cover the size of the selection and the marks of a contour being drawn.
+
+### Removed
+
+- The side panel with its compact and expanded views.
+
 ## 1.4.0.1+26.3
 
 The same as 1.4.0+26.3, re-released under a new version number; nothing changed.

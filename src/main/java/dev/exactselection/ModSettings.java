@@ -33,9 +33,10 @@ public final class ModSettings {
     }
 
     private final Path file;
-    private boolean enabled;
+    // Without a settings file everything but the borders saves at once.
+    private boolean enabled = true;
     private Rounding rounding = Rounding.DOWN;
-    private final EnumSet<Field> fields = EnumSet.allOf(Field.class);
+    private final EnumSet<Field> fields = EnumSet.of(Field.NAME, Field.GROUP, Field.COLOR, Field.OPACITY);
 
     private ModSettings(Path file) {
         this.file = file;
@@ -79,17 +80,20 @@ public final class ModSettings {
     public boolean enabled() {
         return enabled;
     }
-    /** Whether {@code field} is part of autosave, regardless of the main switch. */
-    public boolean includes(Field field) {
-        return fields.contains(field);
-    }
+
     /** Whether changes to {@code field} are written immediately. */
     public boolean covers(Field field) {
         return enabled && fields.contains(field);
     }
 
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
+    /** Makes changes to {@code wanted} save at once or wait for Save; with no field left, autosave is off. */
+    public void set(boolean on, Field... wanted) {
+        // While autosave is off no field counts, whatever the file lists.
+        if (!enabled) fields.clear();
+        for (Field field : wanted)
+            if (on) fields.add(field);
+            else fields.remove(field);
+        enabled = !fields.isEmpty();
         save();
     }
 
@@ -102,14 +106,13 @@ public final class ModSettings {
         save();
     }
 
-    /** Steps through down, up and exact. */
-    public void cycleRounding() {
-        setRounding(Rounding.values()[(rounding.ordinal() + 1) % Rounding.values().length]);
-    }
-
-    public void toggle(Field field) {
-        if (!fields.remove(field)) fields.add(field);
-        save();
+    /**
+     * Whole blocks for pasting; the small margin keeps a value computed a hair off an integer from gaining or losing a
+     * block.
+     */
+    String rounded(double value) {
+        return Long.toString(
+                rounding == Rounding.UP ? (long) Math.ceil(value - 1e-9) : (long) Math.floor(value + 1e-9));
     }
 
     private void save() {

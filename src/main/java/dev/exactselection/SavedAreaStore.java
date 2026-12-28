@@ -28,8 +28,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * Every change replaces the whole {@link State}; a file that cannot be read is never overwritten.
  */
 public final class SavedAreaStore {
-    /** The newest file schema this version reads and the one it writes. */
-    static final int SCHEMA = 3;
+    /** The newest file schema this version reads. */
+    static final int SCHEMA = 4;
+    /**
+     * The schema written while no shape has more vertices than versions before 2.0 read. With such a shape the newest
+     * one is written, and they say that the file is from a newer version instead of taking it for a broken one.
+     */
+    private static final int SCHEMA_BEFORE = 3, VERTICES_BEFORE = 256;
 
     /**
      * The file was written by a newer version of the mod: it is intact, so it is neither overwritten nor "restored".
@@ -135,7 +140,34 @@ public final class SavedAreaStore {
         }
     }
 
-    public record Group(String id, String name, boolean visible) {}
+    /**
+     * {@code icon}: the picture on the group's tab; {@code minimap}: whether the Minimap shows its areas. Files written
+     * before these existed have a chest and the same as {@code visible}.
+     */
+    public record Group(String id, String name, boolean visible, String icon, boolean minimap) {
+        static final String DEFAULT_ICON = "chest";
+        private static final Set<String> ICONS = Set.of(
+                "emerald",
+                "grass",
+                "piston",
+                "anvil",
+                DEFAULT_ICON,
+                "compass",
+                "feather",
+                "paint",
+                "clock",
+                "banner",
+                "map",
+                "book");
+
+        public Group {
+            if (icon == null || !ICONS.contains(icon)) icon = DEFAULT_ICON;
+        }
+
+        public Group(String id, String name, boolean visible) {
+            this(id, name, visible, DEFAULT_ICON, visible);
+        }
+    }
     /** {@code showNames}: names of saved areas on the World Map; files written before it existed show them. */
     public record State(
             List<Area> areas, List<Group> groups, boolean showOnMap, boolean showOnMinimap, boolean showNames) {
@@ -261,6 +293,11 @@ public final class SavedAreaStore {
         }
     }
 
+    /** The folder the area file lies in, where its backup is kept. */
+    Path folder() {
+        return file == null ? root : file.getParent();
+    }
+
     boolean canRestore() {
         return loadFailed && !newerFile && Files.exists(backup());
     }
@@ -337,7 +374,8 @@ public final class SavedAreaStore {
 
     static JsonObject encode(State state) {
         JsonObject root = new JsonObject();
-        root.addProperty("schema", SCHEMA);
+        boolean many = state.areas().stream().anyMatch(area -> area.vertices().size() > VERTICES_BEFORE);
+        root.addProperty("schema", many ? SCHEMA : SCHEMA_BEFORE);
         root.addProperty("showOnMap", state.showOnMap());
         root.addProperty("showOnMinimap", state.showOnMinimap());
         root.addProperty("showNames", state.showNames());
@@ -377,6 +415,9 @@ public final class SavedAreaStore {
             o.addProperty("id", g.id());
             o.addProperty("name", g.name());
             o.addProperty("visible", g.visible());
+            // Only what differs from the defaults, so a file without these choices reads as 1.4 wrote it.
+            if (!g.icon().equals(Group.DEFAULT_ICON)) o.addProperty("icon", g.icon());
+            if (g.minimap() != g.visible()) o.addProperty("minimap", g.minimap());
             groups.add(o);
         }
         root.add("areas", areas);
@@ -393,10 +434,13 @@ public final class SavedAreaStore {
         List<Group> groups = new ArrayList<>();
         for (JsonElement e : root.getAsJsonArray("groups")) {
             JsonObject o = e.getAsJsonObject();
+            boolean visible = !o.has("visible") || o.get("visible").getAsBoolean();
             groups.add(new Group(
                     o.get("id").getAsString(),
                     o.get("name").getAsString(),
-                    !o.has("visible") || o.get("visible").getAsBoolean()));
+                    visible,
+                    o.has("icon") ? o.get("icon").getAsString() : null,
+                    o.has("minimap") ? o.get("minimap").getAsBoolean() : visible));
         }
         State state = new State(
                 areas,

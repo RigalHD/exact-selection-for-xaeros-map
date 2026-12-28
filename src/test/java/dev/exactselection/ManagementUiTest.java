@@ -1,6 +1,8 @@
 package dev.exactselection;
 
 import static dev.exactselection.AreaChecks.*;
+import static dev.exactselection.AreaWindowChecks.checkAreaWindow;
+import static dev.exactselection.DockChecks.*;
 import static dev.exactselection.GestureChecks.*;
 import static dev.exactselection.PanelChecks.*;
 import static dev.exactselection.PolygonChecks.*;
@@ -20,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -139,6 +142,13 @@ class ManagementUiTest {
         set(controller, "context", context);
         set(controller, "historyContext", context);
         call(controller, "updateVisibility");
+    }
+
+    /** A scenario starts after the messages of the one before have gone, with the tooltip where it is now. */
+    @BeforeEach
+    void messagesGone() throws Exception {
+        ((Toasts) get(controller, "toasts")).shown.clear();
+        controller.updateVisibility();
     }
 
     @AfterAll
@@ -300,8 +310,8 @@ class ManagementUiTest {
 
     @Test
     @Order(26)
-    void zoneSnap() throws Exception {
-        checkZoneSnap(map, bridge, minecraft, directory, context);
+    void areaSnap() throws Exception {
+        checkAreaSnap(map, bridge, minecraft, directory, context);
     }
 
     @Test
@@ -326,5 +336,110 @@ class ManagementUiTest {
     @Order(30)
     void groups() throws Exception {
         checkGroups(controller, map, store, minimapStore, selection, directory, context);
+    }
+
+    @Test
+    @Order(31)
+    void dockedWindow() throws Exception {
+        checkDockedImport(controller, map);
+        checkMovedWindow(controller, map);
+        checkPlate(controller, map);
+        checkPlurals();
+    }
+
+    @Test
+    @Order(32)
+    void areaWindow() throws Exception {
+        checkAreaWindow(controller, store);
+    }
+
+    @Test
+    @Order(33)
+    void smallSearched() throws Exception {
+        FixChecks.checkSmallSearched(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(34)
+    void importFileRewritten() throws Exception {
+        FixChecks.checkImportFileRewritten(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(35)
+    void typedNumbers() throws Exception {
+        FixChecks.checkTypedNumbers(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(36)
+    void importedGroupCase() throws Exception {
+        FixChecks.checkImportedGroupCase();
+    }
+
+    @Test
+    @Order(37)
+    void brushSaves() throws Exception {
+        FixChecks.checkBrushSaves(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(38)
+    void brushNotLoaded() throws Exception {
+        FixChecks.checkBrushNotLoaded(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(39)
+    void brushState() throws Exception {
+        FixChecks.checkBrushState(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(40)
+    void lilyPads() throws Exception {
+        FixChecks.checkLilyPads();
+    }
+
+    @Test
+    @Order(41)
+    void dashes() throws Exception {
+        FixChecks.checkDashes(context);
+    }
+
+    @Test
+    @Order(42)
+    void tooLargeFile() throws Exception {
+        FixChecks.checkTooLargeFile(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(43)
+    void tutorialOffer() throws Exception {
+        TutorialChecks.checkOffer(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(44)
+    void tutorialSteps() throws Exception {
+        TutorialChecks.checkSteps(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(45)
+    void tutorialAgain() throws Exception {
+        TutorialChecks.checkAgain(map, bridge, minecraft, directory, context);
+    }
+
+    @Test
+    @Order(46)
+    void tutorialLeaving() throws Exception {
+        TutorialChecks.checkLeaving(map, bridge, minecraft, unsafe, directory, context);
+    }
+
+    @Test
+    @Order(47)
+    void photoFrame() throws Exception {
+        PhotoFrameChecks.checkDrag(map, bridge, minecraft, directory, context);
     }
 }

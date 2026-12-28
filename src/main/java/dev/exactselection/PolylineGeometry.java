@@ -7,7 +7,7 @@ public record PolylineGeometry(List<GridPoint> vertices) implements AreaGeometry
     public PolylineGeometry {
         vertices = List.copyOf(vertices);
         if (vertices.size() < 2 || vertices.size() > PolygonGeometry.MAX_VERTICES)
-            throw new IllegalArgumentException("A route needs 2 to 256 points");
+            throw new IllegalArgumentException("A route needs 2 to " + PolygonGeometry.MAX_VERTICES + " points");
         for (int i = 1; i < vertices.size(); i++)
             if (vertices.get(i).equals(vertices.get(i - 1)))
                 throw new IllegalArgumentException("A route repeats a point");

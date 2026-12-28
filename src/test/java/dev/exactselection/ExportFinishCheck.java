@@ -33,7 +33,8 @@ public final class ExportFinishCheck {
                 new RectangleGeometry(new SelectionBounds(0, 0, 15, 15)),
                 List.of(),
                 List.of(),
-                new AreaExportService.Options(root, "ExactSelection-" + id + ".png", false, 1, true, true, null));
+                new AreaExportService.Options(
+                        root, "ExactSelection-" + id + ".png", 1, 1, true, true, true, null, 1, null));
     }
 
     private static void checkHiddenAreas(Path root) throws IOException {
@@ -42,8 +43,8 @@ public final class ExportFinishCheck {
             AreaExportService.RawJob base = job(root, "areas-" + showAreas, 16);
             AreaGeometry territory =
                     new PolygonGeometry(List.of(new GridPoint(0, 0), new GridPoint(16, 0), new GridPoint(0, 16)));
-            var options =
-                    new AreaExportService.Options(root, "areas-" + showAreas + ".png", false, 1, true, showAreas, null);
+            var options = new AreaExportService.Options(
+                    root, "areas-" + showAreas + ".png", 1, 1, true, showAreas, true, null, 1, null);
             var export = new AreaExportService.RawJob(
                     base.jobDirectory(),
                     root,

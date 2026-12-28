@@ -14,46 +14,99 @@ import xaero.map.controls.ControlsRegister;
 
 /** Mouse and keyboard from Xaero's screen: each event goes to the window, panel or map tool it belongs to. */
 final class InputRouter extends UiPart {
+    private static final int[] SLOT_KEYS = {
+        InputConstants.KEY_1,
+        InputConstants.KEY_2,
+        InputConstants.KEY_3,
+        InputConstants.KEY_4,
+        InputConstants.KEY_5,
+        InputConstants.KEY_6,
+        InputConstants.KEY_7,
+        InputConstants.KEY_8,
+        InputConstants.KEY_9,
+        InputConstants.KEY_0
+    };
+
+    /** Set while the key that pressed a button is held: its character is not for a text field. */
+    private boolean swallowChar;
+
     InputRouter(ExactSelectionController ui) {
         super(ui);
+    }
+
+    /** A press on the open window: on one of its widgets, else on the window itself. */
+    private void clickWindow(MouseButtonEvent event, boolean twice) {
+        for (AbstractWidget widget : ui.widgets) {
+            if (widget.visible && widget.mouseClicked(event, twice)) {
+                // The click may have closed the widget's own window.
+                ui.updateVisibility();
+                if (widget.visible) ui.focus(widget);
+                return;
+            }
+        }
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            if (ui.windows.pressTitle(event.x(), event.y(), twice)) return;
+            ui.windowPressed = true;
+            ui.windows.window().click(event, ui.windows.dialogRect());
+        } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT)
+            ui.windows.window().rightClick(event, ui.windows.dialogRect());
+    }
+
+    /** A press while the color popup is open: in it, on its field, or beside it, which takes the color. */
+    private boolean clickColorPopup(MouseButtonEvent event, boolean twice) {
+        if (!ui.colorPick.isOpen()) return false;
+        EditBox code = ui.field(DialogField.HEX);
+        if (code.visible && code.mouseClicked(event, twice)) {
+            ui.focus(code);
+            return true;
+        }
+        ui.focus(null);
+        ui.windowPressed = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
+        ui.colorPick.click(event.x(), event.y(), event.button());
+        return true;
     }
 
     boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         ui.shiftDown = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
         ui.altDown = (event.modifiers() & InputConstants.MOD_ALT) != 0;
         ui.checkedFrame();
-        if (ui.dialog != Dialog.NONE) {
-            for (AbstractWidget widget : ui.widgets) {
-                if (widget.visible && widget.mouseClicked(event, twice)) {
-                    // The click may have closed the widget's own window.
-                    ui.updateVisibility();
-                    if (widget.visible) ui.focus(widget);
-                    return true;
-                }
-            }
-            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-                Rect r = ui.windows.dialogRect();
-                ui.windows.window().click(event, r);
-            }
+        boolean left = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
+        // Messages lie over everything, windows included.
+        if (ui.toasts.click(event.x(), event.y(), left)) return true;
+        // The tutorial's card works with the tool off too.
+        if (ui.tutorial.click(event.x(), event.y(), left)) return true;
+        if (ui.dropdown.click(event.x(), event.y(), left)) return true;
+        if (clickColorPopup(event, twice)) return true;
+        if (ui.windows.modal()) {
+            clickWindow(event, twice);
             return true;
         }
-        if (ui.selectionPanel.toggle.mouseClicked(event, twice)) return true;
+        if (ui.hotbar.toggle.mouseClicked(event, twice)) return true;
         if (!ui.enabled()) return false;
-        if (ui.rightClickMenu.quickMenu) {
-            for (Button item : ui.rightClickMenu.quickMenuButtons())
-                if (item.visible && item.mouseClicked(event, twice)) return true;
-            ui.rightClickMenu.closeMenu();
+        if (ui.actionMenu.open) {
+            ui.actionMenu.click(event);
             return true;
         }
-        if (ui.selectionPanel.overPanel(event.x(), event.y())) {
+        if (ui.overInterface(event.x(), event.y())) {
             ui.focus(null);
-            for (AbstractWidget widget : ui.widgets) {
-                if (widget != ui.selectionPanel.toggle && widget.visible && widget.mouseClicked(event, twice)) {
-                    ui.updateVisibility();
-                    if (ui.enabled() && ui.waypointsWindow.pending == null && widget.visible) ui.focus(widget);
-                    break;
+            // A slot keeps no focus: Enter must go on meaning what the strip says.
+            if (!ui.selectionTip.press(event.x(), event.y(), left, twice)) {
+                for (AbstractWidget widget : ui.widgets) {
+                    if (widget != ui.hotbar.toggle && widget.visible && widget.mouseClicked(event, twice)) break;
                 }
             }
+            return true;
+        }
+        if (ui.dialog != Dialog.NONE) {
+            // Beside a docked window the right button still moves the map; the left one starts nothing on it.
+            if (!ui.mapFree(event.x(), event.y())) clickWindow(event, twice);
+            else if (!left) ui.mapPointer.pressMap(event, twice);
+            else if (ui.dialog == Dialog.AREAS) ui.areasWindow.pickOnMap(event.x(), event.y(), event.modifiers());
+            else if (ui.dialog == Dialog.BRUSH) ui.brushTool.click(event.x(), event.y());
+            else if (ui.dialog == Dialog.EXPORT) ui.mapExport.grab(event.x(), event.y());
+            // The frame whose numbers are open can still be dragged.
+            else if (ui.dialog == Dialog.EXACT && ui.hitHandle(ui.checkedFrame(), event.x(), event.y()) != null)
+                ui.mapPointer.pressMap(event, twice);
             return true;
         }
         ui.focus(null);
@@ -62,19 +115,24 @@ final class InputRouter extends UiPart {
     }
 
     boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.dragging) {
-            ui.dragging = false;
-            // A right click that did not pan the map opens the quick actions of the selection or saved area under it.
-            if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) < 4
-                    && ui.enabled()
-                    && ui.rightClickMenu.openQuickMenu(ui.checkedFrame(), event.x(), event.y())) return true;
-        }
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
-                && ui.colorWindows.pickerDrag != ColorWindows.PickerDrag.NONE) {
-            ui.colorWindows.dragPicker(event.x(), event.y());
-            ui.colorWindows.endPickerDrag();
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.selectionTip.pressed) {
+            ui.selectionTip.release(event.x(), event.y());
             return true;
         }
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.windowPressed) {
+            ui.windowPressed = false;
+            ui.colorPick.release();
+            if (!ui.windows.releaseTitle(event.x(), event.y()) && ui.dialog != Dialog.NONE)
+                ui.windows.window().release(event.x(), event.y());
+        }
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && ui.dragging) {
+            ui.dragging = false;
+            // A right click that did not pan the map opens the menu of the selection or saved area under it.
+            if (Math.hypot(event.x() - ui.mapPointer.rightPressX, event.y() - ui.mapPointer.rightPressY) <= 4
+                    && ui.enabled()
+                    && ui.actionMenu.openAt(ui.checkedFrame(), event.x(), event.y())) return true;
+        }
+
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.waypointsWindow.scrollbarDragging) {
             ui.waypointsWindow.dragWaypointScrollbar(event.y());
             ui.waypointsWindow.endScrollbarDrag();
@@ -84,6 +142,8 @@ final class InputRouter extends UiPart {
             ui.rulerTool.releaseRuler(event);
             return true;
         }
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.mapExport.release(event.x(), event.y()))
+            return true;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.gesture instanceof MapGesture.Held held) {
             ui.mapPointer.releaseHeld(event, held);
             return true;
@@ -94,24 +154,23 @@ final class InputRouter extends UiPart {
     }
 
     boolean mouseScrolled(double x, double y, double vertical) {
+        // The map under the offer of the tutorial stays where it is.
+        if (ui.tutorial.offerShown()) return true;
         // Zooming moves the selection away from the menu, which stays where it opened.
-        ui.rightClickMenu.closeMenu();
+        ui.actionMenu.close();
         int step = vertical > 0 ? 1 : vertical < 0 ? -1 : 0;
-        if (ui.dialog != Dialog.NONE) {
-            scrollWindow(step);
+        if (ui.dropdown.isOpen()) {
+            ui.dropdown.scroll(step);
             return true;
         }
-        if (!ui.enabled() || !ui.selectionPanel.overPanel(x, y)) return false;
-        if (!ui.selectionPanel.compact && step != 0) {
-            ui.selectionPanel.panelScroll =
-                    scrolled(ui.selectionPanel.panelScroll, step * 20, ui.selectionPanel.maxPanelScroll(), 0);
-            ui.selectionPanel.layoutMainPanel();
+        if (ui.dialog != Dialog.NONE) {
+            // Beside a docked window the wheel zooms the map, which Xaero does with what is not taken here.
+            if (ui.mapFree(x, y)) return false;
+            if (!ui.overInterface(x, y)) ui.windows.window().scroll(step, ui.windows.dialogRect(), x, y);
+            return true;
         }
-        return true;
-    }
-
-    private void scrollWindow(int step) {
-        ui.windows.window().scroll(step, ui.windows.dialogRect().height());
+        // The wheel over the interface must not zoom the map under it.
+        return ui.overInterface(x, y);
     }
 
     /** A list's position after one wheel step, kept within its rows beyond the ones that fit. */
@@ -120,6 +179,7 @@ final class InputRouter extends UiPart {
     }
 
     void keyReleased(KeyEvent event) {
+        swallowChar = false;
         ui.shiftDown = event.key() != InputConstants.KEY_LSHIFT
                 && event.key() != InputConstants.KEY_RSHIFT
                 && (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
@@ -135,7 +195,15 @@ final class InputRouter extends UiPart {
         ui.altDown = event.key() == InputConstants.KEY_LALT
                 || event.key() == InputConstants.KEY_RALT
                 || (event.modifiers() & InputConstants.MOD_ALT) != 0;
+        // The offer of the tutorial is answered by Esc with the tool off too.
+        if (event.key() == InputConstants.KEY_ESCAPE && ui.tutorial.offerShown()) {
+            ui.tutorial.decline();
+            return true;
+        }
         if (!ui.enabled()) return false;
+        if (ui.dropdown.key(event.key()) || ui.colorPick.key(event.key())) return true;
+        if (ui.actionMenu.open && ui.actionMenu.key(event)) return true;
+        if (ui.dialog != Dialog.NONE && ui.windows.window().key(event)) return true;
         if (event.key() == InputConstants.KEY_ESCAPE) {
             escape();
             return true;
@@ -153,15 +221,24 @@ final class InputRouter extends UiPart {
             ui.polygonTool.removeLastPolygonPoint();
             return true;
         }
-        if (ui.polygonTool.mode && !ui.holding() && ui.dialog == Dialog.NONE && !editing && enter) {
-            ui.polygonTool.finishPolygon();
+        boolean onButton = ui.screen.getFocused() instanceof AbstractWidget focused && ui.widgets.contains(focused);
+        if (ui.dialog == Dialog.NONE && !onButton && enter) {
+            boolean closing = ui.polygonTool.mode
+                    && (!ui.polygonTool.draft.isEmpty() || ui.state.phase() != SelectionState.Phase.SELECTED);
+            if (closing) {
+                if (!ui.holding()) ui.polygonTool.finishPolygon();
+            } else if (ui.hotbar.canSave()) ui.hotbar.quickSave();
             return true;
         }
+        if (!ui.windows.modal() && !editing && pressSlot(event)) return true;
         // Other windows work on what they opened with; an undo would change it behind them.
         boolean undoable = ui.dialog == Dialog.NONE
                 || ui.dialog == Dialog.AREAS
-                || ui.dialog == Dialog.GROUPS
-                || ui.dialog == Dialog.WAYPOINTS;
+                || ui.dialog == Dialog.GROUP
+                || ui.dialog == Dialog.SETTINGS
+                || ui.dialog == Dialog.WAYPOINTS
+                || ui.dialog == Dialog.EXACT
+                || ui.dialog == Dialog.BRUSH;
         if (!editing
                 && undoable
                 && (event.modifiers() & (InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER)) != 0) {
@@ -183,19 +260,14 @@ final class InputRouter extends UiPart {
         if (!editing && ui.dialog == Dialog.NONE) {
             // Each key presses its button, so it follows the same rules for when that is available.
             Button bound = ToolKeys.POLYGON.matches(event)
-                    ? ui.selectionPanel.polygonModeButton
+                    ? ui.hotbar.polygonModeButton
                     : ToolKeys.RULER.matches(event)
-                            ? ui.selectionPanel.rulerButton
-                            : ToolKeys.AREAS.matches(event)
-                                    ? ui.selectionPanel.areasButton
-                                    : ToolKeys.UNITS.matches(event) ? ui.selectionPanel.chunkMode : null;
+                            ? ui.hotbar.rulerButton
+                            : ToolKeys.SEARCH.matches(event)
+                                    ? ui.hotbar.searchButton
+                                    : ToolKeys.UNITS.matches(event) ? ui.hotbar.chunkMode : null;
             if (bound != null) {
-                if (bound.active) {
-                    bound.onPress(event);
-                    // The compact panel has no units button to show the new value.
-                    if (bound == ui.selectionPanel.chunkMode)
-                        ui.message = ui.selectionPanel.chunkMode.getMessage().getString();
-                }
+                if (bound.active) press(bound, event);
                 return true;
             }
         }
@@ -212,13 +284,36 @@ final class InputRouter extends UiPart {
         return true;
     }
 
+    /** The place of the digit key in the row, from 0; -1 for another key or with a shortcut's modifier. */
+    private static int slotKey(KeyEvent event) {
+        int modifiers = InputConstants.MOD_CONTROL | InputConstants.MOD_SUPER | InputConstants.MOD_ALT;
+        if ((event.modifiers() & modifiers) != 0) return -1;
+        for (int i = 0; i < SLOT_KEYS.length; i++) if (event.key() == SLOT_KEYS[i]) return i;
+        return -1;
+    }
+
+    /** The number keys press the hotbar's slots. */
+    private boolean pressSlot(KeyEvent event) {
+        int i = slotKey(event);
+        if (i < 0) return false;
+        ui.actionMenu.close();
+        Button slot = ui.hotbar.slots.get(i);
+        if (slot.active) press(slot, event);
+        return true;
+    }
+
+    /** A key that opens a window must not type its own character into the field the window focuses. */
+    private void press(Button button, KeyEvent event) {
+        button.onPress(event);
+        swallowChar = true;
+    }
+
     /**
      * Esc takes one step back: what is held or open first, then the tool in use, then the selection, then the tool
      * itself.
      */
     private void escape() {
-        if (ui.rightClickMenu.quickMenu) ui.rightClickMenu.closeMenu();
-        else if (ui.gesture instanceof MapGesture.VertexDrag) {
+        if (ui.gesture instanceof MapGesture.VertexDrag) {
             ui.cancelGesture();
             ui.say("draft_cancelled");
         } else if (ui.gesture instanceof MapGesture.Drag) ui.cancelGesture();
@@ -232,10 +327,6 @@ final class InputRouter extends UiPart {
             ui.polygonTool.turnOff();
             ui.say("polygon_cancelled");
             ui.updateSelection();
-        } else if (ui.dirty) {
-            ui.dirty = false;
-            ui.syncFields();
-            ui.focus(null);
         } else if (ui.gesture instanceof MapGesture.Corners && ui.state.phase() == SelectionState.Phase.PREVIEW)
             ui.cancelGesture();
         else if (ui.state.bounds() != null) ui.reset();
@@ -243,8 +334,10 @@ final class InputRouter extends UiPart {
     }
 
     private void moveFocus(int step) {
-        List<AbstractWidget> available =
-                ui.widgets.stream().filter(w -> w.visible && w.active).toList();
+        // Tab goes through what a window asks for, not to its cross.
+        List<AbstractWidget> available = ui.widgets.stream()
+                .filter(w -> w.visible && w.active && w != ui.windows.close)
+                .toList();
         int index = available.indexOf(ui.screen.getFocused());
         if (!available.isEmpty())
             ui.focus(available.get(
@@ -253,24 +346,24 @@ final class InputRouter extends UiPart {
 
     /** Enter in a text field does what its window is for. */
     private void enterInField(EditBox field) {
-        if ((ui.dialog == Dialog.SIZE
-                        || ui.dialog == Dialog.MOVE
-                        || ui.dialog == Dialog.AREA_NAME
-                        || ui.dialog == Dialog.GROUP_NAME)
-                && ui.modalApply.active) ui.windows.applyDialog();
+        if (ui.dialog == Dialog.AREA_NAME && ui.modalApply.active) ui.newAreaWindow.saveArea();
         else if (ui.dialog == Dialog.AREAS && field == ui.field(DialogField.AREA_NAME))
             ui.areaEdits.commitDraft(
                     ui.autosave.covers(ModSettings.Field.NAME) ? f -> f == ModSettings.Field.NAME : f -> true);
-        else if (ui.dialog == Dialog.CENTER) ui.selectionDialogs.createCenterWaypoint();
-        else if (ui.dialog == Dialog.COLOR && field == ui.field(DialogField.HEX)) ui.colorWindows.applyHexColor();
-        else if (ui.dialog == Dialog.WAYPOINTS
+        else if (ui.dialog == Dialog.GROUP) {
+            ui.groupsWindow.commitName();
+            ui.focus(null);
+        } else if (ui.dialog == Dialog.WAYPOINTS
                 && field == ui.field(DialogField.RENAME)
-                && ui.waypointsWindow.pointRename.active) ui.waypointsWindow.renamePoints();
-        else if (ui.dialog == Dialog.NONE) ui.applyFields();
+                && ui.waypointsWindow.renaming) ui.waypointsWindow.renamePoints();
     }
 
     boolean charTyped(CharacterEvent event) {
         if (!ui.enabled()) return false;
+        if (swallowChar) {
+            swallowChar = false;
+            return true;
+        }
         if (ui.screen.getFocused() instanceof EditBox field && ui.widgets.contains(field)) field.charTyped(event);
         return true;
     }

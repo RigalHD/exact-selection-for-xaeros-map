@@ -1,5 +1,7 @@
 package dev.exactselection;
 
+import static dev.exactselection.ModLog.LOG;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -12,6 +14,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
@@ -24,10 +27,19 @@ final class PixelFont {
     /** One glyph: pixels relative to the top of the 9-pixel line, and the advance to the next character. */
     record Glyph(int advance, int top, boolean[][] pixels) {}
 
-    /** Opens a resource of the minecraft namespace, e.g. "font/default.json" or "textures/font/ascii.png". */
+    /** One pack's copy of a resource. */
+    @FunctionalInterface
+    interface Source {
+        InputStream open() throws IOException;
+    }
+
+    /**
+     * Every pack's copy of a resource such as "minecraft:font/default.json", the top pack first; the game adds their
+     * font providers up, so none of them replaces the others.
+     */
     @FunctionalInterface
     interface Resources {
-        InputStream open(String path) throws IOException;
+        List<Source> stack(String id) throws IOException;
     }
 
     static final int LINE_HEIGHT = 9;
@@ -45,15 +57,26 @@ final class PixelFont {
         return new PixelFont(glyphs);
     }
 
+    /** A server's pack may carry what cannot be read here: that part is skipped and the rest of the font stays. */
     private static void read(Resources resources, String id, Map<Integer, Glyph> glyphs, Set<String> seen)
             throws IOException {
         if (!seen.add(id)) return;
-        JsonObject json;
-        try (InputStream in = resources.open("font/" + path(id) + ".json")) {
-            json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
-                    .getAsJsonObject();
+        String file = resource(id, "font/", ".json");
+        for (Source source : resources.stack(file)) {
+            try (InputStream in = source.open()) {
+                JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                for (JsonElement element : json.getAsJsonArray("providers"))
+                    provider(resources, file, element, glyphs, seen);
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("Skipped the font definition {}: {}", file, e.toString());
+            }
         }
-        for (JsonElement element : json.getAsJsonArray("providers")) {
+    }
+
+    private static void provider(
+            Resources resources, String file, JsonElement element, Map<Integer, Glyph> glyphs, Set<String> seen) {
+        try {
             JsonObject provider = element.getAsJsonObject();
             switch (provider.get("type").getAsString()) {
                 case "reference" -> read(resources, provider.get("id").getAsString(), glyphs, seen);
@@ -68,17 +91,27 @@ final class PixelFont {
                     /* unifont and TTF fallbacks are not reproduced; AWT covers rare characters */
                 }
             }
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Skipped a font provider of {}: {}", file, e.toString());
         }
+    }
+
+    /** "space:name" as the resource it stands for; without a namespace it is Minecraft's. */
+    private static String resource(String id, String folder, String suffix) {
+        int colon = id.indexOf(':');
+        return (colon < 0 ? "minecraft" : id.substring(0, colon)) + ":" + folder + id.substring(colon + 1) + suffix;
     }
 
     private static void bitmap(Resources resources, JsonObject provider, Map<Integer, Glyph> glyphs)
             throws IOException {
+        String file = resource(provider.get("file").getAsString(), "textures/", "");
+        List<Source> packs = resources.stack(file);
+        if (packs.isEmpty()) throw new IOException("Missing " + file);
         BufferedImage image;
-        try (InputStream in =
-                resources.open("textures/" + path(provider.get("file").getAsString()))) {
+        try (InputStream in = packs.get(0).open()) {
             image = ImageIO.read(in);
         }
-        if (image == null) return;
+        if (image == null) throw new IOException("Not an image: " + file);
         var rows = provider.getAsJsonArray("chars");
         int columns = rows.get(0)
                 .getAsString()
@@ -111,10 +144,6 @@ final class PixelFont {
                 glyphs.put(codes[col], new Glyph(width + 1, 7 - ascent, pixels));
             }
         }
-    }
-
-    private static String path(String id) {
-        return id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
     }
 
     boolean supports(String text) {

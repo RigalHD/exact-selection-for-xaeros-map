@@ -17,7 +17,8 @@
   },
   "mixins": [
     "xaero-exact-selection.mixins.json",
-    "xaero-exact-selection-minimap.mixins.json"
+    "xaero-exact-selection-minimap.mixins.json",
+    "xaero-exact-selection-tiles.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=${loader}",

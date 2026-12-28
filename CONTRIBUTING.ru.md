@@ -72,10 +72,12 @@ python3 tools/check_localization.py
 
 ## Где что лежит
 
-- `ExactSelectionController` хранит состояние; каждая часть интерфейса (`SelectionPanel`, `AreasWindow`, `GroupsWindow`, `RulerTool`, `PolygonTool` и другие) — это `UiPart`.
+- `ExactSelectionController` хранит состояние; каждая часть интерфейса — это `UiPart`: `Hotbar` (панель, строка подсказок), `SelectionTip` (подсказка у выделения), `ActionWheel` (колесо действий), `ExactNumbers` (точные числа на карте), `SearchWindow`, `AreasWindow`, `GroupsWindow`, `NewAreaWindow`, `WaypointsWindow`, `TransferWindow`, `MapExport`, `SettingsWindow`, `RulerTool`, `PolygonTool` и другие.
+- `InputRouter` разбирает мышь и клавиатуру, `MapOverlays` рисует на карте.
+- Вид интерфейса — в `Skin` (рамки, цвета), `SkinButton`, `SkinField`, `SkinSlider`, `Item` (значки-предметы) и `PixelIcons`.
 - Каждое окно описывает себя объектом `Window`; `Windows.window()` — единственное место, где они перечислены.
 - `SavedAreaStore` читает и пишет файлы областей, `AreaExportService` записывает экспорт в PNG.
-- В `src/test` — проверки JUnit, в `gametest/` — игровые сценарии, в `tools/` — проверка переводов и проверка API Xaero.
+- В `src/test` — проверки JUnit, в `gametest/` — игровые сценарии, в `tools/` — проверка переводов и проверка API Xaero; `tools/sprites` рисует иконки и окно интерфейса.
 - В `versions/` — настройки каждой версии Minecraft; `stonecutter.gradle` перечисляет, чем они различаются.
 
 Отправляя изменения, вы соглашаетесь распространять их по [лицензии MIT](LICENSE).

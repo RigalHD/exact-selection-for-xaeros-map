@@ -1,94 +1,64 @@
 package dev.exactselection;
 
-import java.util.Locale;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
-/** The settings from the Areas window's gear, opened from Mod Menu: autosave and copy rounding. */
+/** The settings shared with the map's window, opened from Mod Menu: what saves at once and how numbers are rounded. */
 final class SettingsScreen extends Screen {
+    private static final int PANEL_WIDTH = 234, PANEL_HEIGHT = 186;
+
     private final Screen parent;
     private final ModSettings settings =
             ModSettings.load(FabricLoader.getInstance().getConfigDir());
+    private SettingsControls controls;
 
     SettingsScreen(Screen parent) {
         super(Component.translatable("exactselection.settings_title"));
         this.parent = parent;
     }
 
-    static Component roundingLabel(ModSettings.Rounding rounding) {
-        return Component.translatable(
-                "exactselection.rounding",
-                Component.translatable(
-                        "exactselection.rounding_" + rounding.name().toLowerCase(Locale.ROOT)));
+    private int left() {
+        return (width - PANEL_WIDTH) / 2;
+    }
+
+    private int top() {
+        return (height - PANEL_HEIGHT) / 2;
     }
 
     @Override
     protected void init() {
-        int x = width / 2 - 100, y = height / 6 + 12;
-        Button[] fields = new Button[ModSettings.Field.values().length];
-        addRenderableWidget(Button.builder(autosaveLabel(), b -> {
-                    settings.setEnabled(!settings.enabled());
-                    b.setMessage(autosaveLabel());
-                    for (Button field : fields) field.active = settings.enabled();
-                })
-                .bounds(x, y, 200, 20)
-                .tooltip(Tooltip.create(Component.translatable("exactselection.autosave_hint")))
-                .build());
-        for (ModSettings.Field field : ModSettings.Field.values()) {
-            y += 24;
-            Button button = addRenderableWidget(Button.builder(fieldLabel(field), b -> {
-                        settings.toggle(field);
-                        b.setMessage(fieldLabel(field));
-                    })
-                    .bounds(x + 20, y, 180, 20)
-                    .build());
-            button.active = settings.enabled();
-            fields[field.ordinal()] = button;
-        }
-        y += 32;
-        addRenderableWidget(Button.builder(roundingLabel(settings.rounding()), b -> {
-                    settings.cycleRounding();
-                    b.setMessage(roundingLabel(settings.rounding()));
-                })
-                .bounds(x, y, 200, 20)
-                .tooltip(Tooltip.create(Component.translatable("exactselection.rounding_tooltip")))
-                .build());
-        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
-                .bounds(x, height - 28, 200, 20)
-                .build());
+        int x = left() + 8, y = top();
+        controls = new SettingsControls(settings, this::addRenderableWidget);
+        controls.layout(x, y + 43, x, y + 118);
+        controls.update();
+        SkinButton done = SkinButton.of(Skin.Kind.NORMAL, null, CommonComponents.GUI_DONE, b -> onClose());
+        ExactSelectionController.place(done, x, y + 158, PANEL_WIDTH - 16, 20);
+        addRenderableWidget(done);
     }
 
-    private Component autosaveLabel() {
-        return Component.translatable(
-                settings.enabled() ? "exactselection.autosave_on" : "exactselection.autosave_off");
-    }
-
-    private Component fieldLabel(ModSettings.Field field) {
-        return Component.translatable(
-                "exactselection.autosave_field",
-                Component.translatable(
-                        "exactselection.autosave_field_" + field.name().toLowerCase(Locale.ROOT)),
-                Component.translatable(
-                        settings.includes(field) ? "exactselection.state_on" : "exactselection.state_off"));
+    private void renderPanel(GuiGraphicsExtractor g) {
+        int x = left(), y = top();
+        controls.update();
+        Skin.window(g, x, y, PANEL_WIDTH, PANEL_HEIGHT);
+        g.text(font, title, x + 8, y + 9, Skin.TITLE, true);
+        controls.render(g, font, x + 8, y + 31, x + 8, y + 106);
     }
 
     // spotless:off
     //? if >=26.1 {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        renderPanel(graphics);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        graphics.centeredText(font, title, width / 2, 15, 0xFFFFFFFF);
     }
     //?} else {
     /*@Override
     public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        renderPanel(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.centeredText(font, title, width / 2, 15, 0xFFFFFFFF);
     }
     *///?}
     // spotless:on

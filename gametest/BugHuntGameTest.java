@@ -35,6 +35,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         in.pressKey(ControlsRegister.keyOpenMap);
         c.waitForScreen(GuiMap.class);
         c.waitTicks(25);
+        declineTutorial();
     }
 
     private void closeMap() {
@@ -46,14 +47,12 @@ public class BugHuntGameTest extends MapUiGameTest {
     private void ensureTool() throws Exception {
         if (!ui().enabled()) press("toggle");
         check(ui().enabled(), "the tool is on");
-        // The panel's view is remembered between sessions; the scenarios click the map where the expanded one lies.
-        if (!ui().selectionPanel.compact) press("panelModeButton");
     }
 
     private void saveZone(String name, double x1, double y1, double x2, double y2) throws Exception {
         selectRect(x1, y1, x2, y2);
         rightClick((x1 + x2) / 2, (y1 + y2) / 2);
-        press("quickMenuSave");
+        press("menuSave");
         typeInto(ui().field(ExactSelectionController.DialogField.NEW_AREA), name);
         key(InputConstants.KEY_RETURN);
         check(hasZone(name), "the zone was saved: " + name);
@@ -79,6 +78,15 @@ public class BugHuntGameTest extends MapUiGameTest {
     public void runTest(ClientGameTestContext context) {
         c = context;
         in = c.getInput();
+        if (!wanted(
+                "limit and speed",
+                "broken file",
+                "unexplored export",
+                "dimensions",
+                "leaving a world",
+                "second world",
+                "back in the first world",
+                "random input, seed 4")) return;
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         TestWorldSave first;
@@ -170,9 +178,25 @@ public class BugHuntGameTest extends MapUiGameTest {
         check(
                 !added && ui.areas().isEmpty() && !ui.message.isEmpty(),
                 (count + 1) + " zones are refused with a message: " + ui.message);
+        press("areasButton");
+        check(w("emptyOutline").visible && w("emptyImport").visible, "an empty list says what to do");
+        shot("b00_areas_empty");
+        press("emptyOutline");
+        check(ui.dialog == Dialog.NONE, "Outline closes the window");
         boolean saved = c.computeOnClient(
                 mc -> ui.areaEdits.changeAreas(ui.areaEdits.areaState(areas, ui.groups()), "area_save"));
         check(saved && ui.areas().size() == count, count + " zones are accepted");
+        c.runOnClient(mc -> ui.reset());
+        selectRect(400, 120, 480, 200);
+        key(InputConstants.KEY_RETURN);
+        check(
+                ui.dialog == Dialog.AREA_NAME && w("fullList").visible && !w("modalApply").visible,
+                "a full dimension says so instead of asking for a name");
+        shot("b01b_full");
+        press("fullList");
+        check(ui.dialog == Dialog.AREAS, "To the list opens the areas");
+        key(InputConstants.KEY_ESCAPE);
+        c.runOnClient(mc -> ui.reset());
         double zones = msPerFrame(count + " zones, tool on");
         shot("b01_zone_limit");
         at(400, 200);
@@ -185,7 +209,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         at(420, 210);
         double contour = msPerFrame(count + " zones, Polygon tool");
         key(InputConstants.KEY_O);
-        key(InputConstants.KEY_J);
+        press("areasButton");
         double window = msPerFrame(count + " zones, Areas window");
         shot("b02_zone_limit_areas_window");
         long t = System.nanoTime();
@@ -204,8 +228,8 @@ public class BugHuntGameTest extends MapUiGameTest {
             System.out.println("E2E: speed updateVisibility " + (System.nanoTime() - u) / 200000 + " us each");
             MapBridge.Frame f = ui.bridge.exactselection$frame();
             u = System.nanoTime();
-            for (int i = 0; i < 200; i++) ui.zoneSnap.point(f, 400, 200);
-            System.out.println("E2E: speed zoneSnap.point " + (System.nanoTime() - u) / 200000 + " us each");
+            for (int i = 0; i < 200; i++) ui.areaSnap.point(f, 400, 200);
+            System.out.println("E2E: speed areaSnap.point " + (System.nanoTime() - u) / 200000 + " us each");
             u = System.nanoTime();
             for (int i = 0; i < 200; i++) ui.areasWindow.areaAt(f, 400, 200);
             System.out.println("E2E: speed areaAt " + (System.nanoTime() - u) / 200000 + " us each");
@@ -227,20 +251,17 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         c.runOnClient(mc -> {
             ui.state.set(new SelectionBounds(100000, 100000, 100040, 100040));
-            ui.syncFields();
         });
         c.waitTick();
-        press("panelModeButton");
         press("selectionExportButton");
         check(ui.dialog == Dialog.EXPORT, "Export opens for a place nobody explored");
         press("run");
         c.waitTicks(3);
         // The scenario before this one leaves the game in Russian.
         check(
-                !ui.mapExport.exportRunning && (ui.message.contains("explored") || ui.message.contains("исследована")),
+                !ui.mapExport.exportRunning && ui.toasts.shown.stream().anyMatch(toast -> toast.item == Item.COMPASS),
                 "an unexplored place gets a clear message: " + ui.message);
         shot("b13_unexplored");
-        press("panelModeButton");
     }
 
     private void brokenFile() throws Exception {
@@ -260,15 +281,14 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         selectRect(400, 260, 480, 320);
         shot("b10_broken_panel");
-        check(!w("quickSave").active, "nothing can be saved over a broken file");
+        check(!ui.hotbar.canSave(), "nothing can be saved over a broken file");
         rightClick(440, 290);
-        check(ui.rightClickMenu.quickMenu, "the menu still opens");
-        press("quickMenuSave");
-        check(ui.dialog == Dialog.NONE || !w("modalApply").active, "the menu cannot save either: window=" + ui.dialog);
+        check(ui.actionMenu.open, "the menu still opens");
+        check(!w("menuSave").active, "the menu cannot save either: its row is grey");
         key(InputConstants.KEY_ESCAPE);
         if (ui.dialog != Dialog.NONE) key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> ui.reset());
-        key(InputConstants.KEY_J);
+        press("areasButton");
         check(ui.dialog == Dialog.AREAS && w("areaRestore").visible, "Areas offers to restore");
         shot("b11_broken_areas");
         check(Files.readString(file).equals("{ broken"), "the broken file was left alone");
@@ -303,7 +323,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         ensureTool();
         saveZone("Overworld zone", 400, 120, 480, 200);
         selectRect(400, 240, 520, 340);
-        key(InputConstants.KEY_J);
+        press("areasButton");
         check(ui.dialog == Dialog.AREAS, "Areas is open when the player changes dimension");
         teleport("the_nether", 100);
         shot("b20_nether_after_tp");
@@ -321,14 +341,12 @@ public class BugHuntGameTest extends MapUiGameTest {
         click(300, 300);
         click(420, 340);
         shot("b22_nether_ruler");
-        String other = ui.rulerTool.rulerOtherDimensionText();
-        check(other != null && !other.isEmpty(), "the ruler shows the Overworld distance: " + other);
+        check(ui.selectionTip.rowRect("tip_overworld") != null, "the ruler shows the Overworld distance");
         key(InputConstants.KEY_ESCAPE);
         key(InputConstants.KEY_ESCAPE);
         selectRect(500, 240, 620, 340);
         rightClick(560, 290);
-        press("centerButton");
-        press("centerCreate");
+        press("menuCenter");
         c.waitTick();
         double scale = c.computeOnClient(mc -> ui.waypoints.dimensionScale());
         int inside = c.computeOnClient(mc ->
@@ -405,7 +423,7 @@ public class BugHuntGameTest extends MapUiGameTest {
 
     private String nameOf(Object widget) {
         try {
-            List<Object> holders = new ArrayList<>(List.of(ui(), ui().exportWindow));
+            List<Object> holders = new ArrayList<>(List.of(ui()));
             for (Field part : ExactSelectionController.class.getDeclaredFields()) {
                 if (!UiPart.class.isAssignableFrom(part.getType())) continue;
                 part.setAccessible(true);
@@ -442,7 +460,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         Object focused = ui.screen == null ? null : ui.screen.getFocused();
         if (focused instanceof AbstractWidget x && ui.widgets.contains(x) && !x.visible)
             problem("focus stays on hidden " + nameOf(x) + " in window " + ui.dialog + " after " + op.split(" ")[0]);
-        if (ui.rightClickMenu.quickMenu && ui.dialog != Dialog.NONE) problem("menu open behind window " + ui.dialog);
+        if (ui.actionMenu.open && ui.dialog != Dialog.NONE) problem("menu open behind window " + ui.dialog);
         if (!ui.polygonTool.draft.isEmpty() && !ui.polygonTool.mode)
             problem("contour without the Polygon tool after " + op.split(" ")[0]);
         if (ui.gesture instanceof MapGesture.Held && ui.dialog != Dialog.NONE)
@@ -451,7 +469,7 @@ public class BugHuntGameTest extends MapUiGameTest {
         if (!ui.enabled()
                 && (ui.polygonTool.mode || ui.rulerTool.mode || ui.dialog != Dialog.NONE || ui.state.bounds() != null))
             problem("tool off with state: window " + ui.dialog);
-        if (ui.waypointsWindow.pending != null && ui.dialog != Dialog.WAYPOINTS && ui.dialog != Dialog.COLOR)
+        if (ui.waypointsWindow.pending != null && ui.dialog != Dialog.WAYPOINTS)
             problem("waypoint snapshot held in window " + ui.dialog);
         if (ui.screen != null)
             for (AbstractWidget x : ui.widgets) {
@@ -461,14 +479,14 @@ public class BugHuntGameTest extends MapUiGameTest {
                                 || x.getX() + x.getWidth() > ui.screen.width + 1
                                 || x.getY() + x.getHeight() > ui.screen.height + 1))
                     problem("visible " + nameOf(x) + " leaves the " + ui.screen.width + "x" + ui.screen.height
-                            + " screen in window " + ui.dialog + " compact=" + ui.selectionPanel.compact);
+                            + " screen in window " + ui.dialog);
             }
     }
 
     private void monkey(long seed, int steps) {
         Random r = new Random(seed);
         Set<String> messages = new TreeSet<>();
-        Set<String> skip = Set.of("pick", "openFolder", "importOpenFolder", "transferFolderButton", "openExportButton");
+        Set<String> skip = Set.of("pick", "openFolder", "importOpenFolder");
         int[][] sizes = {{1600, 900}, {1024, 640}, {854, 480}, {1280, 720}};
         int[] keys = {
             InputConstants.KEY_ESCAPE,
@@ -481,6 +499,10 @@ public class BugHuntGameTest extends MapUiGameTest {
             InputConstants.KEY_R,
             InputConstants.KEY_J,
             InputConstants.KEY_N,
+            InputConstants.KEY_1,
+            InputConstants.KEY_4,
+            InputConstants.KEY_6,
+            InputConstants.KEY_9,
             InputConstants.KEY_LEFT,
             InputConstants.KEY_HOME
         };
@@ -489,10 +511,10 @@ public class BugHuntGameTest extends MapUiGameTest {
             try {
                 recover();
                 ExactSelectionController ui = ui();
-                if (ui.selectionPanel.toggle == null) continue;
+                if (ui.hotbar.toggle == null) continue;
                 if (!ui.enabled() && r.nextInt(3) > 0) {
                     op = "toggle";
-                    clickQuick(ui.selectionPanel.toggle);
+                    clickQuick(ui.hotbar.toggle);
                 } else {
                     int width = ui.screen.width, height = ui.screen.height, roll = r.nextInt(100);
                     double x = 40 + r.nextDouble() * (width - 80), y = 16 + r.nextDouble() * (height - 40);

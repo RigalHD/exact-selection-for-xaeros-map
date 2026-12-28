@@ -39,8 +39,6 @@ public final class MinimapAreaOverlay {
 
     private static boolean loadErrorLogged, drawErrorLogged;
 
-    private record Projected(Area area, List<Point> corners, List<List<Point>> triangles) {}
-
     private MinimapAreaOverlay() {}
 
     private static boolean unsupported;
@@ -107,33 +105,28 @@ public final class MinimapAreaOverlay {
         if (!state.showOnMinimap() || halfViewW < 1 || halfViewH < 1 || zoom <= 0) return;
         MinimapElementGraphics graphics = ((MinimapElementRendererHandler) handler).getGuiGraphics();
         Matrix4f matrix = graphics.pose().last().pose();
-        List<Point> viewport = viewport(halfViewW, halfViewH, circle);
+        ScreenGeometry.View view = new ScreenGeometry.View(viewport(halfViewW, halfViewH, circle));
         Map<String, Boolean> groupVisibility = new HashMap<>();
-        for (Group group : state.groups()) groupVisibility.put(group.id(), group.visible());
-        List<Projected> projected = new ArrayList<>();
+        for (Group group : state.groups()) groupVisibility.put(group.id(), group.minimap());
+        List<Area> shown = new ArrayList<>();
         for (Area area : state.areas()) {
             if (!area.visible()) continue;
             if (!groupVisibility.getOrDefault(area.groupId(), true)) continue;
-            AreaGeometry geometry = area.geometry();
-            GeometryBounds bounds = geometry.bounds();
+            GeometryBounds bounds = area.geometry().bounds();
             List<Point> boundsCorners = List.of(
                     project(bounds.minX(), bounds.minZ(), center, ps, pc, zoom),
                     project(bounds.maxX(), bounds.minZ(), center, ps, pc, zoom),
                     project(bounds.maxX(), bounds.maxZ(), center, ps, pc, zoom),
                     project(bounds.minX(), bounds.maxZ(), center, ps, pc, zoom));
-            if (outsideView(boundsCorners, halfViewW, halfViewH)) continue;
-            List<Point> corners = geometry.vertices().stream()
-                    .map(p -> project(p.x(), p.z(), center, ps, pc, zoom))
-                    .toList();
-            List<List<Point>> triangles = geometry.triangulate().stream()
-                    .map(triangle -> triangle.stream()
-                            .map(p -> project(p.x(), p.z(), center, ps, pc, zoom))
-                            .toList())
-                    .toList();
-            projected.add(new Projected(area, corners, triangles));
+            if (!outsideView(boundsCorners, halfViewW, halfViewH)) shown.add(area);
         }
-        drawFills(matrix, viewport, projected);
-        drawOutlines(matrix, viewport, projected);
+        Projection projection = (x, z) -> project(x, z, center, ps, pc, zoom);
+        draw(matrix, fills(view, projection, shown));
+        draw(matrix, outlines(view, projection, shown));
+    }
+
+    private interface Projection {
+        Point of(long x, long z);
     }
 
     static Point project(double x, double z, Vec3 center, double ps, double pc, double zoom) {
@@ -172,41 +165,39 @@ public final class MinimapAreaOverlay {
         return minX >= halfWidth || maxX <= -halfWidth || minY >= halfHeight || maxY <= -halfHeight;
     }
 
-    private static void drawFills(Matrix4f matrix, List<Point> viewport, List<Projected> areas) {
+    private static List<Vertex> fills(ScreenGeometry.View view, Projection projection, List<Area> areas) {
         List<Vertex> vertices = new ArrayList<>();
-        for (Projected projected : areas) {
-            int alpha = projected.area().opacity() * 255 / 100;
+        double[] at = new double[6];
+        for (Area area : areas) {
+            int alpha = area.opacity() * 255 / 100;
             if (alpha == 0) continue;
-            int color = (alpha << 24) | (projected.area().color() & 0xFFFFFF);
-            for (List<Point> triangle : projected.triangles()) {
-                List<Point> clipped = ScreenGeometry.clipPolygon(triangle, viewport);
-                if (clipped.size() < 3) continue;
-                Point origin = clipped.get(0);
-                for (int i = 1; i < clipped.size() - 1; i++) {
-                    vertices.add(new Vertex(origin, color));
-                    vertices.add(new Vertex(clipped.get(i), color));
-                    vertices.add(new Vertex(clipped.get(i + 1), color));
+            int color = (alpha << 24) | (area.color() & 0xFFFFFF);
+            for (List<GridPoint> triangle : area.geometry().triangulate()) {
+                for (int i = 0; i < 3; i++) {
+                    Point corner =
+                            projection.of(triangle.get(i).x(), triangle.get(i).z());
+                    at[2 * i] = corner.x();
+                    at[2 * i + 1] = corner.y();
                 }
+                ScreenGeometry.fill(view, at, color, vertices);
             }
         }
-        draw(matrix, vertices);
+        return vertices;
     }
 
-    private static void drawOutlines(Matrix4f matrix, List<Point> viewport, List<Projected> areas) {
+    private static List<Vertex> outlines(ScreenGeometry.View view, Projection projection, List<Area> areas) {
         List<Vertex> vertices = new ArrayList<>();
-        for (Projected projected : areas) {
-            int color = 0xFF000000 | (projected.area().color() & 0xFFFFFF);
-            List<Point> corners = projected.corners();
-            for (int i = 0; i < (projected.area().geometry().closed() ? corners.size() : corners.size() - 1); i++) {
-                Point[] clipped =
-                        ScreenGeometry.clipSegment(corners.get(i), corners.get((i + 1) % corners.size()), viewport);
-                // A solid core with sides fading out over a minimap pixel, so diagonal sides are smooth, not stepped.
-                if (clipped != null)
-                    ScreenGeometry.stroke(
-                            clipped[0], clipped[1], 0.75, 1, color, (a, b, c) -> vertices.addAll(List.of(a, b, c)));
-            }
+        for (Area area : areas) {
+            int color = 0xFF000000 | (area.color() & 0xFFFFFF);
+            List<GridPoint> corners = area.geometry().vertices();
+            Point[] at = new Point[corners.size()];
+            for (int i = 0; i < at.length; i++)
+                at[i] = projection.of(corners.get(i).x(), corners.get(i).z());
+            // A solid core with sides fading out over a minimap pixel, so diagonal sides are smooth, not stepped.
+            for (int i = 0; i < (area.geometry().closed() ? at.length : at.length - 1); i++)
+                ScreenGeometry.line(view, at[i], at[(i + 1) % at.length], 0.75, 1, color, vertices);
         }
-        draw(matrix, vertices);
+        return vertices;
     }
 
     /**

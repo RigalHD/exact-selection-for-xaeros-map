@@ -237,15 +237,15 @@ public final class PolygonRenderingCheck {
                 2);
         require(elements(offscreen).isEmpty(), "Offscreen polygon produces a GUI draw");
         GuiRenderState lines = new GuiRenderState();
-        GeometryScreenRenderer.drawPolyline(
-                lines,
-                new Matrix3x2f(),
-                frame,
-                List.of(new GridPoint(-150, -100), new GridPoint(50, -100), new GridPoint(50, 100)),
-                new GridPoint(150, 100),
-                400,
-                300,
-                0xFF59E3CE);
+        GeometryScreenRenderer.Batch contour = new GeometryScreenRenderer.Batch(new Matrix3x2f(), 400, 300);
+        PolygonTool.drawContour(
+                contour,
+                List.of(
+                        contour.project(new GridPoint(-150, -100), frame),
+                        contour.project(new GridPoint(50, -100), frame),
+                        contour.project(new GridPoint(50, 100), frame)),
+                contour.project(new GridPoint(150, 100), frame));
+        contour.submit(lines);
         BufferedImage lineImage = raster(lines);
         require(
                 lineImage.getRGB(120, 50) >>> 24 > 0

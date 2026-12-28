@@ -3,67 +3,59 @@ package dev.exactselection;
 import static dev.exactselection.UiHarness.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
 import xaero.map.gui.GuiMap;
 
-/** The panel beside the map: its lines, hints and copy buttons. */
+/** The hotbar, the key hints and the tooltip beside the selection. */
 final class PanelChecks {
     private PanelChecks() {}
 
     static void checkHintFitting(ExactSelectionController controller) throws Exception {
-        Method fit = declared("fitHint", String.class, int.class);
-        fit.setAccessible(true);
-        String hint = "Ctrl/Cmd: двигать вершины · Двойной ЛКМ по стороне: добавить · Ctrl/Cmd+двойной ЛКМ: удалить";
-        require(
-                fit.invoke(receiver(controller, fit), hint, 240).equals("Ctrl/Cmd: двигать вершины"),
-                "Panel hint cut a word instead of dropping whole hints");
-        require(
-                fit.invoke(receiver(controller, fit), hint, 404)
-                        .equals("Ctrl/Cmd: двигать вершины · Двойной ЛКМ по стороне: добавить"),
-                "Expanded panel hint did not keep every whole hint that fits");
-        String narrow = (String) fit.invoke(receiver(controller, fit), hint, 60);
-        require(
-                narrow.endsWith("…") && narrow.length() * 6 <= 60,
-                "Overlong single hint is not shortened with an ellipsis");
-        Button save = (Button) get(controller, "quickSave"), mode = (Button) get(controller, "panelModeButton");
-        // The hint line is drawn at PANEL_Y + 22 with 9-pixel text; buttons must stay clear of it.
-        require(
-                mode.getY() + mode.getHeight() <= 26 + 22
-                        && save.getY() == mode.getY()
-                        && save.getY() + save.getHeight() <= 26 + 22
-                        && save.getX() + save.getWidth() < mode.getX(),
-                "Save is not beside the mode button above the hint line");
-        System.out.println("PASS: panel hints keep whole phrases and stay clear of the header buttons");
+        Font font = ((Minecraft) get(controller, "mc")).font;
+        Component name = Component.literal("Tool");
+        List<Skin.Hint> hints = List.of(
+                new Skin.Hint("Enter", Component.literal("save")),
+                new Skin.Hint("RMB", Component.literal("actions")),
+                new Skin.Hint("J", Component.literal("search")));
+        int all = Skin.hintsWidth(font, name, hints);
+        require(Hotbar.fitted(font, name, hints, all).equals(hints), "Hints that fit were dropped");
+        require(Hotbar.fitted(font, name, hints, all - 1).equals(hints.subList(0, 2)), "The last hint goes first");
+        require(Hotbar.fitted(font, name, hints, 10).isEmpty(), "A strip too narrow for hints keeps only the name");
+        System.out.println("PASS: hints are dropped from the end until the strip fits");
     }
 
     static void checkSelectionPanel(ExactSelectionController controller, GuiMap map) throws Exception {
-        require((Boolean) get(controller, "compact"), "Compact panel is not the default");
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot snapshot = selection.snapshot();
-        require(!((Button) get(controller, "selectionExportButton")).visible, "Export leaked into compact panel");
-        checkMainLayout(controller, map);
-        press(controller, "panelModeButton");
+        call(controller, "updateVisibility");
         Button export = (Button) get(controller, "selectionExportButton");
         require(export.visible && export.active, "Finished unsaved selection cannot be exported");
-        for (String name : List.of("dirty", "dragging", "loadFailed")) {
+        for (String name : List.of("dragging", "loadFailed")) {
             set(controller, name, true);
             call(controller, "updateVisibility");
             require(!export.active, "Export enabled while " + name);
             set(controller, name, false);
         }
         selection.reset();
-        call(controller, "updateVisibility");
-        require(!export.active, "Empty selection can be exported");
+        set(controller, "selectedAreaIds", new java.util.LinkedHashSet<String>());
+        set(controller, "areaId", null);
+        press(controller, "selectionExportButton");
+        require(
+                window(controller).equals("NONE")
+                        && get(controller, "message").toString().contains("nothing_to_export"),
+                "Exporting nothing did not say what to do");
+        set(controller, "message", "");
         selection.click(0, 0);
         selection.hover(10, 10);
+        set(controller, "gesture", new MapGesture.Corners(selection.snapshot(), 0, 0));
         call(controller, "updateVisibility");
         require(!export.active, "Unfinished rectangle can be exported");
+        set(controller, "gesture", null);
         selection.setGeometry(
                 new PolygonGeometry(List.of(new GridPoint(0, 0), new GridPoint(10, 0), new GridPoint(0, 10))));
         call(controller, "updateVisibility");
@@ -75,48 +67,33 @@ final class PanelChecks {
         require(!export.active, "Unfinished polygon can export an old selection");
         draft.clear();
         selection.restore(snapshot);
-        EditBox[] coordinates = (EditBox[]) get(controller, "fields");
-        coordinates[0].setValue("12345");
-        String value = coordinates[0].getValue();
-        press(controller, "panelModeButton");
-        press(controller, "panelModeButton");
-        require(
-                value.equals(coordinates[0].getValue()) && (Boolean) get(controller, "dirty"),
-                "Changing panel mode lost coordinate draft");
-        require(selection.snapshot().equals(snapshot), "Changing panel mode changed selection");
-        set(controller, "dirty", false);
-        call(controller, "syncFields");
-        for (int[] size : new int[][] {{320, 240}, {480, 270}, {960, 540}}) {
+        int width = map.width, height = map.height;
+        // The window sizes the interface has to fit, in GUI units.
+        for (int[] size : new int[][] {{800, 450}, {640, 360}, {480, 270}, {427, 240}}) {
             map.width = size[0];
             map.height = size[1];
-            call(controller, "layoutMainPanel");
-            call(controller, "updateVisibility");
             checkMainLayout(controller, map);
-            boolean exportReached = export.visible;
-            for (int i = 0; i < 20; i++) {
-                require(controller.mouseScrolled(40, 70, -1), "Panel scroll leaked into native map zoom");
-                checkMainLayout(controller, map);
-                exportReached |= export.visible;
-            }
-            require(exportReached, "Export is inaccessible on a small screen");
-            press(controller, "panelModeButton");
-            checkMainLayout(controller, map);
-            require(!controller.mouseScrolled(40, 220, -1), "Compact panel consumes scrolling below its bounds");
-            press(controller, "panelModeButton");
+            Hotbar hotbar = (Hotbar) get(controller, "hotbar");
+            require(
+                    (hotbar.strip == null) == (size[1] < SelectionTip.LOW_SCREEN),
+                    "The hints do not follow the screen's height");
+            Rect bar = hotbar.bar;
+            require(controller.mouseScrolled(bar.x() + 5, bar.y() + 5, -1), "The wheel over the hotbar zooms the map");
+            require(!controller.mouseScrolled(2, bar.y() + 5, -1), "The wheel beside the hotbar is taken");
         }
-        press(controller, "panelModeButton");
-        map.width = 640;
-        map.height = 360;
-        call(controller, "layoutMainPanel");
+        map.width = width;
+        map.height = height;
         call(controller, "updateVisibility");
-        System.out.println(
-                "PASS: compact default, reversible panel toggle, unsaved selection export guards, responsive panel scrolling");
+        System.out.println("PASS: hotbar, strip and tooltip fit every window size, export slot guards");
     }
 
     static void checkFramedAreasAndMetrics(ExactSelectionController controller, SavedAreaStore store) throws Exception {
         require(
-                SelectionDialogs.formatNumber(10004500.5).equals("10004500.5"),
+                SelectionTip.formatNumber(10004500.5).equals("10004500.5"),
                 "A large value with a fraction was shown in scientific notation");
+        require(
+                SelectionTip.shown("-1234567.5").equals("−1 234 567.5"),
+                "Thousands, the decimal mark or the minus are wrong: " + SelectionTip.shown("-1234567.5"));
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
         SavedAreaStore.State saved = store.state();
@@ -137,34 +114,20 @@ final class PanelChecks {
         try {
             store.replace(new SavedAreaStore.State(List.of(inside, touching, far, crossing), List.of(), true, true));
             selection.set(new SelectionBounds(-5, -5, 20, 20));
-            press(controller, "panelModeButton");
-            Button zones = (Button) get(controller, "areasInSelectionButton"),
-                    areas = (Button) get(controller, "areasButton");
-            require(areas.visible && zones.visible && zones.active, "Expanded panel lost Areas or Areas in selection");
-            require(
-                    (Integer) get(controller, "metricsShift") == -12,
-                    "Perimeter did not join the area line in the wide panel");
-            press(controller, "areasInSelectionButton");
+            clickTip(controller, "tip_areas_inside");
             require(
                     window(controller).equals("AREAS")
                             && get(controller, "selectedAreaIds")
                                     .equals(new java.util.LinkedHashSet<>(List.of(inside.id(), crossing.id()))),
                     "Areas in selection must check overlapping areas only, not touching or distant ones");
             press(controller, "managementClose");
-            press(controller, "panelModeButton");
-            require(
-                    (Integer) get(controller, "metricsShift") == 0,
-                    "Perimeter shared a line that is too narrow in the compact panel");
         } finally {
             store.replace(saved);
             selection.restore(initial);
-            if (!(Boolean) get(controller, "compact")) press(controller, "panelModeButton");
             ((Set<?>) get(controller, "selectedAreaIds")).clear();
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
-        System.out.println(
-                "PASS: Areas stays in the expanded panel, areas in selection by overlap, perimeter beside area when it fits");
+        System.out.println("PASS: the tooltip counts the areas in the selection by overlap and opens them");
     }
 
     static void checkSeparateCorners(
@@ -183,56 +146,25 @@ final class PanelChecks {
         try {
             SelectionBounds bounds = new SelectionBounds(-120, 340, 56, -78);
             selection.set(bounds);
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
-            // The compact panel has no corner rows; the expanded one copies each corner beside its fields.
-            set(controller, "compact", true);
-            call(controller, "layoutMainPanel");
-            call(controller, "updateVisibility");
-            require(
-                    !((Button) get(controller, "copyCoordinates")).visible
-                            && !((Button) get(controller, "clear")).visible,
-                    "The compact panel still shows the corners or Clear");
-            checkMainLayout(controller, map);
-            for (boolean compact : List.of(false)) {
-                set(controller, "compact", compact);
-                call(controller, "layoutMainPanel");
-                call(controller, "updateVisibility");
-                Button a = (Button) get(controller, "copyCoordinates"), b = (Button) get(controller, "copyCornerB");
-                require(
-                        a.visible && a.active && b.visible && b.active && a.getY() < b.getY(),
-                        "Corner buttons are missing or are not beside separate coordinate rows");
-                checkMainLayout(controller, map);
-                press(controller, "copyCoordinates");
-                require("-120 340".equals(keyboard.copied), "Corner A clipboard format is wrong");
-                press(controller, "copyCornerB");
-                require("56 -78".equals(keyboard.copied), "Corner B clipboard format is wrong");
-            }
-            set(controller, "compact", true);
-            call(controller, "layoutMainPanel");
-            call(controller, "updateVisibility");
+            clickTip(controller, "tip_corner_a");
+            require("-120 340".equals(keyboard.copied), "Corner A clipboard format is wrong");
+            clickTip(controller, "tip_corner_b");
+            require("56 -78".equals(keyboard.copied), "Corner B clipboard format is wrong");
             var area = SavedAreaStore.create("Corners", bounds, AreaPalette.DEFAULT, 25, null);
             store.replace(new SavedAreaStore.State(List.of(area), List.of(), true, true));
             press(controller, "areasButton");
             pick(controller, store, area.id());
             call(controller, "layoutDialog");
-            Button[] copies = areaCopies(controller);
-            // Four corners by direction (north is -Z, west is -X): NW and NE on one line, SW and SE below.
-            require(
-                    copies[1].visible
-                            && copies[7].visible
-                            && copies[8].visible
-                            && copies[6].visible
-                            && copies[1].getY() == copies[7].getY()
-                            && copies[8].getY() == copies[6].getY()
-                            && copies[1].getY() < copies[8].getY()
-                            && copies[1].getX() < copies[7].getX(),
-                    "Saved rectangle lacks its four corner buttons");
+            // Four corners by direction (north is -Z, west is -X), chosen from the card's picture.
+            List<String> offered = copyChoices(controller);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            require(offered.size() == 9, "Saved rectangle lacks a name, its corners or a value: " + offered);
             checkLayout(controller);
             String[] expected = {"-120 -78", "56 -78", "-120 340", "56 340"};
-            int[] order = {1, 7, 8, 6};
+            String[] corners = {"nw", "ne", "sw", "se"};
             for (int i = 0; i < 4; i++) {
-                copies[order[i]].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                copyShape(controller, "copy_corner_" + corners[i] + "_tooltip");
                 require(expected[i].equals(keyboard.copied), "Saved corner " + i + " copied " + keyboard.copied);
             }
             var polygon = SavedAreaStore.create(
@@ -245,9 +177,10 @@ final class PanelChecks {
             pick(controller, store, polygon.id());
             call(controller, "layoutDialog");
             require(
-                    copies[1].visible && !copies[6].visible && !copies[7].visible && !copies[8].visible,
+                    copyChoices(controller).stream().noneMatch(choice -> choice.contains("copy_corner_")),
                     "Polygon vertex copy exposed rectangle corners");
-            copies[1].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            copyShape(controller, "copy_coordinates_tooltip");
             require("0 0; 3 0; 0 4".equals(keyboard.copied), "Polygon vertex coordinate pairs must use spaces");
             // Its area is 6 blocks² exactly, its perimeter 12; a sloped one has fractions, copied rounded down, up or
             // exactly.
@@ -269,41 +202,45 @@ final class PanelChecks {
                 require(
                         slopedArea != Math.floor(slopedArea) && perimeter != Math.floor(perimeter),
                         "The sloped polygon has whole metrics");
-                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                clickMetric(controller, 0);
                 require(
                         Long.toString((long) Math.floor(slopedArea)).equals(keyboard.copied),
                         "Area was not rounded down: " + keyboard.copied);
-                copies[3].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                clickMetric(controller, 1);
                 require(
                         Long.toString((long) Math.floor(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded down: " + keyboard.copied);
-                set(controller, "autosaveOpen", true);
-                call(controller, "updateVisibility");
-                call(controller, "layoutDialog");
-                press(controller, "roundingButton");
+                press(controller, "settingsButton");
+                press(controller, "roundUp");
                 checkLayout(controller);
                 require(
                         settings.rounding() == ModSettings.Rounding.UP
                                 && ModSettings.load(store.root()).rounding() == ModSettings.Rounding.UP,
                         "Rounding up was not switched on and saved");
-                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                press(controller, "areasButton");
+                pick(controller, store, sloped.id());
+                call(controller, "layoutDialog");
+                clickMetric(controller, 0);
                 require(
                         Long.toString((long) Math.ceil(slopedArea)).equals(keyboard.copied),
                         "Area was not rounded up: " + keyboard.copied);
-                copies[3].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                clickMetric(controller, 1);
                 require(
                         Long.toString((long) Math.ceil(perimeter)).equals(keyboard.copied),
                         "Perimeter was not rounded up: " + keyboard.copied);
-                press(controller, "roundingButton");
-                require(settings.rounding() == ModSettings.Rounding.EXACT, "Rounding did not cycle to none");
-                copies[2].onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                press(controller, "settingsButton");
+                press(controller, "roundExact");
+                require(settings.rounding() == ModSettings.Rounding.EXACT, "Exact copying was not switched on");
+                press(controller, "areasButton");
+                pick(controller, store, sloped.id());
+                call(controller, "layoutDialog");
+                clickMetric(controller, 0);
                 require(keyboard.copied.contains("."), "Exact copying still rounded the area: " + keyboard.copied);
             } finally {
                 settings.setRounding(rounding);
-                set(controller, "autosaveOpen", false);
             }
             System.out.println(
-                    "PASS: separate A/B corner copying in the expanded panel, four compass corners for saved areas, none in the compact panel, space-separated coordinates, polygon vertices preserved");
+                    "PASS: A/B corner copying from the tooltip, four compass corners for saved areas, space-separated coordinates, polygon vertices preserved");
         } finally {
             set(minecraft, "keyboardHandler", previousKeyboard);
             store.replace(saved);
@@ -311,10 +248,7 @@ final class PanelChecks {
             ((Set<?>) get(controller, "selectedAreaIds")).clear();
             set(controller, "areaId", null);
             set(controller, "dialog", dialog(controller, "NONE"));
-            set(controller, "compact", true);
             set(controller, "message", "");
-            call(controller, "layoutMainPanel");
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
     }

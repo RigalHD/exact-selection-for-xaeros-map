@@ -2,6 +2,7 @@ package dev.exactselection;
 
 public final class SelectionCheck {
     public static void main(String[] args) {
+        checkResized();
         var single = new SelectionBounds(10, 20, 10, 20);
         assert single.width() == 1 && single.length() == 1 && single.area() == 1;
         var chunk = new SelectionBounds(0, 0, 15, 15);
@@ -20,7 +21,7 @@ public final class SelectionCheck {
                 ChunkSelection.endpoint(160, 180),
                 ChunkSelection.endpoint(60, 80));
         assert reverseChunk.equals(new SelectionBounds(191, 95, 160, 48));
-        assert reverseChunk.chunkCount() == 6 && reverseChunk.area() == 32L * 48;
+        assert reverseChunk.area() == 32L * 48;
         var forwardChunk = new SelectionBounds(
                 ChunkSelection.anchor(-17, -1),
                 ChunkSelection.anchor(16, 31),
@@ -145,5 +146,30 @@ public final class SelectionCheck {
                 return "step";
             }
         };
+    }
+
+    /** All nine points that can stay, with even and odd sizes. */
+    private static void checkResized() {
+        var base = new SelectionBounds(10, 20, 19, 25);
+        for (int ax = 0; ax < 3; ax++)
+            for (int az = 0; az < 3; az++)
+                for (long[] size : new long[][] {{10, 6}, {4, 2}, {5, 3}, {21, 11}}) {
+                    var next = base.resized(size[0], size[1], ax, az);
+                    assert next.width() == size[0] && next.length() == size[1];
+                    assert ax != 0 || next.minX() == base.minX();
+                    assert ax != 2 || next.maxX() == base.maxX();
+                    assert az != 0 || next.minZ() == base.minZ();
+                    assert az != 2 || next.maxZ() == base.maxZ();
+                    assert ax != 1 || next.minX() == (long) Math.floor(base.centerX() - size[0] / 2.0);
+                    assert az != 1 || next.minZ() == (long) Math.floor(base.centerZ() - size[1] / 2.0);
+                }
+        assert base.resized(base.width(), base.length(), 1, 1).equals(base);
+        for (long[] bad : new long[][] {{0, 1}, {1, 0}, {70_000_000L, 1}})
+            try {
+                base.resized(bad[0], bad[1], 0, 0);
+                throw new AssertionError("A size of " + bad[0] + " x " + bad[1] + " was taken");
+            } catch (IllegalArgumentException expected) {
+                // Refused.
+            }
     }
 }

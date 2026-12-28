@@ -17,7 +17,7 @@ for key in ru:
 
 # Keys the code names in full, and keys it builds from one of these beginnings.
 PREFIX = 'exactselection.'
-DYNAMIC = ('history_', 'autosave_field_', 'area_sort_', 'rounding_', 'key_')
+DYNAMIC = ('history_', 'autosave_field_', 'anchor_', 'area_sort_', 'rounding_', 'key_', 'side_')
 # Built by adding this ending to another key.
 DYNAMIC_ENDINGS = ('_plain',)
 source = ''.join(path.read_text(encoding='utf-8') for path in (root / 'src/main/java').rglob('*.java'))
@@ -26,8 +26,9 @@ keys = {key[len(PREFIX):] for key in en if key.startswith(PREFIX)}
 unused = sorted(key for key in keys
                 if key not in literals and not key.startswith(DYNAMIC) and not key.endswith(DYNAMIC_ENDINGS))
 assert not unused, f'Keys no code uses: {unused}'
-called = set(re.findall(r'\b(?:tr|say|button|iconButton)\(\s*"([a-z][a-z0-9_]*)"', source))
+called = set(re.findall(r'\b(?:tr|say|sayError|button|iconButton|hint)\(\s*"([a-z][a-z0-9_]*)"', source))
 missing = sorted(key for key in called if key not in keys and not key.endswith('_'))
+missing += sorted(key for key in re.findall(r'\bhint\([^;\n]*?"(hint_[a-z0-9_]*)"', source) if key not in keys)
 assert not missing, f'Keys the code uses but the language files lack: {missing}'
 
 # Both READMEs must have the same sections in the same order.

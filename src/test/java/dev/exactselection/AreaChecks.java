@@ -3,19 +3,18 @@ package dev.exactselection;
 import static dev.exactselection.UiHarness.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import java.lang.reflect.Method;
+import dev.exactselection.SavedAreaStore.State;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
 import xaero.map.gui.GuiMap;
 
@@ -44,71 +43,46 @@ final class AreaChecks {
             call(zones, "updateVisibility");
 
             // Nothing happens on the empty map; the menu opens on the smallest area under the pointer.
-            mapClick(zones, 100, 300, right);
-            require(!(boolean) get(zones, "quickMenu"), "The menu opened on the empty map");
+            mapClick(zones, 100, 280, right);
+            require(!zones.actionMenu.open, "The menu opened on the empty map");
             mapClick(zones, 335, 195, right);
-            require((boolean) get(zones, "quickMenu"), "The menu did not open on a saved area");
-            require(
-                    ((SavedAreaStore.Area) call(get(zones, "rightClickMenu"), "menuArea"))
-                            .id()
-                            .equals(small.id()),
-                    "The menu did not take the smallest area");
-            press(zones, "quickMenuHide");
-            require(
-                    !store.state().areas().get(1).visible() && !(boolean) get(zones, "quickMenu"),
-                    "Hide did not hide the area");
+            require(zones.actionMenu.open, "The menu did not open on a saved area");
+            require(zones.actionMenu.menuArea().id().equals(small.id()), "The menu did not take the smallest area");
+            press(zones, "menuHide");
+            require(!store.state().areas().get(1).visible() && !zones.actionMenu.open, "Hide did not hide the area");
 
-            // A hidden area no longer catches the pointer; Fill stays in the menu, Color applies at once.
+            // A hidden area no longer catches the pointer.
             mapClick(zones, 335, 195, right);
-            require(
-                    ((SavedAreaStore.Area) call(get(zones, "rightClickMenu"), "menuArea"))
-                            .id()
-                            .equals(saved.id()),
-                    "A hidden area caught the right click");
-            // Its details are rows of the menu; a click copies the value and leaves the menu open.
+            require(zones.actionMenu.menuArea().id().equals(saved.id()), "A hidden area caught the right click");
+            // The title of the menu shows the area; a press on it copies the number and leaves the menu open.
             Object keyboardBefore = get(minecraft, "keyboardHandler");
             ClipboardKeyboard keyboard = (ClipboardKeyboard) unsafe.allocateInstance(ClipboardKeyboard.class);
             set(minecraft, "keyboardHandler", keyboard);
             try {
-                require(!((Button) get(zones, "quickInfoGroup")).visible, "An area without a group shows a group row");
-                press(zones, "quickInfoName");
+                var number = zones.actionMenu.menuSize;
+                mapClick(zones, number.getX() + 2, number.getY() + 2, left);
                 require(
-                        saved.name().equals(keyboard.copied) && (boolean) get(zones, "quickMenu"),
-                        "The name row did not copy the name: " + keyboard.copied);
-                press(zones, "quickInfoSize");
-                require(
-                        Long.toString((long) saved.geometry().area()).equals(keyboard.copied),
-                        "The size row did not copy the area: " + keyboard.copied);
+                        Long.toString((long) saved.geometry().area()).equals(keyboard.copied) && zones.actionMenu.open,
+                        "The number did not copy the area: " + keyboard.copied);
             } finally {
                 set(minecraft, "keyboardHandler", keyboardBefore);
             }
-            press(zones, "quickMenuOpacity");
-            require(
-                    store.state().areas().get(0).opacity() == 50 && (boolean) get(zones, "quickMenu"),
-                    "Fill did not change the area");
-            press(zones, "quickMenuColor");
-            text(zones, ExactSelectionController.DialogField.HEX.ordinal()).setValue("#FF0000");
-            press(zones, "colorHexApply");
-            require(
-                    store.state().areas().get(0).color() == 0xFF0000
-                            && window(zones).equals("NONE"),
-                    "Color did not change the area");
+            key(zones, InputConstants.KEY_ESCAPE, 0);
 
             // Edit opens the area; a right click on it then acts on the selection, as before.
             mapClick(zones, 340, 220, right);
-            press(zones, "quickMenuEdit");
+            press(zones, "menuBorders");
             require(saved.id().equals(selection.source()), "Edit did not open the area");
             selection.reset();
             call(zones, "updateVisibility");
 
-            // Delete asks first and leaves an unrelated selection alone.
+            // Delete removes at once, offers Undo and leaves an unrelated selection alone.
             SelectionBounds other = new SelectionBounds(-200, -100, -190, -90);
             selection.set(other);
             call(zones, "updateVisibility");
             mapClick(zones, 340, 220, right);
-            press(zones, "quickMenuDelete");
-            require(store.state().areas().size() == 2 && window(zones).equals("AREAS"), "Delete did not ask first");
-            press(zones, "confirm");
+            press(zones, "menuDelete");
+            require(!((Toasts) get(zones, "toasts")).shown.isEmpty(), "Deleting from the map offers no Undo");
             require(
                     store.state().areas().size() == 1
                             && other.equals(selection.bounds())
@@ -118,18 +92,30 @@ final class AreaChecks {
             // Its details are for the right-click menu; hovering, with the tool on or off, draws nothing extra.
             ExactSelectionController hover = toolOn(map, bridge, minecraft, directory, context, true, "hover");
             require(
-                    !drawsLabel(hover, unsafe, "exactselection.area", 340, 220),
+                    !drawsLabel(
+                            hover,
+                            unsafe,
+                            SelectionTip.shown(
+                                    SelectionTip.formatNumber(saved.geometry().area())),
+                            340,
+                            220),
                     "Hovering a saved area showed its details");
             call(hover, "toggle");
             require(
-                    !drawsLabel(hover, unsafe, "exactselection.area", 340, 220),
+                    !drawsLabel(
+                            hover,
+                            unsafe,
+                            SelectionTip.shown(
+                                    SelectionTip.formatNumber(saved.geometry().area())),
+                            340,
+                            220),
                     "Hovering with the tool off showed its details");
         } finally {
             set(map, "children", children);
             map.setFocused(null);
         }
         System.out.println(
-                "PASS: right-click menu on saved areas, smallest area first, hide, fill, color, edit, delete; hover label");
+                "PASS: menu on saved areas, smallest area first, hide, copy, edit, delete; hover shows nothing");
     }
 
     static void checkAreaDraftAndAutosave(
@@ -138,19 +124,13 @@ final class AreaChecks {
         SelectionState.Snapshot initial = selection.snapshot();
         SavedAreaStore.State saved = store.state();
         ModSettings autosave = (ModSettings) get(controller, "autosave");
-        @SuppressWarnings("unchecked")
-        Map<ModSettings.Field, Button> fieldButtons =
-                (Map<ModSettings.Field, Button>) get(controller, "autosaveFields");
         var group = new SavedAreaStore.Group("draft-group", "Draft group", true);
         var a = SavedAreaStore.create("Alpha", new SelectionBounds(0, 0, 9, 9), 0x123456, 25, null);
         var b = SavedAreaStore.create("Beta", new SelectionBounds(40, 40, 49, 49), 0x654321, 25, null);
         try {
             store.replace(new SavedAreaStore.State(List.of(a, b), List.of(group), true, true));
-            autosave.setEnabled(false);
-            press(controller, "areasButton");
-            require(
-                    ((Set<?>) get(controller, "selectedAreaIds")).isEmpty(),
-                    "Areas window opened with an area checked");
+            autosave.set(false, ModSettings.Field.values());
+            press(controller, "settingsButton");
             press(controller, "areaNames");
             require(
                     !store.state().showNames() && store.state().showOnMap(),
@@ -158,14 +138,16 @@ final class AreaChecks {
             call(controller, "updateVisibility");
             press(controller, "managementUndo");
             require(store.state().showNames(), "Undo did not bring the area names back");
+            press(controller, "areasButton");
+            require(
+                    ((Set<?>) get(controller, "selectedAreaIds")).isEmpty(),
+                    "Areas window opened with an area checked");
             pick(controller, store, a.id());
             text(controller, 4).setValue("Draft name");
-            press(controller, "areaOpacity");
+            fill(controller, 50);
             press(controller, "groupAssign");
-            row(controller, 1, false);
-            press(controller, "areaColor");
-            int[] rect = dialogRect(controller);
-            controller.mouseClicked(left(rect[0] + 14, rect[1] + 36, 0), false);
+            choose(controller, "Draft group");
+            dye(controller, 0);
             require(
                     window(controller).equals("AREAS")
                             && store.state().areas().get(0).equals(a),
@@ -174,18 +156,9 @@ final class AreaChecks {
             require(save.visible && save.active, "Save is unavailable for pending changes");
             Button load = (Button) get(controller, "editShapeButton"),
                     shown = (Button) get(controller, "areaVisibility");
-            Button gear = (Button) get(controller, "autosaveButton");
-            Button[] copies = areaCopies(controller);
-            call(controller, "layoutDialog");
             require(
-                    save.getX() == load.getX()
-                            && save.getY() >= load.getY() + load.getHeight()
-                            && copies[1].getY() > save.getY() + save.getHeight()
-                            && shown.getY() > copies[3].getY() + copies[3].getHeight() + 6,
-                    "Save is not under Edit/Export, or Selected is not below the territory's controls");
-            require(
-                    gear.getWidth() <= 20 && gear.getMessage().getString().isEmpty(),
-                    "Autosave settings button is not a gear");
+                    !load.visible && ((Button) get(controller, "areaRevert")).visible,
+                    "Save and Revert do not take the place of Borders, To PNG and Delete");
             int depth = ((Deque<?>) get(get(controller, "history"), "undo")).size();
             press(controller, "areaSaveChanges");
             SavedAreaStore.Area written = store.state().areas().get(0);
@@ -209,27 +182,35 @@ final class AreaChecks {
                             && get(controller, "message").toString().contains("area_changes_discarded"),
                     "Switching areas wrote or silently dropped unsaved changes");
 
-            press(controller, "autosaveButton");
+            press(controller, "settingsButton");
             require(
-                    (Boolean) get(controller, "autosaveOpen")
-                            && ((Button) get(controller, "autosaveToggle")).visible
+                    window(controller).equals("SETTINGS")
+                            && ((Button) get(controller, "autosaveNames")).visible
                             && !((Button) get(controller, "groupAssign")).visible,
-                    "Autosave settings did not replace the properties");
+                    "The hotbar's lever did not open the settings");
             checkLayout(controller);
-            press(controller, "autosaveToggle");
+            press(controller, "autosaveNames");
             require(
-                    autosave.enabled() && fieldButtons.values().stream().allMatch(button -> button.active),
-                    "Autosave did not switch on with its field toggles");
-            fieldButtons.get(ModSettings.Field.NAME).onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
-            if (!autosave.includes(ModSettings.Field.GEOMETRY))
-                fieldButtons.get(ModSettings.Field.GEOMETRY).onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
-            press(controller, "autosaveClose");
+                    autosave.enabled()
+                            && autosave.covers(ModSettings.Field.NAME)
+                            && autosave.covers(ModSettings.Field.GROUP),
+                    "The lamp of names and groups did not switch autosave on for them");
+            press(controller, "autosaveNames");
+            require(!autosave.enabled(), "Autosave stayed on with no lamp lit");
+            press(controller, "autosaveLook");
+            press(controller, "autosaveBorders");
+            require(
+                    autosave.covers(ModSettings.Field.COLOR)
+                            && autosave.covers(ModSettings.Field.OPACITY)
+                            && autosave.covers(ModSettings.Field.GEOMETRY)
+                            && !autosave.covers(ModSettings.Field.NAME),
+                    "The lamps did not cover their own fields only");
+            press(controller, "areasButton");
+            pick(controller, store, b.id());
             require(!save.visible, "Save stays visible under autosave with nothing pending");
-            call(controller, "layoutDialog");
-            require(
-                    copies[1].getY() == load.getY() + load.getHeight() + 19,
-                    "Hidden Save leaves a gap above the area details");
-            press(controller, "areaOpacity");
+            call(controller, "updateVisibility");
+            require(load.visible, "Borders did not come back once nothing waits");
+            fill(controller, 50);
             require(store.state().areas().get(1).opacity() == 50, "Autosaved fill was not written immediately");
             text(controller, 4).setValue("Manual name");
             call(controller, "updateVisibility");
@@ -240,30 +221,18 @@ final class AreaChecks {
             require(
                     store.state().areas().get(1).name().equals("Manual name"),
                     "Save did not write the non-autosaved name");
-            call(controller, "layoutDialog");
-            for (Button copy : areaCopies(controller))
-                require(copy.visible && copy.active, "Area copy buttons are missing");
-            Button[] small = areaCopies(controller);
-            require(
-                    small[2].getWidth() <= 12
-                            && small[2].getMessage().getString().isEmpty()
-                            && small[5].getY() == small[4].getY()
-                            && small[5].getX() < small[4].getX(),
-                    "Area copy buttons are not small icons after their values");
+            require(copyChoices(controller).size() == 9, "The card's picture offers too few values to copy");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
 
             pick(controller, store, a.id());
             press(controller, "editShapeButton");
-            Button quick = (Button) get(controller, "quickSave");
+            @SuppressWarnings("unchecked")
+            List<Skin.Hint> hints = (List<Skin.Hint>) call(controller, "hints");
             require(
-                    quick.getMessage()
-                            .getString()
-                            .equals(Component.translatable("exactselection.quick_autosaved")
-                                    .getString()),
-                    "Panel does not show that the territory shape autosaves");
-            EditBox[] coordinates = (EditBox[]) get(controller, "fields");
-            coordinates[2].setValue("19");
-            coordinates[3].setValue("19");
-            call(controller, "applyFields");
+                    hints.stream().noneMatch(hint -> hint.action().getString().contains("hint_save")),
+                    "The hints offer to save a shape that autosaves");
+            exact(controller, ExactSelectionController.DialogField.CORNER_B, "19, 19");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
             SavedAreaStore.Area reshaped = store.state().areas().get(0);
             require(
                     reshaped.bounds().equals(new SelectionBounds(0, 0, 19, 19)),
@@ -302,13 +271,12 @@ final class AreaChecks {
             press(controller, "areasButton");
             pick(controller, store, b.id());
             text(controller, 4).setValue("Unsaved name");
-            press(controller, "areaMapVisibility");
+            call(controller, "toggleAreaMapVisibility");
             AreaDraft draft = (AreaDraft) get(controller, "areaDraft");
             require(
                     text(controller, 4).getValue().equals("Unsaved name") && "Unsaved name".equals(draft.name),
                     "Switching the map layer silently dropped the unsaved name");
-            press(controller, "deleteButton");
-            press(controller, "confirm");
+            key(controller, InputConstants.KEY_DELETE, 0);
             require(
                     store.state().areas().size() == 1
                             && ((Set<?>) get(controller, "selectedAreaIds")).isEmpty()
@@ -323,7 +291,6 @@ final class AreaChecks {
             edited.load(last.geometry(), last.id());
             pick(controller, store, last.id());
             press(controller, "deleteButton");
-            press(controller, "confirm");
             require(
                     store.state().areas().isEmpty() && edited.source() == null && edited.geometry() != null,
                     "Deleting the area being edited left the selection editing it");
@@ -331,17 +298,13 @@ final class AreaChecks {
             require(store.state().areas().size() == 1, "Undo did not bring the deleted area back");
             edited.restore(selectionBefore);
         } finally {
-            if (!autosave.enabled()) autosave.setEnabled(true);
-            if (!autosave.includes(ModSettings.Field.NAME)) autosave.toggle(ModSettings.Field.NAME);
-            if (autosave.includes(ModSettings.Field.GEOMETRY)) autosave.toggle(ModSettings.Field.GEOMETRY);
-            set(controller, "autosaveOpen", false);
+            autosaveProperties(controller);
             store.replace(saved);
             selection.restore(initial);
             set(controller, "dialog", dialog(controller, "NONE"));
             ((Set<?>) get(controller, "selectedAreaIds")).clear();
             set(controller, "areaId", null);
             ((SelectionHistory) get(controller, "history")).clear();
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
         System.out.println(
@@ -423,15 +386,11 @@ final class AreaChecks {
             controller.areasWindow.selectedAreaIds.clear();
             controller.areasWindow.selectedAreaIds.addAll(List.of(low.id(), mid.id()));
             controller.updateVisibility();
-            require(
-                    ((net.minecraft.client.gui.components.Button) get(controller, "overlapCopy")).visible,
-                    "Two overlapping areas show no overlap");
+            require(controller.areasWindow.overlap() > 0, "Two overlapping areas show no overlap");
             controller.areasWindow.selectedAreaIds.clear();
             controller.areasWindow.selectedAreaIds.addAll(List.of(low.id(), far.id()));
             controller.updateVisibility();
-            require(
-                    !((net.minecraft.client.gui.components.Button) get(controller, "overlapCopy")).visible,
-                    "Areas that do not overlap offer to copy an overlap");
+            require(controller.areasWindow.overlap() == 0, "Areas that do not overlap show an overlap");
             controller.areasWindow.selectedAreaIds.clear();
             press(controller, "managementClose");
         } finally {
@@ -468,6 +427,7 @@ final class AreaChecks {
             require(checkedNames(controller, store).equals(Set.of("alpha")), "Plain click did not check a single area");
 
             press(controller, "areaSortButton");
+            choose(controller, "exactselection.order_name");
             List<?> order = (List<?>) call(controller, "displayedAreas");
             require(
                     order.stream()
@@ -477,17 +437,24 @@ final class AreaChecks {
                     "Name order is wrong: " + order);
             clickRow(controller, 1, 0);
             require(checkedNames(controller, store).equals(Set.of("Bravo")), "Rows do not follow the sorted order");
-            press(controller, "areaSortButton");
+            controller.areasWindow.chooseTab("roads");
             require(
-                    ((List<?>) call(controller, "displayedAreas"))
-                            .stream()
-                                    .map(area -> ((SavedAreaStore.Area) area).name())
-                                    .toList()
-                                    .equals(List.of("alpha", "Delta", "Bravo", "Charlie")),
-                    "Group order must list grouped areas by group, then the rest");
+                    controller.areasWindow.displayedAreas().stream()
+                            .map(SavedAreaStore.Area::name)
+                            .toList()
+                            .equals(List.of("alpha", "Delta")),
+                    "A group's tab must list that group's areas");
+            controller.areasWindow.chooseTab(AreasWindow.UNGROUPED);
+            require(
+                    controller.areasWindow.displayedAreas().stream()
+                            .map(SavedAreaStore.Area::name)
+                            .toList()
+                            .equals(List.of("Bravo", "Charlie")),
+                    "The tab without a group must list the areas in none");
+            controller.areasWindow.chooseTab(AreasWindow.ALL);
             press(controller, "areaSortButton");
-            press(controller, "areaSortButton");
-            require(get(controller, "areaSort").toString().equals("LAYER"), "Sort did not cycle back to the layers");
+            choose(controller, "exactselection.order_layers");
+            require(get(controller, "areaSort").toString().equals("LAYER"), "The layer order was not chosen again");
             // Search by name, case-insensitive; All checks only what the search shows.
             EditBox search = (EditBox) get(controller, "areaSearch");
             require(search.visible, "The Areas window has no search field");
@@ -499,8 +466,8 @@ final class AreaChecks {
                                     .toList()
                                     .equals(List.of("Bravo")),
                     "Search did not find Bravo by part of its name");
-            press(controller, "areaClearSelection");
-            press(controller, "areaSelectAll");
+            unselect(controller);
+            key(controller, InputConstants.KEY_A, InputConstants.MOD_CONTROL);
             require(checkedNames(controller, store).equals(Set.of("Bravo")), "All checked areas the search hides");
             call(controller, "updateVisibility");
             require(
@@ -517,36 +484,44 @@ final class AreaChecks {
             search.setValue("");
             require(((List<?>) call(controller, "displayedAreas")).size() == 4, "An empty search hid areas");
             checkLayout(controller);
-            require(areaCopies(controller).length == 9, "Area copy buttons lack a name or one of the four corners");
+            require(copyChoices(controller).size() == 9, "The card's picture offers too few values to copy");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
 
-            press(controller, "areaClearSelection");
-            call(controller, "layoutDialog");
-            Button folderIcon = (Button) get(controller, "transferFolderButton"),
-                    importButton = (Button) get(controller, "areaImport");
-            require(
-                    folderIcon.visible
-                            && folderIcon.getMessage().getString().isEmpty()
-                            && folderIcon.getY() == importButton.getY()
-                            && folderIcon.getX() >= importButton.getX() + importButton.getWidth(),
-                    "Areas window has no folder button beside Import");
+            unselect(controller);
             press(controller, "areaExportFile");
             Path folder = AreaTransfer.folder(directory);
             List<Path> files = AreaTransfer.list(folder);
             require(
                     files.size() == 1 && AreaTransfer.read(files.get(0)).areas().size() == 4,
                     "Exporting all areas wrote no complete file");
-            require(((Button) get(controller, "openExportButton")).visible, "Export did not offer to show the file");
+            require(fileToast(controller) != null, "Export did not offer to show the file");
             press(controller, "areaImport");
             require(window(controller).equals("IMPORT"), "Import window did not open");
-            checkLayout(controller);
-            int[] rect = dialogRect(controller);
-            controller.mouseClicked(left(rect[0] + 40, rect[1] + 54, 0), false);
             require(
-                    window(controller).equals("AREAS") && store.state().areas().size() == 4,
+                    ((Button) get(controller, "importOpenFolder")).visible,
+                    "The import window has no button for its folder");
+            readFiles(controller);
+            checkLayout(controller);
+            TransferWindow exchange = (TransferWindow) get(controller, "transferWindow");
+            require(
+                    exchange.chosenFile().equals(files.get(0))
+                            && exchange.summary(files.get(0)).contains("file_summary"),
+                    "The newest file is not the chosen one");
+            require(
+                    !((Button) get(controller, "importAdd")).active
+                            && !((Button) get(controller, "importKeep")).visible
+                            && exchange.incoming().isEmpty(),
+                    "A file whose areas are all here offers to add them");
+            key(controller, InputConstants.KEY_RETURN, 0);
+            require(
+                    window(controller).equals("IMPORT") && store.state().areas().size() == 4,
                     "Re-importing the same areas created duplicates");
+            press(controller, "managementClose");
+            checkImportChoices(controller, store, folder);
             store.replace(new SavedAreaStore.State(List.of(c), List.of(), true, true));
             press(controller, "areaImport");
-            controller.mouseClicked(left(rect[0] + 40, rect[1] + 54, 0), false);
+            readFiles(controller);
+            press(controller, "importAdd");
             require(
                     store.state().areas().size() == 4
                             && store.state().groups().size() == 1
@@ -563,8 +538,7 @@ final class AreaChecks {
             require(store.state().areas().size() == 1, "Import was not one undo step");
             press(controller, "managementRedo");
 
-            press(controller, "manageGroups");
-            row(controller, 0, false);
+            groupWindow(controller, store.state().groups().get(0).id());
             press(controller, "groupExport");
             checkLayout(controller);
             Path groupFile = AreaTransfer.list(folder).get(0);
@@ -590,6 +564,105 @@ final class AreaChecks {
                 "PASS: Shift/Ctrl area selection, sorting, name copy, export/import with duplicate skipping and group matching, group export");
     }
 
+    /** The exchange window reads its files in the background; a test waits for them. */
+    private static void readFiles(ExactSelectionController controller) throws Exception {
+        TransferWindow exchange = (TransferWindow) get(controller, "transferWindow");
+        exchange.importInfos.values().forEach(read -> read.join());
+        controller.updateVisibility();
+    }
+
+    /** A file with a new area and a namesake: what the window says, both ways of adding, broken files and undo. */
+    private static void checkImportChoices(ExactSelectionController controller, SavedAreaStore store, Path folder)
+            throws Exception {
+        SavedAreaStore.State before = store.state();
+        var here = before.areas().get(0);
+        var moved = SavedAreaStore.create(here.name(), new SelectionBounds(500, 500, 509, 509), 0x010203, 60, null);
+        var fresh = SavedAreaStore.create("Fresh", new SelectionBounds(520, 500, 529, 509), 0x040506, 40, null);
+        store.replace(new SavedAreaStore.State(
+                before.areas().stream().map(area -> area.withGroup(null)).toList(), List.of()));
+        SavedAreaStore.State ungrouped = store.state();
+        Path broken = Files.writeString(folder.resolve("zz broken.json"), "{");
+        Path file = AreaTransfer.export(folder, "choices", List.of(moved, fresh), List.of());
+        Files.setLastModifiedTime(broken, FileTime.fromMillis(System.currentTimeMillis() + 60_000));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 30_000));
+        press(controller, "areaImport");
+        readFiles(controller);
+        TransferWindow exchange = (TransferWindow) get(controller, "transferWindow");
+        require(
+                exchange.importFiles.get(0).equals(broken)
+                        && exchange.chosenFile().equals(file),
+                "A file that cannot be read was chosen: " + exchange.chosenFile());
+        require(exchange.summary(broken).contains("file_broken"), "A damaged file gives no reason");
+        require(
+                ((Button) get(controller, "importAdd")).active
+                        && ((Button) get(controller, "importKeep")).visible
+                        && exchange.incoming().size() == 2,
+                "A namesake offers no choice");
+        checkLayout(controller);
+        // A click on a file that cannot be read picks nothing.
+        Rect row = exchange.rowRect(rect(controller), 0);
+        controller.mouseClicked(left(row.x() + 40, row.y() + 8, 0), false);
+        controller.mouseReleased(left(row.x() + 40, row.y() + 8, 0));
+        require(exchange.chosenFile().equals(file), "A click on a damaged file picked it");
+        press(controller, "importReplace");
+        press(controller, "importAdd");
+        var replaced = store.state().areas();
+        require(
+                window(controller).equals("AREAS")
+                        && replaced.size() == ungrouped.areas().size() + 1
+                        && replaced.get(0).id().equals(here.id())
+                        && replaced.get(0).color() == 0x010203,
+                "Replacing by name did not keep the area here and give it the file's look");
+        Toasts toasts = (Toasts) get(controller, "toasts");
+        require(toasts.shown.get(toasts.shown.size() - 1).run != null, "An import offers no undo");
+        toasts.shown.get(toasts.shown.size() - 1).run.run();
+        require(store.state().equals(ungrouped), "Undo did not take the import back");
+        press(controller, "areaImport");
+        readFiles(controller);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        require(
+                store.state().areas().size() == ungrouped.areas().size() + 2,
+                "Enter did not add the chosen file keeping both");
+        // The offer to undo stays only while the import is the latest step.
+        Toasts.Toast offer = toasts.shown.get(toasts.shown.size() - 1);
+        toasts.tick(0, 0);
+        require(toasts.shown.contains(offer), "The offer to undo left at once");
+        controller.undo();
+        toasts.tick(0, 0);
+        require(!toasts.shown.contains(offer), "A message offers to undo what is already undone");
+        press(controller, "areaImport");
+        readFiles(controller);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        offer = toasts.shown.get(toasts.shown.size() - 1);
+        ((AreaEdits) get(controller, "areaEdits")).changeAreas(ungrouped, "area_update");
+        toasts.tick(0, 0);
+        require(!toasts.shown.contains(offer), "A message offers to undo a step that another has followed");
+        controller.undo();
+        controller.undo();
+        // With a contour begun, the message's Undo still takes back the import and leaves the knot.
+        press(controller, "areaImport");
+        readFiles(controller);
+        key(controller, InputConstants.KEY_RETURN, 0);
+        offer = toasts.shown.get(toasts.shown.size() - 1);
+        set(polygon(controller), "mode", true);
+        List<?> begun = (List<?>) get(polygon(controller), "draft");
+        List.class.getMethod("add", Object.class).invoke(begun, new GridPoint(70, 70));
+        offer.run.run();
+        require(
+                store.state().equals(ungrouped) && begun.size() == 1,
+                "The message's Undo took a knot instead of the import");
+        set(polygon(controller), "mode", false);
+        begun.clear();
+        Files.delete(broken);
+        Files.delete(file);
+        store.replace(before);
+    }
+
+    private static Rect rect(ExactSelectionController controller) throws Exception {
+        int[] rect = dialogRect(controller);
+        return new Rect(rect[0], rect[1], rect[2], rect[3]);
+    }
+
     /** Groups in their own window and from the Areas window: creating, assigning, hiding, undo and the layouts. */
     static void checkGroups(
             ExactSelectionController controller,
@@ -601,38 +674,82 @@ final class AreaChecks {
             MapBridge.Context context)
             throws Exception {
         controller.init();
-        // Groups left the panel; they open from the Areas window (checked there), here directly.
-        Object none = dialog(controller, "NONE");
-        Method openGroups = declared("openGroupsWindow", none.getClass());
-        openGroups.setAccessible(true);
-        openGroups.invoke(receiver(controller, openGroups), none);
-        controller.updateVisibility();
-        call(controller, "layoutDialog");
-        require(window(controller).equals("GROUPS"), "Groups did not open separately");
-        checkLayout(controller);
-        press(controller, "groupCreate");
-        require(window(controller).equals("GROUP_NAME"), "Group name dialog did not open");
-        require(!((Button) get(controller, "modalApply")).active, "An empty group name can be submitted");
-        enter(controller, map, 5, "Buildings");
-        require(
-                store.state().groups().size() == 1 && window(controller).equals("GROUPS"),
-                "First group was not created");
-        String firstGroup = store.state().groups().get(0).id();
-        press(controller, "groupCreate");
-        enter(controller, map, 5, "Shops");
-        require(store.state().groups().size() == 2, "Creating while a group is selected renamed it instead");
-        String secondGroup = store.state().groups().get(1).id();
-        press(controller, "groupRename");
-        enter(controller, map, 5, "Stores");
-        require(
-                store.state().groups().get(1).name().equals("Stores")
-                        && store.state().groups().get(1).id().equals(secondGroup),
-                "Group rename changed identity");
-        press(controller, "managementClose");
         press(controller, "areasButton");
         require(
                 ((Set<?>) get(controller, "selectedAreaIds")).isEmpty(),
                 "Areas window opened with an area already checked");
+        checkLayout(controller);
+        // "+" opens a draft under a default name; nothing is written until it is saved.
+        State untouched = store.state();
+        press(controller, "newGroupTab");
+        require(
+                window(controller).equals("GROUP")
+                        && store.state().equals(untouched)
+                        && text(controller, 5).getValue().equals("exactselection.group_default_name")
+                        && ((Button) get(controller, "groupSave")).visible
+                        && !((Button) get(controller, "groupDelete")).visible,
+                "The new tab did not open a draft of a group");
+        checkLayout(controller);
+        press(controller, "groupCancel");
+        require(window(controller).equals("AREAS") && store.state().equals(untouched), "Cancel changed the saved file");
+        press(controller, "newGroupTab");
+        enter(controller, map, 5, "   ");
+        require(
+                store.state().equals(untouched) && !((Button) get(controller, "groupSave")).active,
+                "A draft with an empty name can be saved");
+        enter(controller, map, 5, "Buildings");
+        require(
+                window(controller).equals("AREAS")
+                        && store.state().groups().size() == 1
+                        && store.state().groups().get(0).name().equals("Buildings")
+                        && areas(controller)
+                                .tab
+                                .equals(store.state().groups().get(0).id()),
+                "Saving the draft did not make the group and open its tab");
+        require(get(controller, "message").toString().contains("group_created"), "A new group is not announced");
+        String firstGroup = store.state().groups().get(0).id();
+        // The group's tab has a button for its window, where a typed name is saved at once.
+        press(controller, "editGroupButton");
+        require(window(controller).equals("GROUP"), "The button of the group's tab did not open it");
+        enter(controller, map, 5, "Houses");
+        require(
+                store.state().groups().get(0).name().equals("Houses")
+                        && store.state().groups().get(0).id().equals(firstGroup),
+                "Enter did not rename the group in place");
+        enter(controller, map, 5, "Buildings");
+        press(controller, "managementClose");
+        require(window(controller).equals("AREAS"), "Closing the group window left the Areas window");
+        areas(controller).chooseTab(AreasWindow.ALL);
+        controller.updateVisibility();
+        press(controller, "newGroupTab");
+        text(controller, 5).setValue("buildings");
+        controller.updateVisibility();
+        require(!((Button) get(controller, "groupSave")).active, "A draft took the name of another group");
+        enter(controller, map, 5, "Shops");
+        require(
+                store.state().groups().size() == 2
+                        && store.state().groups().get(1).name().equals("Shops"),
+                "The second group was not made or named");
+        String secondGroup = store.state().groups().get(1).id();
+        areas(controller).chooseTab(secondGroup);
+        controller.updateVisibility();
+        press(controller, "editGroupButton");
+        enter(controller, map, 5, "buildings");
+        require(
+                store.state().groups().get(1).name().equals("Shops")
+                        && get(controller, "message").toString().contains("group_name_taken"),
+                "A second group took the name of the first");
+        // A typed name survives a resize and is saved on the way out.
+        text(controller, 5).setValue("Stores");
+        controller.init();
+        require(text(controller, 5).getValue().equals("Stores"), "Resize lost the group name draft");
+        press(controller, "managementClose");
+        require(
+                store.state().groups().get(1).name().equals("Stores")
+                        && store.state().groups().get(1).id().equals(secondGroup),
+                "Leaving the window did not save the typed name");
+        areas(controller).chooseTab(AreasWindow.ALL);
+        controller.updateVisibility();
         checkLayout(controller);
         row(controller, 0, false);
         enter(controller, map, 4, "Renamed first");
@@ -641,34 +758,49 @@ final class AreaChecks {
                         && store.state().areas().get(0).name().equals("Renamed first"),
                 "Enter in area name created an area instead of renaming it");
         press(controller, "groupAssign");
-        require(window(controller).equals("ASSIGN_GROUP"), "Group chooser did not open");
         checkLayout(controller);
-        row(controller, 2, false);
+        choose(controller, "Stores");
         require(store.state().areas().get(0).groupId().equals(secondGroup), "Clicked group was not assigned");
         press(controller, "groupAssign");
-        row(controller, 0, false);
+        choose(controller, "exactselection.group_none");
         require(store.state().areas().get(0).groupId() == null, "No group did not remove the assignment");
         press(controller, "groupAssign");
-        row(controller, 2, false);
+        choose(controller, "Stores");
+        // The feather beside a group in the list opens its window.
         press(controller, "groupAssign");
+        Rect feather = controller.dropdown.editRect(0);
+        click(controller, feather.x() + 4, feather.y() + 4, 0);
+        require(
+                window(controller).equals("GROUP")
+                        && firstGroup.equals(
+                                controller.groupsWindow.selectedGroup().id()),
+                "The feather in the list did not open the group");
         press(controller, "managementClose");
-        require(secondGroup.equals(store.state().areas().get(0).groupId()), "Cancel changed the area group");
+        press(controller, "groupAssign");
+        key(controller, InputConstants.KEY_ESCAPE, 0);
+        require(
+                window(controller).equals("AREAS")
+                        && secondGroup.equals(store.state().areas().get(0).groupId()),
+                "Closing the list changed the area group");
         row(controller, 1, true);
         require(((Set<?>) get(controller, "selectedAreaIds")).size() == 2, "Checkbox did not add the second area");
-        press(controller, "groupAssign");
-        row(controller, 1, false);
+        // With several areas checked, they are dragged onto a group's tab.
+        dragToTab(controller, 0, firstGroup);
         require(
                 store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId())),
                 "Bulk assignment missed an area");
-        press(controller, "manageGroups");
-        row(controller, 0, false);
+        groupWindow(controller, firstGroup);
         press(controller, "groupVisibility");
         require(!store.state().groups().get(0).visible(), "Group hide did not persist");
         require(
                 store.state().areas().stream().allMatch(SavedAreaStore.Area::visible),
                 "Group hiding destroyed individual visibility");
+        press(controller, "groupMinimapVisibility");
+        require(!store.state().groups().get(0).minimap(), "The group's Minimap switch did not persist");
         minimapStore.useContext(context);
         require(minimapStore.state().equals(store.state()), "Minimap store did not refresh after hiding a group");
+        click(controller, controller.groupsWindow.iconRect(3));
+        require(store.state().groups().get(0).icon().equals("anvil"), "A click on a picture did not take it");
         press(controller, "managementClose");
         press(controller, "areaVisibility");
         require(
@@ -678,17 +810,17 @@ final class AreaChecks {
         require(
                 store.state().areas().stream().allMatch(SavedAreaStore.Area::visible),
                 "Bulk area show did not persist");
-        press(controller, "groupAssign");
-        press(controller, "manageGroups");
-        press(controller, "groupCreate");
-        text(controller, 5).setValue("Created from chooser");
-        controller.init();
-        require(text(controller, 5).getValue().equals("Created from chooser"), "Resize lost the group name draft");
-        press(controller, "modalApply");
+        // Several areas go into a new group by dragging them onto "+", once the draft is saved.
+        State before = store.state();
+        dragToTab(controller, 0, "+");
+        require(
+                window(controller).equals("GROUP") && store.state().equals(before),
+                "Dragging onto the new tab did not open a draft");
+        press(controller, "groupSave");
+        require(window(controller).equals("AREAS"), "Saving the draft did not return to the Areas window");
+        areas(controller).chooseTab(AreasWindow.ALL);
+        controller.updateVisibility();
         String thirdGroup = store.state().groups().get(2).id();
-        press(controller, "managementClose");
-        require(window(controller).equals("ASSIGN_GROUP"), "Returning from group creation lost the assignment flow");
-        row(controller, 3, false);
         require(
                 store.state().areas().stream().allMatch(area -> thirdGroup.equals(area.groupId())),
                 "New group assignment failed");
@@ -700,28 +832,35 @@ final class AreaChecks {
         set(polygon(controller), "mode", false);
         draft.clear();
         require(
-                store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId())),
-                "Undo did not restore group assignment");
+                store.state().areas().stream().allMatch(area -> firstGroup.equals(area.groupId()))
+                        && store.state().groups().size() == 2,
+                "One undo did not take back the group and its areas");
         press(controller, "managementRedo");
-        press(controller, "manageGroups");
-        press(controller, "groupDelete");
-        checkLayout(controller);
-        press(controller, "cancel");
-        require(store.state().groups().size() == 3, "Cancel removed a group");
-        press(controller, "groupDelete");
-        press(controller, "confirm");
+        groupWindow(controller, thirdGroup);
+        text(controller, 5).setValue("Harbour");
+        controller.suspend();
         require(
-                store.state().groups().size() == 2
+                store.state().groups().stream().anyMatch(g -> g.name().equals("Harbour")),
+                "A typed group name was lost with the map screen");
+        controller.undo();
+        controller.updateVisibility();
+        press(controller, "areasButton");
+        groupWindow(controller, thirdGroup);
+        press(controller, "groupDelete");
+        require(
+                window(controller).equals("AREAS")
+                        && store.state().groups().size() == 2
                         && store.state().areas().stream().allMatch(area -> area.groupId() == null),
                 "Deleting a group failed to preserve and ungroup its areas");
+        require(!((Toasts) get(controller, "toasts")).shown.isEmpty(), "Deleting a group offers no Undo");
         press(controller, "managementUndo");
         require(
                 store.state().groups().size() == 3
                         && store.state().areas().stream().allMatch(area -> thirdGroup.equals(area.groupId())),
                 "Undo group deletion failed");
-        press(controller, "managementClose");
+        unselect(controller);
         press(controller, "saveSelectionButton");
-        enter(controller, map, 8, "Third area");
+        enter(controller, map, 7, "Third area");
         require(
                 store.state().areas().size() == 3 && ((Set<?>) get(controller, "selectedAreaIds")).size() == 1,
                 "Saved area was not selected");
@@ -736,17 +875,19 @@ final class AreaChecks {
             map.height = size[1];
             controller.init();
             checkLayout(controller);
-            press(controller, "groupAssign");
+            // A low screen shows the list and the card as two pages.
+            if (areas(controller).selectedAreaIds.isEmpty()) row(controller, 0, false);
+            if (map.height < 330 && !areas(controller).cardPage) press(controller, "openCard");
             checkLayout(controller);
-            press(controller, "managementClose");
+            press(controller, "groupAssign");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            if (map.height < 330) press(controller, "cardBack");
+            unselect(controller);
             press(controller, "saveSelectionButton");
             checkLayout(controller);
             press(controller, "modalCancel");
-            press(controller, "manageGroups");
+            groupWindow(controller, firstGroup);
             checkLayout(controller);
-            press(controller, "groupCreate");
-            checkLayout(controller);
-            press(controller, "modalCancel");
             press(controller, "managementClose");
         }
     }

@@ -35,6 +35,8 @@ final class MapPointer extends UiPart {
         super(ui);
     }
 
+    private long labelClickAt;
+
     private void rememberClick(MouseButtonEvent event) {
         clickAt = Util.getMillis();
         clickX = event.x();
@@ -59,9 +61,8 @@ final class MapPointer extends UiPart {
 
     private void pressLeft(MapBridge.Frame frame, MouseButtonEvent event, boolean twice) {
         vertexOnClick = false;
-        // Typed coordinates hold the map back until they are applied or dropped, so a click says why.
-        if (ui.dirty) ui.say(ui.selectionPanel.compact ? "coordinates_pending" : "coordinates_pending_apply");
-        if (ui.dirty || ui.holding()) return;
+        if (ui.holding()) return;
+        if (pressSizeLabel(frame, event, twice)) return;
         pressX = event.x();
         pressY = event.y();
         dragMoved = false;
@@ -86,6 +87,17 @@ final class MapPointer extends UiPart {
         }
         vertexOnClick = ui.polygonTool.mode && !sidePress;
         pressSelection(frame, event);
+    }
+
+    /** A double click on a size beside the frame opens the exact numbers; one click there starts nothing. */
+    private boolean pressSizeLabel(MapBridge.Frame frame, MouseButtonEvent event, boolean twice) {
+        if (ui.dialog != Dialog.NONE || ui.rulerTool.mode || !ui.mapOverlays.overSizeLabel(frame, event.x(), event.y()))
+            return false;
+        if (twice || Util.getMillis() - labelClickAt < 500) {
+            labelClickAt = 0;
+            ui.exactNumbers.open(null);
+        } else labelClickAt = Util.getMillis();
+        return true;
     }
 
     /** A press on a vertex drags it, or with Ctrl/Cmd twice deletes it; true when that used up the press. */
@@ -177,7 +189,7 @@ final class MapPointer extends UiPart {
     private void pressSelection(MapBridge.Frame frame, MouseButtonEvent event) {
         try {
             MapGesture.Handle handle = ui.hitHandle(frame, event.x(), event.y());
-            ZoneSnap.Block corner = ui.zoneSnap.block(frame, event.x(), event.y());
+            AreaSnap.Block corner = ui.areaSnap.block(frame, event.x(), event.y());
             int worldX = corner.x(), worldZ = corner.z();
             boolean moveWhole = ui.insideBounds(frame, event.x(), event.y());
             if (handle != null || moveWhole) {
@@ -191,32 +203,44 @@ final class MapPointer extends UiPart {
                         event.y());
                 return;
             }
-            boolean finishing = ui.state.phase() == SelectionState.Phase.PREVIEW;
-            SelectionState.Snapshot before = ui.historyBase();
-            if (finishing && ui.chunks) {
-                int originX = ui.chunkOriginX(), originZ = ui.chunkOriginZ();
-                int anchorX = ChunkSelection.anchor(originX, worldX);
-                int anchorZ = ChunkSelection.anchor(originZ, worldZ);
-                worldX = ChunkSelection.endpoint(worldX, originX);
-                worldZ = ChunkSelection.endpoint(worldZ, originZ);
-                ui.state.hover(anchorX, anchorZ, worldX, worldZ);
-            } else if (!finishing) {
-                int originX = worldX, originZ = worldZ;
-                if (ui.chunks) {
-                    worldX = ChunkSelection.anchor(originX, originX);
-                    worldZ = ChunkSelection.anchor(originZ, originZ);
-                }
-                ui.gesture = new MapGesture.Corners(before, originX, originZ);
-            }
-            ui.state.click(worldX, worldZ);
-            if (finishing && !(ui.gesture instanceof MapGesture.Corners corners && corners.finish(ui.gestureHost)))
-                ui.commitSelection(before, ui.state.snapshot(), "select");
-            ui.message = "";
-            ui.syncFields();
-            ui.updateSelection();
+            clickCorner(worldX, worldZ);
         } catch (IllegalArgumentException e) {
-            ui.say("invalid_coordinates");
+            ui.sayError("invalid_coordinates");
         }
+    }
+
+    /** A corner of a selection put without a click on the map: the first, or the second after a first one. */
+    void placeCorner(int worldX, int worldZ) {
+        try {
+            clickCorner(worldX, worldZ);
+        } catch (IllegalArgumentException e) {
+            ui.sayError("invalid_coordinates");
+        }
+    }
+
+    private void clickCorner(int worldX, int worldZ) {
+        boolean finishing = ui.state.phase() == SelectionState.Phase.PREVIEW;
+        SelectionState.Snapshot before = ui.historyBase();
+        if (finishing && ui.chunks) {
+            int originX = ui.chunkOriginX(), originZ = ui.chunkOriginZ();
+            int anchorX = ChunkSelection.anchor(originX, worldX);
+            int anchorZ = ChunkSelection.anchor(originZ, worldZ);
+            worldX = ChunkSelection.endpoint(worldX, originX);
+            worldZ = ChunkSelection.endpoint(worldZ, originZ);
+            ui.state.hover(anchorX, anchorZ, worldX, worldZ);
+        } else if (!finishing) {
+            int originX = worldX, originZ = worldZ;
+            if (ui.chunks) {
+                worldX = ChunkSelection.anchor(originX, originX);
+                worldZ = ChunkSelection.anchor(originZ, originZ);
+            }
+            ui.gesture = new MapGesture.Corners(before, originX, originZ);
+        }
+        ui.state.click(worldX, worldZ);
+        if (finishing && !(ui.gesture instanceof MapGesture.Corners corners && corners.finish(ui.gestureHost)))
+            ui.commitSelection(before, ui.state.snapshot(), "select");
+        ui.message = "";
+        ui.updateSelection();
     }
 
     void releaseHeld(MouseButtonEvent event, MapGesture.Held held) {
@@ -251,6 +275,7 @@ final class MapPointer extends UiPart {
     }
 
     void followPointer(MapBridge.Frame frame, double mouseX, double mouseY) {
+        ui.mapExport.follow(frame, mouseX, mouseY);
         // A move or resize follows the pointer only once it leaves the click zone, so a jittery click does not jump.
         if (clickable(ui.gesture) && !dragMoved && Math.hypot(mouseX - pressX, mouseY - pressY) >= CLICK_SLOP)
             dragMoved = true;

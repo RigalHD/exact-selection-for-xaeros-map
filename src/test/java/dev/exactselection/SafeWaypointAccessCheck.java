@@ -28,6 +28,11 @@ public final class SafeWaypointAccessCheck {
         }
 
         @Override
+        public Marks marks(double scale) {
+            return fail();
+        }
+
+        @Override
         public double dimensionScale() {
             return fail();
         }
@@ -80,6 +85,14 @@ public final class SafeWaypointAccessCheck {
                         })
                         == null,
                 "A Minimap that cannot load the bridge did not turn waypoints off");
+
+        Renamed unlisted = new Renamed();
+        WaypointAccess partly = SafeWaypointAccess.create(() -> unlisted);
+        require(
+                partly.marks(1) == WaypointAccess.Marks.NONE && partly.marks(1) == WaypointAccess.Marks.NONE,
+                "An unreadable list of marks did not leave the picture without them");
+        partly.all(null);
+        require(unlisted.calls == 2, "An unreadable list of marks turned every waypoint feature off");
 
         Renamed renamed = new Renamed();
         WaypointAccess safe = SafeWaypointAccess.create(() -> renamed);

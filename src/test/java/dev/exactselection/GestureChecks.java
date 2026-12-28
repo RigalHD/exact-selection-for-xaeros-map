@@ -4,14 +4,13 @@ import static dev.exactselection.UiHarness.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.network.chat.Component;
 import org.joml.Matrix3x2fStack;
 import xaero.map.gui.GuiMap;
 
@@ -24,8 +23,6 @@ final class GestureChecks {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
         boolean initialChunks = (Boolean) get(controller, "chunks");
-        boolean initialAnchor = (Boolean) get(controller, "sizeFromCenter");
-        boolean initialMoveUnits = (Boolean) get(controller, "moveInChunks");
         selection.enable();
         set(controller, "chunks", false);
         selection.set(new SelectionBounds(80, 80, 239, 239));
@@ -43,8 +40,8 @@ final class GestureChecks {
                 "Clicking a chunk-snapped handle changed its edge without movement");
 
         set(controller, "chunks", false);
-        controller.mouseClicked(left(450, 300, InputConstants.MOD_SHIFT), false);
-        controller.mouseReleased(left(480, 300, InputConstants.MOD_SHIFT));
+        controller.mouseClicked(left(450, 280, InputConstants.MOD_SHIFT), false);
+        controller.mouseReleased(left(480, 280, InputConstants.MOD_SHIFT));
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "Pointer movement between the last frame and release was lost");
@@ -58,24 +55,24 @@ final class GestureChecks {
 
         // Like a photo editor: a plain drag inside moves the selection; a click inside without moving keeps it.
         selection.set(new SelectionBounds(80, 80, 239, 239));
-        controller.mouseClicked(left(450, 300, 0), false);
-        controller.mouseReleased(left(480, 300, 0));
+        controller.mouseClicked(left(450, 280, 0), false);
+        controller.mouseReleased(left(480, 280, 0));
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A plain drag inside did not move the selection");
-        controller.mouseClicked(left(450, 300, 0), false);
-        controller.mouseReleased(left(450, 300, 0));
+        controller.mouseClicked(left(450, 280, 0), false);
+        controller.mouseReleased(left(450, 280, 0));
         require(
                 selection.phase() == SelectionState.Phase.SELECTED
                         && selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A click inside the selection started a new one");
         // A click whose pointer jitters a pixel or two is still a click (zoomed out, a pixel is many blocks).
-        controller.mouseClicked(left(450, 300, 0), false);
-        controller.beforeRender(452, 301);
+        controller.mouseClicked(left(450, 280, 0), false);
+        controller.beforeRender(452, 281);
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A held jittery click moved the selection");
-        controller.mouseReleased(left(452, 301, 0));
+        controller.mouseReleased(left(452, 281, 0));
         require(
                 selection.bounds().equals(new SelectionBounds(110, 80, 269, 239)),
                 "A 2-pixel jitter moved the selection: " + selection.bounds());
@@ -98,11 +95,9 @@ final class GestureChecks {
         selection.set(new SelectionBounds(110, 80, 269, 239));
         selection.reset();
         call(controller, "updateVisibility");
-        for (String name : List.of("sizeButton", "moveButton", "centerButton"))
-            require(!((Button) get(controller, name)).active, name + " works without a selection");
+        require(!controller.actionMenu.open, "A menu is open without a selection");
         selection.set(new SelectionBounds(80, 80, 239, 239));
         call(controller, "updateVisibility");
-        require(((Button) get(controller, "moveButton")).active, "Move is unavailable for a finished selection");
 
         selection.enable();
         set(controller, "chunks", true);
@@ -124,6 +119,7 @@ final class GestureChecks {
         PolygonGeometry polygon = new PolygonGeometry(List.of(
                 new GridPoint(80, 80), new GridPoint(100, 80), new GridPoint(100, 100), new GridPoint(80, 100)));
         selection.setGeometry(polygon);
+        call(controller, "updateVisibility");
         controller.mouseClicked(left(410, 270, InputConstants.MOD_SHIFT), false);
         controller.mouseReleased(left(431, 270, InputConstants.MOD_SHIFT));
         require(
@@ -135,6 +131,7 @@ final class GestureChecks {
             AreaGeometry shape =
                     source == null ? polygon : new RectangleGeometry(new SelectionBounds(80, 80, 119, 119));
             selection.load(shape, source);
+            call(controller, "updateVisibility");
             // Mid-side: a press on a polygon vertex drags that vertex instead.
             int px = (int) Math.round(frame.screenX(80)) + 3, py = (int) Math.round(frame.screenY(90));
             controller.mouseClicked(left(px, py, 0), false);
@@ -148,6 +145,7 @@ final class GestureChecks {
         selection.load(polygon, null);
         // Outside a loaded polygon a click starts a new selection, which no longer edits the saved area.
         selection.load(polygon, "loaded-area");
+        call(controller, "updateVisibility");
         clickMap(controller, 600, 350, 0);
         clickMap(controller, 640, 390, 0);
         require(
@@ -156,33 +154,14 @@ final class GestureChecks {
                         && selection.source() == null,
                 "A click outside a loaded polygon did not start a new selection: " + selection.snapshot());
 
-        set(controller, "sizeFromCenter", true);
-        set(controller, "moveInChunks", true);
-        controller.init();
-        Button anchor = (Button) get(controller, "anchorButton");
-        Button units = (Button) get(controller, "moveUnitsButton");
-        Method translate = declared("tr", String.class, Object[].class);
-        translate.setAccessible(true);
-        Component expectedAnchor =
-                (Component) translate.invoke(controller, new Object[] {"anchor_center", new Object[0]});
-        Component expectedUnits =
-                (Component) translate.invoke(controller, new Object[] {"units_chunks", new Object[0]});
-        require(
-                anchor.getMessage().getString().equals(expectedAnchor.getString()),
-                "Resize anchor label did not follow its saved mode after rebuilding the screen");
-        require(
-                units.getMessage().getString().equals(expectedUnits.getString()),
-                "Move units label did not follow its saved mode after rebuilding the screen");
+        checkExactNumbers(controller, selection);
 
         selection.restore(initial);
         set(controller, "chunks", initialChunks);
-        set(controller, "sizeFromCenter", initialAnchor);
-        set(controller, "moveInChunks", initialMoveUnits);
         ((SelectionHistory) get(controller, "history")).clear();
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         System.out.println(
-                "PASS: stationary and offset handle drags, release coordinates, reverse chunk selection, polygon movement, and mode labels");
+                "PASS: stationary and offset handle drags, release coordinates, reverse chunk selection, polygon movement, and the exact numbers");
     }
 
     static void checkGestureEdgeCases(ExactSelectionController controller, MapBridge.Context context) throws Exception {
@@ -244,7 +223,6 @@ final class GestureChecks {
                 "Inserted vertex bent the side: " + inserted.vertices());
         ((SelectionHistory) get(controller, "history")).clear();
         selection.restore(initial);
-        call(controller, "syncFields");
         call(controller, "updateVisibility");
         System.out.println("PASS: edge crossing keeps sizes, release after context loss, and on-side vertex insertion");
     }
@@ -260,16 +238,16 @@ final class GestureChecks {
         set(window, "guiScaledHeight", 360);
         MouseHandler mouse = (MouseHandler) unsafe.allocateInstance(MouseHandler.class);
         set(mouse, "xpos", 400.6);
-        set(mouse, "ypos", 300.2);
+        set(mouse, "ypos", 280.2);
         set(minecraft, "window", window);
         set(minecraft, "mouseHandler", mouse);
         try {
             if (!selection.enabled()) selection.enable();
             set(polygon(controller), "mode", true);
-            controller.beforeRender(400, 300);
+            controller.beforeRender(400, 280);
             GridPoint cursor = (GridPoint) get(polygon(controller), "cursor");
             require(
-                    new GridPoint(81, 120).equals(cursor),
+                    new GridPoint(81, 100).equals(cursor),
                     "Polygon preview used the whole render pixel instead of the click position: " + cursor);
         } finally {
             set(minecraft, "window", null);
@@ -285,112 +263,252 @@ final class GestureChecks {
         SelectionState selection = (SelectionState) get(controller, "state");
         SelectionState.Snapshot initial = selection.snapshot();
         SavedAreaStore.State saved = store.state();
+        ActionMenu menu = controller.actionMenu;
         try {
             selection.enable();
             selection.set(new SelectionBounds(80, 80, 239, 239));
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(490, 300));
-            require(!(Boolean) get(controller, "quickMenu"), "Panning with the right button opened the quick menu");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(490, 280));
+            require(!menu.open, "Panning with the right button opened the menu");
+            controller.mouseClicked(right(450, 280), false);
+            controller.mouseReleased(right(453, 281));
             require(
-                    (Boolean) get(controller, "quickMenu")
-                            && ((Button) get(controller, "quickMenuSave")).visible
-                            && !((Button) get(controller, "quickMenuDelete")).visible,
-                    "A new selection did not offer Save and Clear");
+                    menu.open && menu.menuSave.visible && !menu.menuDelete.visible,
+                    "A right click did not offer the selection's rows");
+            require(
+                    menu.menuSize.visible && (menu.rect.x() == 455 || menu.rect.right() == 451),
+                    "The menu does not stand beside the pointer");
             key(controller, InputConstants.KEY_ESCAPE, 0);
-            require(
-                    !(Boolean) get(controller, "quickMenu") && selection.bounds() != null,
-                    "Esc did not just close the quick menu");
-            // Size, Move and Center moved from the panel into this menu; a polygon has no Size.
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
-            require(
-                    ((Button) get(controller, "sizeButton")).visible
-                            && ((Button) get(controller, "centerButton")).visible,
-                    "Size and Center are not in the quick menu");
-            press(controller, "moveButton");
-            require(
-                    window(controller).equals("MOVE") && !(Boolean) get(controller, "quickMenu"),
-                    "Quick Move did not open its window");
+            require(!menu.open && selection.bounds() != null, "Esc did not just close the menu");
+            require(!menu.menuPlace.visible, "A row is still shown without the menu");
+
+            openMenu(controller);
+            press(controller, "menuPlace");
+            require(window(controller).equals("EXACT") && !menu.open, "Size and place did not open");
             key(controller, InputConstants.KEY_ESCAPE, 0);
-            require(!((Button) get(controller, "sizeButton")).visible, "Size is still shown outside the quick menu");
+
+            // A digit is the hotbar's, and closes the menu.
+            openMenu(controller);
+            key(controller, InputConstants.KEY_4, 0);
+            require(window(controller).equals("AREAS") && !menu.open, "The fourth digit did not open the areas");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            // A press beside the menu only closes it.
+            for (boolean rightButton : new boolean[] {false, true}) {
+                openMenu(controller);
+                var beside = rightButton ? right(8, 8) : left(8, 8, 0);
+                controller.mouseClicked(beside, false);
+                controller.mouseReleased(beside);
+                require(
+                        !menu.open && window(controller).equals("NONE") && selection.bounds() != null,
+                        "A press beside the menu did more than close it");
+            }
+
+            // Enter saves while no row is lit; the arrows light one.
+            openMenu(controller);
+            key(controller, InputConstants.KEY_RETURN, 0);
+            require(window(controller).equals("AREA_NAME") && !menu.open, "Enter did not ask for a name");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            openMenu(controller);
+            key(controller, InputConstants.KEY_DOWN, 0);
+            key(controller, InputConstants.KEY_DOWN, 0);
+            require(menu.menuPlace.on && !menu.menuSave.on, "The arrows did not walk the rows");
+            key(controller, InputConstants.KEY_RETURN, 0);
+            require(window(controller).equals("EXACT"), "Enter did not run the lit row");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            // Without the minimap the waypoint rows are grey.
+            Object waypoints = get(controller, "waypoints");
+            set(controller, "waypoints", null);
+            openMenu(controller);
+            require(
+                    !menu.menuWaypoints.active && !menu.menuCenter.active && menu.menuPicture.visible,
+                    "Waypoint rows work without the minimap");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            set(controller, "waypoints", waypoints);
+
+            // At every corner of the screen the whole menu stays on it.
+            selection.set(new SelectionBounds(-5000, -5000, 5000, 5000));
+            call(controller, "updateVisibility");
+            int w = controller.screen.width, h = controller.screen.height;
+            for (int[] at : new int[][] {{2, 2}, {w - 3, 2}, {2, h - 3}, {w - 3, h - 3}}) {
+                require(menu.openAt(controller.checkedFrame(), at[0], at[1]), "No menu at a corner");
+                call(controller, "updateVisibility");
+                Rect r = menu.rect;
+                require(
+                        r.x() >= 4 && r.y() >= 4 && r.right() <= w - 4 && r.bottom() <= h - 4,
+                        "The menu leaves the screen: " + r);
+                menu.close();
+            }
+
+            // A contour has its own title and can be moved.
             selection.setGeometry(new PolygonGeometry(List.of(
                     new GridPoint(80, 80), new GridPoint(239, 80), new GridPoint(239, 239), new GridPoint(80, 239))));
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
-            require(
-                    !((Button) get(controller, "sizeButton")).visible
-                            && ((Button) get(controller, "moveButton")).visible,
-                    "A polygon's quick menu offered Size or lost Move");
+            openMenu(controller);
+            require(menu.menuPlace.active, "A contour cannot be moved from the menu");
             key(controller, InputConstants.KEY_ESCAPE, 0);
 
             var area = SavedAreaStore.create("Edited", new SelectionBounds(80, 80, 239, 239), 0x123456, 25, null);
-            store.replace(new SavedAreaStore.State(List.of(area), List.of(), true, true));
+            var under = SavedAreaStore.create("Under", new SelectionBounds(80, 80, 239, 239), 0x654321, 25, null);
+            store.replace(new SavedAreaStore.State(List.of(under, area), List.of(), true, true));
             selection.load(area.geometry(), area.id());
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
-            press(controller, "quickMenuOpacity");
+            openMenu(controller);
             require(
-                    store.state().areas().get(0).opacity() == 50 && (Boolean) get(controller, "quickMenu"),
-                    "Quick fill did not apply at once or closed the menu");
-            press(controller, "quickMenuColor");
-            require(window(controller).equals("COLOR"), "Quick color did not open the palette");
-            controller.mouseClicked(
-                    left(
-                            (Integer) call(
-                                            controller,
-                                            "swatchX",
-                                            (dialogRect(controller))[0],
-                                            (dialogRect(controller))[2],
-                                            2)
-                                    + 2,
-                            (dialogRect(controller))[1] + 36,
-                            0),
-                    false);
-            require(
-                    window(controller).equals("NONE")
-                            && store.state().areas().get(0).color() == AreaPalette.COLORS[2],
-                    "A quick color pick was not applied to the territory");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
-            press(controller, "quickMenuDelete");
-            require(
-                    store.state().areas().size() == 1 && window(controller).equals("AREAS"),
-                    "Quick delete did not ask first");
-            press(controller, "cancel");
-            require(
-                    store.state().areas().size() == 1
-                            && window(controller).equals("NONE")
-                            && selection.bounds() != null,
-                    "Cancelling a quick delete did not return to the map untouched");
+                    menu.menuSave.getMessage().getString().contains("menu_update") && !menu.menuSave.active,
+                    "Unchanged borders offered an update");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            // The edited area's old shape keeps its own menu outside the new borders.
+            var away = SavedAreaStore.create("Away", new SelectionBounds(-200, -100, -190, -90), 0, 25, null);
+            selection.load(away.geometry(), area.id());
             call(controller, "updateVisibility");
-            controller.mouseClicked(right(450, 300), false);
-            controller.mouseReleased(right(450, 300));
-            press(controller, "quickMenuDelete");
-            press(controller, "confirm");
-            require(window(controller).equals("NONE"), "A confirmed quick delete did not return to the map");
+            openMenu(controller);
+            require(menu.menuDelete.visible && !menu.menuSave.visible, "The area's rows are not shown");
+            require(menu.menuLower.active && !menu.menuRaise.active, "The top area offers the wrong layers");
+            press(controller, "menuLower");
             require(
-                    store.state().areas().isEmpty() && selection.bounds() == null,
+                    menu.open && menu.menuRaise.active && !menu.menuLower.active,
+                    "Lowering closed the menu or did nothing");
+            press(controller, "menuRaise");
+            require(store.state().areas().get(1).id().equals(area.id()), "Raising did not bring the area back");
+
+            // An own color comes first; painting keeps the menu open.
+            require(
+                    menu.menuDyes.get(0).on
+                            && menu.menuDyes.get(0).itemColor == 0x123456
+                            && menu.menuDyes.get(8).visible,
+                    "The area's own color is not first");
+            menu.menuDyes.get(1).onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+            call(controller, "updateVisibility");
+            require(
+                    store.state().areas().get(1).color() == 0xFF5555
+                            && menu.open
+                            && menu.menuDyes.get(0).on
+                            && !menu.menuDyes.get(8).visible,
+                    "Painting from the menu failed");
+            press(controller, "menuOwnColor");
+            require(
+                    window(controller).equals("AREAS")
+                            && ((Set<?>) get(controller, "selectedAreaIds")).equals(Set.of(area.id())),
+                    "The other color did not open the areas window at the area");
+            text(controller, ExactSelectionController.DialogField.HEX.ordinal()).setValue("#FF0000");
+            key(controller, InputConstants.KEY_RETURN, 0);
+            require(store.state().areas().get(1).color() == 0xFF0000, "The typed color was not applied");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            selection.load(away.geometry(), area.id());
+            call(controller, "updateVisibility");
+            openMenu(controller);
+            key(controller, InputConstants.KEY_F2, 0);
+            require(window(controller).equals("AREAS") && !menu.open, "F2 did not open the name");
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+
+            selection.load(away.geometry(), area.id());
+            call(controller, "updateVisibility");
+            openMenu(controller);
+            key(controller, InputConstants.KEY_DELETE, 0);
+            call(controller, "updateVisibility");
+            require(window(controller).equals("NONE") && !menu.open, "A quick delete did not stay on the map");
+            require(
+                    store.state().areas().size() == 1 && selection.bounds() == null,
                     "Quick delete kept the zone or the selection");
+            require(!((Toasts) get(controller, "toasts")).shown.isEmpty(), "A quick delete offers no Undo");
+
+            // A route keeps its borders and has no picture.
+            SelectionBounds b = new SelectionBounds(80, 80, 239, 239);
+            var route = SavedAreaStore.create(
+                    "Route",
+                    new PolylineGeometry(List.of(new GridPoint(b.x1(), b.z1()), new GridPoint(b.x2(), b.z1()))),
+                    0x63A8FF,
+                    25,
+                    null);
+            store.replace(new SavedAreaStore.State(List.of(route), List.of(), true, true));
+            selection.reset();
             call(controller, "updateVisibility");
-            press(controller, "undo");
-            press(controller, "undo");
+            var frame = controller.checkedFrame();
+            require(menu.openAt(frame, frame.screenX(160), frame.screenY(80.5)), "No menu on a route");
+            call(controller, "updateVisibility");
             require(
-                    store.state().areas().size() == 1 && selection.source() != null,
-                    "Undo did not bring the deleted zone back");
+                    !menu.menuBorders.active && !menu.menuPicture.active && menu.menuDyes.get(5).on,
+                    "A route's rows are wrong");
         } finally {
-            set(controller, "quickMenu", false);
+            menu.close();
             store.replace(saved);
             selection.restore(initial);
             ((SelectionHistory) get(controller, "history")).clear();
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
         }
-        System.out.println(
-                "PASS: right-click quick menu: pan does not open it, save/clear for new, fill/color/delete for an edited zone, Esc, undo");
+        System.out.println("PASS: menu: a drag pans, a click opens it, rows, digits, arrows, edges, layers, colors");
+    }
+
+    private static void openMenu(ExactSelectionController controller) throws Exception {
+        controller.mouseClicked(right(450, 280), false);
+        controller.mouseReleased(right(450, 280));
+    }
+
+    /** Sizes around a chosen point, corners as text, arrows by a step, Tab and a refused value. */
+    private static void checkExactNumbers(ExactSelectionController controller, SelectionState selection)
+            throws Exception {
+        set(controller, "chunks", false);
+        selection.set(new SelectionBounds(80, 80, 119, 99));
+        controller.exactNumbers.open(ExactSelectionController.DialogField.WIDTH);
+        controller.updateVisibility();
+        require(window(controller).equals("EXACT"), "The exact numbers did not open");
+        require(
+                controller.screen.getFocused() == controller.field(ExactSelectionController.DialogField.WIDTH)
+                        && controller
+                                .field(ExactSelectionController.DialogField.WIDTH)
+                                .getValue()
+                                .equals("40")
+                        && controller
+                                .field(ExactSelectionController.DialogField.CORNER_B)
+                                .getValue()
+                                .equals("119, 99"),
+                "The fields do not show the selection");
+        Rect middle = controller.exactNumbers.anchorCell(4);
+        controller.mouseClicked(left(middle.x() + 2, middle.y() + 2, 0), false);
+        controller.mouseReleased(left(middle.x() + 2, middle.y() + 2, 0));
+        exact(controller, ExactSelectionController.DialogField.WIDTH, "20");
+        require(
+                selection.bounds().equals(new SelectionBounds(90, 80, 109, 99)),
+                "A width around the center moved the center: " + selection.bounds());
+        exact(controller, ExactSelectionController.DialogField.LENGTH, "-5");
+        require(
+                selection.bounds().equals(new SelectionBounds(90, 80, 109, 99))
+                        && get(controller, "message").toString().contains("invalid_dimensions"),
+                "A refused size changed the frame or went unsaid");
+        exact(controller, ExactSelectionController.DialogField.CORNER_A, "x 70 z 60");
+        require(
+                selection.bounds().equals(new SelectionBounds(70, 60, 109, 99)),
+                "Corner A did not move alone: " + selection.bounds());
+        press(controller, "step16");
+        controller.screen.setFocused(null);
+        key(controller, InputConstants.KEY_RIGHT, 0);
+        key(controller, InputConstants.KEY_UP, InputConstants.MOD_SHIFT);
+        require(
+                selection.bounds().equals(new SelectionBounds(86, -100, 125, -61)),
+                "The arrow keys did not move by the step: " + selection.bounds());
+        press(controller, "moveLeft");
+        require(selection.bounds().minX() == 70, "The arrow on the map did not move by the step");
+        key(controller, InputConstants.KEY_TAB, 0);
+        require(
+                controller.screen.getFocused() == controller.field(ExactSelectionController.DialogField.WIDTH),
+                "Tab did not reach the width");
+        key(controller, InputConstants.KEY_TAB, 0);
+        require(
+                controller.screen.getFocused() == controller.field(ExactSelectionController.DialogField.LENGTH),
+                "Tab did not move on to the length");
+        controller.init();
+        require(
+                controller.exactNumbers.step == 2 && controller.exactNumbers.anchor == 4,
+                "The step or the point that stays was forgotten");
+        controller.exactNumbers.anchor = controller.exactNumbers.step = 0;
+        controller.uiState.exactAnchor = controller.uiState.exactStep = 0;
+        key(controller, InputConstants.KEY_ESCAPE, 0);
+        require(window(controller).equals("NONE"), "Esc did not close the exact numbers");
     }
 }

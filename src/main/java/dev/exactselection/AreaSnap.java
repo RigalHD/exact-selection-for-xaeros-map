@@ -1,18 +1,29 @@
 package dev.exactselection;
 
 import dev.exactselection.SavedAreaStore.Area;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Sticking to saved areas, so neighbours share a border instead of leaving a gap or an overlap. Alt turns it off. */
-final class ZoneSnap extends UiPart {
-    ZoneSnap(ExactSelectionController ui) {
+final class AreaSnap extends UiPart {
+    /** Built as a shape is first measured, and dropped when the areas change. */
+    private final Map<AreaGeometry, HitRuns> runs = new IdentityHashMap<>();
+
+    private SavedAreaStore.State runsOf;
+
+    AreaSnap(ExactSelectionController ui) {
         super(ui);
     }
 
     /** A vertex, or else a point on a side, of a shown area within reach of the pointer; null when there is none. */
     GridPoint point(MapBridge.Frame frame, double x, double y) {
-        if (ui.altDown || ui.chunks) return null;
+        if (ui.altDown || ui.chunks || !ui.uiState.snap) return null;
         GridPoint side = null;
+        if (runsOf != ui.areaStore.state()) {
+            runsOf = ui.areaStore.state();
+            runs.clear();
+        }
         for (Area area : ui.areas()) {
             // An area being edited would only pull its own vertices back.
             if (area.id().equals(ui.state.source()) || !ui.areasWindow.shownOnMap(area)) continue;
@@ -23,10 +34,16 @@ final class ZoneSnap extends UiPart {
                     || y < frame.screenY(b.minZ()) - PolygonTool.HIT_RADIUS
                     || y > frame.screenY(b.maxZ()) + PolygonTool.HIT_RADIUS) continue;
             List<GridPoint> vertices = area.geometry().vertices();
-            int vertex = ui.polygonTool.hitVertex(frame, vertices, x, y);
+            HitRuns near = runs.computeIfAbsent(area.geometry(), geometry -> new HitRuns(geometry.vertices()));
+            int vertex = near.vertex(frame::screenX, frame::screenY, x, y, PolygonTool.HIT_RADIUS);
             if (vertex >= 0) return vertices.get(vertex);
-            int edge = ui.polygonTool.hitPolygonEdge(
-                    frame, vertices, x, y, area.geometry().closed());
+            int edge = near.side(
+                    frame::screenX,
+                    frame::screenY,
+                    x,
+                    y,
+                    PolygonTool.HIT_RADIUS,
+                    area.geometry().closed());
             if (edge >= 0)
                 side = PolygonTool.onSide(frame, vertices.get(edge), vertices.get((edge + 1) % vertices.size()), x, y);
         }

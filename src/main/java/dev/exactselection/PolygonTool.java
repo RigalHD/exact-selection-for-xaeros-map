@@ -1,7 +1,5 @@
 package dev.exactselection;
 
-import static dev.exactselection.Theme.ACCENT;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -45,13 +43,12 @@ final class PolygonTool extends UiPart {
             if (ui.state.phase() == SelectionState.Phase.PREVIEW) {
                 if (!(ui.gesture instanceof MapGesture.Corners corners && corners.cancel(ui.gestureHost)))
                     ui.state.reset();
-                ui.syncFields();
             }
             mode = true;
             ui.rulerTool.setRulerMode(false);
             clearDraft();
             stateBefore = ui.state.snapshot();
-            ui.say("polygon_controls");
+            ui.message = "";
         }
         ui.updateSelection();
     }
@@ -102,7 +99,7 @@ final class PolygonTool extends UiPart {
             if (Math.abs(wx - anchor.x()) >= Math.abs(wz - anchor.z())) wz = anchor.z();
             else wx = anchor.x();
         } else {
-            GridPoint stuck = ui.zoneSnap.point(frame, x, y);
+            GridPoint stuck = ui.areaSnap.point(frame, x, y);
             if (stuck != null) return stuck;
         }
         return new GridPoint(wx, wz);
@@ -144,7 +141,7 @@ final class PolygonTool extends UiPart {
         try {
             point = onSide(frame, draft.get(edge), draft.get(edge + 1), x, y);
         } catch (IllegalArgumentException e) {
-            ui.say("invalid_coordinates");
+            ui.sayError("invalid_coordinates");
             return;
         }
         if (draft.contains(point)) {
@@ -189,7 +186,7 @@ final class PolygonTool extends UiPart {
             ui.commitSelection(before, ui.state.snapshot(), "vertex");
             ui.say("polygon_vertex_inserted");
         } catch (IllegalArgumentException | IllegalStateException e) {
-            ui.say("polygon_invalid");
+            ui.sayError("polygon_invalid");
         }
     }
 
@@ -206,7 +203,7 @@ final class PolygonTool extends UiPart {
         try {
             point = polygonPoint(frame, mouseX, mouseY, draft.isEmpty() ? null : draft.getLast());
         } catch (IllegalArgumentException e) {
-            ui.say("invalid_coordinates");
+            ui.sayError("invalid_coordinates");
             return;
         }
         if (draft.contains(point)) {
@@ -221,8 +218,8 @@ final class PolygonTool extends UiPart {
         recordDraftChange(List.copyOf(draft));
         draft.add(point);
         ui.updateSelection();
-        if (draft.size() == 1) ui.say("polygon_draft_controls");
-        else ui.say("polygon_point_count", draft.size());
+        // The hints say what the keys do now, and the tooltip counts the vertices.
+        ui.message = "";
     }
 
     void finishPolygon() {
@@ -240,9 +237,10 @@ final class PolygonTool extends UiPart {
             ui.gesture = null;
             clearDraft();
             ui.commitSelection(before, ui.state.snapshot(), "polygon");
-            ui.say("polygon_created");
+            // Without room for another area the menu and Enter offer nothing to save it with.
+            ui.say(ui.loadFailed || ui.newAreaWindow.full() ? "polygon_closed_unsaved" : "polygon_closed");
         } catch (IllegalArgumentException | IllegalStateException e) {
-            ui.say("polygon_invalid");
+            ui.sayError("polygon_invalid");
         }
     }
 
@@ -256,7 +254,7 @@ final class PolygonTool extends UiPart {
         if (draft.isEmpty() || ui.holding()) return;
         recordDraftChange(List.copyOf(draft));
         draft.remove(draft.size() - 1);
-        ui.say("polygon_point_removed");
+        ui.message = "";
     }
 
     /**
@@ -325,7 +323,7 @@ final class PolygonTool extends UiPart {
             ui.commitSelection(before, ui.state.snapshot(), "vertex_delete");
             ui.say("polygon_vertex_deleted");
         } catch (IllegalArgumentException | IllegalStateException e) {
-            ui.say("polygon_invalid");
+            ui.sayError("polygon_invalid");
         }
     }
 
@@ -348,7 +346,7 @@ final class PolygonTool extends UiPart {
     }
 
     void trackPolygonCursor(MapBridge.Frame frame, double mouseX, double mouseY) {
-        if (mode && !(ui.gesture instanceof MapGesture.VertexDrag) && !ui.selectionPanel.overPanel(mouseX, mouseY)) {
+        if (mode && !(ui.gesture instanceof MapGesture.VertexDrag) && !ui.overInterface(mouseX, mouseY)) {
             try {
                 cursor = polygonPoint(frame, mouseX, mouseY, draft.isEmpty() ? null : draft.getLast());
             } catch (IllegalArgumentException e) {
@@ -358,8 +356,17 @@ final class PolygonTool extends UiPart {
     }
 
     /** The contour being drawn: its lines and vertices, and the closing hint on the first vertex. */
-    void renderDraft(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY) {
-        GeometryScreenRenderer.drawPolyline(g, frame, draft, cursor, ui.screen.width, ui.screen.height, ACCENT);
+    void renderDraft(GuiGraphicsExtractor g, MapBridge.Frame frame, double mouseX, double mouseY, Runnable areaNames) {
+        GeometryScreenRenderer.Batch batch =
+                new GeometryScreenRenderer.Batch(g.pose(), ui.screen.width, ui.screen.height);
+        AreaGeometry preview = preview();
+        if (preview != null) batch.add(frame, preview, 0x24E8C86A, 0, 0);
+        drawContour(
+                batch,
+                draft.stream().map(point -> batch.project(point, frame)).toList(),
+                cursor == null ? null : batch.project(cursor, frame));
+        batch.submit(g);
+        areaNames.run();
         for (int i = 0; i < draft.size(); i++) {
             GridPoint point = draft.get(i);
             double px = frame.screenX(point.x()), py = frame.screenY(point.z());
@@ -368,12 +375,46 @@ final class PolygonTool extends UiPart {
                     && draft.size() >= 3
                     && !(ui.gesture instanceof MapGesture.VertexDrag)
                     && Math.hypot(px - mouseX, py - mouseY) <= HIT_RADIUS;
-            int color = ui.mapOverlays.vertexColor(i, i == 0 ? 0xFF80FF95 : ACCENT);
-            MapOverlays.marker(g, (int) px, (int) py, 3, color);
-            if (closing) {
-                g.outline((int) px - 5, (int) py - 5, 11, 11, -1);
-                ui.mapOverlays.label(g, ui.tr("polygon_close"), (int) px, (int) py - 16);
+            int color = ui.mapOverlays.vertexColor(i, i == 0 ? 0xFF6CF06C : 0xFFFFB13D);
+            int radius = i == 0 ? 6 : 4;
+            MapOverlays.knot(g, (int) px, (int) py, radius, color);
+            if (closing) g.outline((int) px - 8, (int) py - 8, 17, 17, -1);
+            if (i == 0 && draft.size() >= 3)
+                ui.mapOverlays.mapLabel(
+                        g, ui.tr("contour_close_here").getString(), (int) px, (int) py - 13, Skin.GREEN, false);
+        }
+    }
+
+    /**
+     * The contour as a rope through its knots; dashed white lines lead from the last knot to the pointer and on to the
+     * first, where the contour would close.
+     */
+    static void drawContour(
+            GeometryScreenRenderer.Batch batch, List<ScreenGeometry.Point> knots, ScreenGeometry.Point cursor) {
+        if (cursor != null && !knots.isEmpty()) {
+            batch.dashed(knots.getLast(), cursor, 0.75, 4, 4, 0, -1);
+            if (knots.size() > 1) batch.dashed(cursor, knots.getFirst(), 0.75, 4, 4, 0, -1);
+        }
+        for (int i = 1; i < knots.size(); i++) batch.line(knots.get(i - 1), knots.get(i), 2.5, 0xFF2A1A0E);
+        for (int i = 1; i < knots.size(); i++) batch.line(knots.get(i - 1), knots.get(i), 1.5, 0xFFC08A4C);
+        for (int i = 1; i < knots.size(); i++) batch.dashed(knots.get(i - 1), knots.get(i), 1.5, 3, 4, 0, 0xFFE8C86A);
+    }
+
+    private List<GridPoint> previewPoints;
+    private AreaGeometry preview;
+
+    /** The area the contour would close into with the pointer; null when those points make none. */
+    AreaGeometry preview() {
+        List<GridPoint> points = new ArrayList<>(draft);
+        if (cursor != null && !draft.isEmpty() && !points.contains(cursor)) points.add(cursor);
+        if (!points.equals(previewPoints)) {
+            previewPoints = points;
+            try {
+                preview = points.size() < 3 ? null : new PolygonGeometry(points);
+            } catch (IllegalArgumentException e) {
+                preview = null;
             }
         }
+        return preview;
     }
 }

@@ -13,6 +13,7 @@ public class LayersGameTest extends MapUiGameTest {
     public void runTest(ClientGameTestContext context) {
         c = context;
         in = c.getInput();
+        if (!wanted("layers and overlap", "shift on a vertex")) return;
         c.runOnClient(mc ->
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0));
         try (TestSingleplayerContext w = c.worldBuilder().create()) {
@@ -26,6 +27,7 @@ public class LayersGameTest extends MapUiGameTest {
             in.pressKey(ControlsRegister.keyOpenMap);
             c.waitForScreen(GuiMap.class);
             c.waitTicks(25);
+            declineTutorial();
             section("layers and overlap", this::layers);
             section("shift on a vertex", this::shiftVertex);
         }
@@ -56,17 +58,14 @@ public class LayersGameTest extends MapUiGameTest {
         double rx = sx(red.geometry().bounds().minX() + 20),
                 rz = sy(red.geometry().bounds().minZ() + 20);
         rightClick(rx, rz);
-        check(
-                ui.rightClickMenu.quickMenu && w("quickMenuRaise").visible && w("quickMenuLower").visible,
-                "the menu offers the layers");
-        check(w("quickMenuRaise").active && !w("quickMenuLower").active, "red can only go up");
-        c.waitTicks(2);
+        check(ui.actionMenu.open && w("menuLower").visible && w("menuRaise").visible, "the menu offers both ways");
+        check(!w("menuLower").active && w("menuRaise").active, "red can only go up");
         shot("l1_menu");
-        press("quickMenuRaise");
+        press("menuRaise");
+        c.waitTicks(2);
         check(order().equals(List.of("Синяя", "Красная")), "red is now above blue: " + order());
-        check(
-                ui.rightClickMenu.quickMenu && !w("quickMenuRaise").active && w("quickMenuLower").active,
-                "the menu stays open and up is over");
+        check(ui.actionMenu.open && !w("menuRaise").active, "the menu stays open and up is over");
+        check(w("menuLower").active, "and it can go back down");
         key(InputConstants.KEY_ESCAPE);
         at(20, 20);
         c.waitTicks(3);
@@ -85,12 +84,12 @@ public class LayersGameTest extends MapUiGameTest {
             ui.areasWindow.areaId = ui.areas().get(0).id();
         });
         c.waitTicks(3);
-        check(w("overlapCopy").visible, "two checked zones show the overlap");
+        check(ui.areasWindow.overlap() > 0, "two checked zones show the overlap");
         shot("l4_overlap");
-        press("overlapCopy");
+        click(ui.areasWindow.metricRect(2));
         String copied = c.computeOnClient(mc -> mc.keyboardHandler.getClipboard());
         check("3600".equals(copied), "60×60 was copied: " + copied);
-        press("managementClose");
+        key(InputConstants.KEY_ESCAPE);
         c.runOnClient(mc -> ui.areasWindow.selectedAreaIds.clear());
     }
 

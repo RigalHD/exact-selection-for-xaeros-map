@@ -14,36 +14,36 @@ class UiStateTest {
     @Test
     void savedStateIsReadBackAfterARestart(@TempDir Path config) {
         UiState before = UiState.load(config);
-        before.compactPanel = false;
+        before.snap = false;
         before.chunks = true;
         before.newAreaColor = 0x33AA66;
         before.newAreaOpacity = 75;
-        before.sizeFromCenter = true;
-        before.moveInChunks = true;
+        before.exactStep = 2;
+        before.exactAnchor = 4;
         before.save();
 
         UiState after = UiState.load(config);
-        assertFalse(after.compactPanel);
+        assertFalse(after.snap);
         assertTrue(after.chunks);
         assertEquals(0x33AA66, after.newAreaColor);
         assertEquals(75, after.newAreaOpacity);
-        assertTrue(after.sizeFromCenter);
-        assertTrue(after.moveInChunks);
+        assertEquals(2, after.exactStep);
+        assertEquals(4, after.exactAnchor);
     }
 
     @Test
     void aMissingOrDamagedFileGivesTheDefaults(@TempDir Path config) throws Exception {
         UiState fresh = UiState.load(config);
-        assertTrue(fresh.compactPanel);
+        assertTrue(fresh.snap);
         assertFalse(fresh.chunks);
         assertEquals(AreaPalette.DEFAULT, fresh.newAreaColor);
         assertEquals(25, fresh.newAreaOpacity);
 
         Path file = ModFiles.directory(config).resolve("ui.json");
         Files.createDirectories(file.getParent());
-        Files.writeString(file, "{\"compactPanel\": fal");
+        Files.writeString(file, "{\"snap\": fal");
         UiState damaged = UiState.load(config);
-        assertTrue(damaged.compactPanel);
+        assertTrue(damaged.snap);
         assertEquals(25, damaged.newAreaOpacity);
     }
 

@@ -8,6 +8,7 @@
     "dev.exactselection.MapUiGameTest",
     "dev.exactselection.BugHuntGameTest",
     "dev.exactselection.LayersGameTest",
-    "dev.exactselection.ZoneMenuGameTest"
+    "dev.exactselection.ZoneMenuGameTest",
+    "dev.exactselection.SkinGameTest"
   ] }
 }

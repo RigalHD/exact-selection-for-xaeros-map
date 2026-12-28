@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -35,14 +36,13 @@ final class SessionChecks {
         List<GridPoint> draft = (List<GridPoint>) get(polygon(controller), "draft");
         try {
             selection.setGeometry(new RectangleGeometry(new SelectionBounds(80, -120, 240, 80)));
-            call(controller, "syncFields");
             call(controller, "updateVisibility");
-            require(((Button) get(controller, "quickSave")).visible, "Ready selection has no quick save");
+            require((boolean) call(controller, "canSave"), "Ready selection has no quick save");
             require(
-                    get(get(get(controller, "undo"), "tooltip"), "tooltip") != null
-                            && get(get(get(controller, "redo"), "tooltip"), "tooltip") != null,
+                    controller.hotbar.tips.get(controller.hotbar.undo) != null
+                            && controller.hotbar.tips.get(controller.hotbar.redo) != null,
                     "History arrows need tooltips even with no history");
-            press(controller, "quickSave");
+            key(controller, InputConstants.KEY_RETURN, 0);
             require(
                     window(controller).equals("AREA_NAME") && get(controller, "newAreaGroupId") == null,
                     "Quick save did not start with no group");
@@ -50,39 +50,29 @@ final class SessionChecks {
             var groups = List.of(new SavedAreaStore.Group("release-group", "Release group", true));
             store.replace(new SavedAreaStore.State(saved.areas(), groups, true, true));
             press(controller, "newAreaGroup");
+            choose(controller, "Release group");
             require(
                     get(controller, "newAreaGroupId").equals("release-group"),
-                    "New-area group button did not choose the group");
-            press(controller, "newAreaOpacityButton");
-            require((Integer) get(controller, "newAreaOpacity") == 50, "New-area fill did not advance from 25% to 50%");
+                    "New-area group list did not choose the group");
             int[] nameRect = dialogRect(controller);
-            int sample = (Integer) call(controller, "colorSampleWidth", nameRect[2]);
-            EditBox nameField = ((EditBox[]) get(controller, "dialogFields"))[8];
-            EditBox hexField = ((EditBox[]) get(controller, "dialogFields"))[10];
-            int first = (Integer) call(controller, "swatchX", nameRect[0], nameRect[2], 0);
-            int last =
-                    (Integer) call(controller, "swatchX", nameRect[0], nameRect[2], AreaPalette.COLUMNS - 1) + sample;
-            int fieldEnd = nameField.getX() + nameField.getWidth();
+            // The middle of the fill slider, which runs from x + 56 for 146.
+            int slider = nameRect[0] + 129, track = nameRect[1] + nameRect[3] - 49;
+            controller.mouseClicked(left(slider, track, 0), false);
+            controller.mouseReleased(left(slider, track, 0));
+            require((Integer) get(controller, "newAreaOpacity") == 50, "The fill slider did not set 50%");
+            EditBox nameField = ((EditBox[]) get(controller, "dialogFields"))[7];
+            EditBox hexField = ((EditBox[]) get(controller, "dialogFields"))[9];
+            controller.updateVisibility();
             require(
-                    first >= nameField.getX()
-                            && last <= fieldEnd
-                            && Math.abs((first - nameField.getX()) - (fieldEnd - last)) <= 1
-                            && fieldEnd - last < AreaPalette.COLUMNS,
-                    "New-area palette is not lined up with the name field");
-            require(
-                    hexField.visible
-                            && hexField.getY() >= nameRect[1] + 98 + 3 * 22 - 4
-                            && hexField.getX() + hexField.getWidth() < last - sample,
-                    "Custom color field is missing or covers the preview");
-            // Second row, second swatch: the palette sits below the group and fill buttons.
-            controller.mouseClicked(
-                    left((Integer) call(controller, "swatchX", nameRect[0], nameRect[2], 1) + 2, nameRect[1] + 122, 0),
-                    false);
+                    nameField.visible && hexField.visible && hexField.getY() == nameRect[1] + 214,
+                    "The name or the color's code is out of place");
+            Rect dye = ColorPick.dyeRect(nameRect[0] + 8, nameRect[1] + 79, 9);
+            controller.mouseClicked(left(dye.x() + 2, dye.y() + 2, 0), false);
             require(
                     (Integer) get(controller, "newAreaColor") == AreaPalette.COLORS[9]
                             && window(controller).equals("AREA_NAME")
                             && hexField.getValue().equals(AreaPalette.format(AreaPalette.COLORS[9])),
-                    "New-area palette did not pick the clicked color");
+                    "New-area dyes did not pick the clicked color");
             hexField.setValue("#12345");
             require(
                     (Integer) get(controller, "newAreaColor") == AreaPalette.COLORS[9],
@@ -92,7 +82,7 @@ final class SessionChecks {
             hexField.setValue(AreaPalette.format(AreaPalette.COLORS[9]));
             SelectionState.Snapshot beforeSave = selection.snapshot();
             int countBefore = store.state().areas().size();
-            enter(controller, map, 8, "Quick saved");
+            enter(controller, map, 7, "Quick saved");
             SavedAreaStore.Area added = store.state().areas().getLast();
             require(
                     window(controller).equals("NONE")
@@ -119,21 +109,21 @@ final class SessionChecks {
                     "Redo did not restore the save and clear");
             press(controller, "areasButton");
             press(controller, "areaSelectAll");
-            press(controller, "areaColor");
             checkLayout(controller);
-            enter(controller, map, 10, "invalid");
+            ownColor(controller, 0);
+            enter(controller, map, 9, "invalid");
             require(
-                    window(controller).equals("COLOR")
+                    ((ColorPick) get(controller, "colorPick")).isOpen()
                             && get(controller, "message").toString().contains("color_invalid"),
                     "Invalid RGB color was accepted");
-            int[] rect = dialogRect(controller);
-            controller.mouseClicked(left(rect[0] + 14, rect[1] + 36, 0), false);
+            key(controller, InputConstants.KEY_ESCAPE, 0);
+            dye(controller, 0);
             require(
                     window(controller).equals("AREAS")
                             && store.state().areas().stream().allMatch(a -> a.color() == AreaPalette.COLORS[0]),
                     "Palette did not recolor every selected area");
             // Select all makes the last area primary; it was saved at 50%, so every checked area moves to 75%.
-            press(controller, "areaOpacity");
+            fill(controller, 75);
             require(
                     store.state().areas().stream()
                                             .map(SavedAreaStore.Area::opacity)
@@ -142,23 +132,21 @@ final class SessionChecks {
                                     == 1
                             && store.state().areas().get(0).opacity() == 75,
                     "Opacity did not change every selected area");
-            press(controller, "areaColor");
-            enter(controller, map, 10, "#abc");
+            ownColor(controller, 0);
+            enter(controller, map, 9, "#abc");
             require(
                     store.state().areas().stream().allMatch(a -> a.color() == 0xAABBCC),
                     "Custom RGB did not apply to all selected areas");
             row(controller, store.state().areas().size() - 1, false);
             press(controller, "editShapeButton");
             require(
-                    selection.source().equals(added.id()) && !((Button) get(controller, "quickSave")).active,
+                    selection.source().equals(added.id()) && !(boolean) call(controller, "canSave"),
                     "Edit did not link the saved area or unchanged geometry can be applied");
             require(
-                    ((Button) get(controller, "quickSave"))
-                            .getMessage()
-                            .getString()
-                            .equals(Component.translatable("exactselection.quick_apply")
-                                    .getString()),
-                    "Editing button is not labelled Apply");
+                    ((Component) call(controller, "toolName")).getString().contains("tool_edit"),
+                    "The hints do not name the area whose borders are edited");
+            // The message about the saved area lies where the next clicks go; it is gone a few seconds later.
+            ((Toasts) get(controller, "toasts")).shown.clear();
             clickMap(controller, 400, 60, InputConstants.MOD_CONTROL);
             require(selection.geometry() instanceof RectangleGeometry, "Stationary Ctrl click converted a rectangle");
             clickMap(controller, 480, 60, 0);
@@ -173,7 +161,7 @@ final class SessionChecks {
                             && selection.geometry().vertices().size() == 5
                             && selection.source().equals(added.id()),
                     "Rectangle side insertion did not retain its editing source");
-            press(controller, "quickSave");
+            key(controller, InputConstants.KEY_RETURN, 0);
             require(
                     store.state().areas().getLast().geometry().equals(selection.geometry()),
                     "Apply did not save the linked area");
@@ -211,11 +199,18 @@ final class SessionChecks {
                 map.height = size[1];
                 controller.init();
                 press(controller, "areasButton");
-                press(controller, "areaSelectAll");
-                press(controller, "areaColor");
+                key(controller, InputConstants.KEY_A, InputConstants.MOD_CONTROL);
+                controller.updateVisibility();
+                // A low screen shows the list and the card as two pages.
+                if (map.height < 330) press(controller, "openCard");
                 checkLayout(controller);
+                ownColor(controller, 0);
                 key(controller, InputConstants.KEY_ESCAPE, 0);
-                require(!window(controller).equals("COLOR"), "Esc did not close the color window");
+                require(
+                        !((ColorPick) get(controller, "colorPick")).isOpen()
+                                && window(controller).equals("AREAS"),
+                        "Esc did not close the color popup alone");
+                unselect(controller);
                 press(controller, "saveSelectionButton");
                 checkLayout(controller);
                 press(controller, "modalCancel");
@@ -251,13 +246,14 @@ final class SessionChecks {
             throws Exception {
         ExactSelectionController tool = toolOn(map, bridge, minecraft, directory, context, true, "one-frame");
         press(tool, "areasButton");
-        Button edit = (Button) get(tool, "editShapeButton"), close = (Button) get(tool, "managementClose");
-        require(!edit.active && close.visible, "The Areas window did not open with nothing checked");
-        int[] window = dialogRect(tool);
-        tool.mouseClicked(left(window[0] + 54, window[1] + 54, 0), false);
-        require(edit.active, "A click left the buttons out of date for the next event of its frame");
+        Button edit = (Button) get(tool, "editShapeButton");
+        EditBox search = (EditBox) get(tool, "areaSearch");
+        require(!edit.visible && search.visible, "The Areas window did not open with nothing checked");
+        Rect row = areas(tool).rowRect(0);
+        tool.mouseClicked(left(row.x() + 40, row.y() + 9, 0), false);
+        require(edit.visible && edit.active, "A click left the buttons out of date for the next event of its frame");
         key(tool, InputConstants.KEY_ESCAPE, 0);
-        require(!close.visible, "A key left the buttons out of date for the next event of its frame");
+        require(!search.visible, "A key left the buttons out of date for the next event of its frame");
         press(tool, "areasButton");
         tool.focus(edit);
         set(tool, "dialog", dialog(tool, "NONE"));
@@ -293,7 +289,7 @@ final class SessionChecks {
 
             // Editing an area during a two-click selection ends that selection, so nothing stays blocked.
             ExactSelectionController editing = toolOn(map, bridge, minecraft, directory, context, true, "preview");
-            mapClick(editing, 100, 300, left);
+            mapClick(editing, 100, 280, left);
             require(
                     ((SelectionState) get(editing, "state")).phase() == SelectionState.Phase.PREVIEW,
                     "First click did not start a selection");
@@ -305,10 +301,10 @@ final class SessionChecks {
             require(get(editing, "gesture") == null, "Editing an area left the two-click selection open");
             require(
                     (boolean) call(editing, "canExportSelection")
-                            && ((Button) get(editing, "selectionExportButton")) != null,
+                            && ((Button) get(editing, "selectionExportButton")).active,
                     "Export stays blocked after editing");
             mapClick(editing, 340, 200, right);
-            require((boolean) get(editing, "quickMenu"), "The right-click menu stays blocked after editing");
+            require(editing.actionMenu.open, "The right-click menu stays blocked after editing");
             call(editing, "undo");
             require(
                     ((SelectionState) get(editing, "state")).phase() == SelectionState.Phase.READY,
@@ -316,7 +312,7 @@ final class SessionChecks {
 
             // Undo from a window can replace the preview as well.
             ExactSelectionController undone = toolOn(map, bridge, minecraft, directory, context, true, "preview-undo");
-            mapClick(undone, 100, 300, left);
+            mapClick(undone, 100, 280, left);
             mapClick(undone, 120, 320, left);
             mapClick(undone, 500, 320, left);
             require(get(undone, "gesture") instanceof MapGesture.Corners, "Third click did not start a new selection");
@@ -333,31 +329,6 @@ final class SessionChecks {
             press(ruler, "editShapeButton");
             require(!(boolean) get(ruler(ruler), "mode"), "Editing an area left the ruler on");
 
-            // Typed coordinates survive collapsing the panel; a map click they hold back says why, and Esc releases it.
-            ExactSelectionController typed = toolOn(map, bridge, minecraft, directory, context, true, "typed");
-            set(typed, "compact", false);
-            call(typed, "layoutMainPanel");
-            call(typed, "updateVisibility");
-            ((EditBox[]) get(typed, "fields"))[0].setValue("5");
-            require((boolean) get(typed, "dirty"), "Typing did not mark the fields");
-            press(typed, "panelModeButton");
-            call(typed, "updateVisibility");
-            require(
-                    (boolean) get(typed, "dirty") && "5".equals(((EditBox[]) get(typed, "fields"))[0].getValue()),
-                    "Collapsing lost the typed coordinates");
-            mapClick(typed, 100, 300, left);
-            require(
-                    ((String) get(typed, "message")).contains("coordinates_pending"),
-                    "A held-back map click does not say why");
-            require(
-                    ((SelectionState) get(typed, "state")).phase() == SelectionState.Phase.READY,
-                    "A map click ignored typed coordinates");
-            key(typed, InputConstants.KEY_ESCAPE, 0);
-            mapClick(typed, 100, 300, left);
-            require(
-                    ((SelectionState) get(typed, "state")).phase() == SelectionState.Phase.PREVIEW,
-                    "Esc did not release the map");
-
             // Redo after turning the tool off and back on clears the selection and keeps the tool on.
             ExactSelectionController reopened = toolOn(map, bridge, minecraft, directory, context, true, "redo");
             SelectionState reopenedState = (SelectionState) get(reopened, "state");
@@ -372,42 +343,41 @@ final class SessionChecks {
 
             // Waypoint filter labels survive the widgets being rebuilt on a resize.
             ExactSelectionController resized = toolOn(map, bridge, minecraft, directory, context, true, "filters");
-            call(resized, "cycleVisibilityFilter");
-            call(resized, "cycleColorFilter");
+            set(resized, "waypoints", new UiHarness.FakeWaypoints());
+            set(resized, "context", context);
+            set(resized, "historyContext", context);
+            press(resized, "pointsButton");
+            require(window(resized).equals("WAYPOINTS"), "The waypoint window did not open");
+            resized.waypointsWindow.visibilityFilter = WaypointsWindow.VisibilityFilter.VISIBLE;
+            resized.waypointsWindow.colorFilter = 3;
             set(map, "children", new ArrayList<>());
             resized.init();
             require(
                     ((Button) get(resized, "pointVisibility"))
                             .getMessage()
                             .getString()
-                            .contains("filter_visible"),
+                            .contains("filter_shown"),
                     "The visibility filter label reset on a resize");
             require(
-                    ((Button) get(resized, "pointColor"))
-                                    .getMessage()
-                                    .getString()
-                                    .contains("filter_color")
-                            && !((Button) get(resized, "pointColor"))
-                                    .getMessage()
-                                    .getString()
-                                    .contains("filter_color_all"),
-                    "The color filter label reset on a resize");
+                    ((SkinButton) get(resized, "pointColor")).item == Item.DYE,
+                    "The color filter's dye went missing on a resize");
 
-            // The Center and Color windows close with a button, not only with Esc.
+            // Esc closes the exact numbers, and in the Areas window the color popup alone.
             ExactSelectionController closing = toolOn(map, bridge, minecraft, directory, context, true, "closing");
             ((SelectionState) get(closing, "state")).set(new SelectionBounds(40, 40, 50, 50));
-            Object center = dialog(closing, "CENTER");
-            Method open = declared("openDialog", center.getClass());
-            open.invoke(receiver(closing, open), center);
+            closing.exactNumbers.open(null);
             closing.updateVisibility();
-            press(closing, "modalCancel");
-            require(window(closing).equals("NONE"), "The Center window did not close with its button");
+            require(window(closing).equals("EXACT"), "The exact numbers did not open");
+            key(closing, InputConstants.KEY_ESCAPE, 0);
+            require(window(closing).equals("NONE"), "Esc did not close the exact numbers");
             press(closing, "areasButton");
             row(closing, 0, false);
-            press(closing, "areaColor");
-            require(window(closing).equals("COLOR"), "The color window did not open");
-            press(closing, "modalCancel");
-            require(window(closing).equals("AREAS"), "The color window did not close with its button");
+            ownColor(closing, 3);
+            key(closing, InputConstants.KEY_ESCAPE, 0);
+            require(
+                    !((ColorPick) get(closing, "colorPick")).isOpen()
+                            && window(closing).equals("AREAS"),
+                    "Esc did not close the color popup alone");
             press(closing, "managementClose");
 
             // Switching units leaves an open saved area as it is, and still snaps a new selection.
@@ -496,13 +466,13 @@ final class SessionChecks {
             ExactSelectionController kept = toolOn(map, screen, minecraft, directory, context, true, "reopen");
             SelectionState keptState = (SelectionState) get(kept, "state");
             SavedAreaStore keptStore = (SavedAreaStore) get(kept, "areaStore");
-            mapClick(kept, 100, 300, left);
+            mapClick(kept, 100, 280, left);
             mapClick(kept, 150, 340, left);
             SelectionBounds bounds = keptState.bounds();
             kept.mouseClicked(new MouseButtonEvent(120, 320, new MouseButtonInfo(left, 0)), false);
             kept.beforeRender(140, 330);
             require(get(kept, "gesture") != null && !bounds.equals(keptState.bounds()), "The drag did not start");
-            ModSettings.load(keptStore.root()).setEnabled(true);
+            ModSettings.load(keptStore.root()).set(false, ModSettings.Field.values());
             SavedAreaStore outside = new SavedAreaStore(keptStore.root());
             outside.useContext(context);
             outside.replace(new SavedAreaStore.State(List.of(), List.of(), true, true));
@@ -523,7 +493,7 @@ final class SessionChecks {
                             && ((SelectionHistory) get(kept, "history")).canUndo(),
                     "Reopening the map lost the selection or its history");
             require(
-                    ((ModSettings) get(kept, "autosave")).enabled(),
+                    !((ModSettings) get(kept, "autosave")).enabled(),
                     "Reopening the map did not read the changed settings");
             require(keptStore.state().areas().isEmpty(), "Reopening the map did not read the changed area file");
             screen.noFrame = true;
@@ -537,7 +507,7 @@ final class SessionChecks {
             ((SelectionState) get(first, "state")).set(new SelectionBounds(0, 0, 99, 99));
             call(first, "updateVisibility");
             call(first, "quickSave");
-            text(first, 8).setValue("First");
+            text(first, 7).setValue("First");
             press(first, "modalApply");
             require(firstStore.state().showOnMap(), "The first area did not switch the map overlay on");
             call(first, "toggle");
@@ -562,24 +532,25 @@ final class SessionChecks {
                     camera.camera != null && camera.camera[0] == 5050.5 && camera.camera[1] == 5050.5,
                     "Editing a far area did not move the map to it");
 
-            // Show on the map: the button and a double click on a row, which a click with a modifier is not.
+            // Show on the map: a double click on a row, which a click with a modifier is not.
             camera.camera = null;
             press(editing, "areasButton");
-            row(editing, 1, false);
-            press(editing, "areaShow");
-            require(window(editing).equals("NONE") && camera.camera != null, "The show button did not move the map");
+            clickRow(editing, 1, 0);
+            clickRow(editing, 1, 0);
+            require(window(editing).equals("NONE") && camera.camera != null, "A double click did not move the map");
             require(
                     Math.abs(camera.camera[2] - 0.8 * 360 / 101) < 1e-9,
                     "Showing an area did not fit it on the screen");
             camera.camera = null;
             press(editing, "areasButton");
-            int[] rect = dialogRect(editing);
+            set(editing, "lastRowId", null);
+            Rect second = areas(editing).rowRect(1);
             MouseButtonEvent plainClick =
-                    new MouseButtonEvent(rect[0] + 54, rect[1] + 74, new MouseButtonInfo(left, 0));
+                    new MouseButtonEvent(second.x() + 40, second.y() + 9, new MouseButtonInfo(left, 0));
             editing.mouseClicked(plainClick, false);
             editing.mouseClicked(
                     new MouseButtonEvent(
-                            rect[0] + 54, rect[1] + 74, new MouseButtonInfo(left, InputConstants.MOD_CONTROL)),
+                            second.x() + 40, second.y() + 9, new MouseButtonInfo(left, InputConstants.MOD_CONTROL)),
                     false);
             require(
                     window(editing).equals("AREAS") && camera.camera == null,
@@ -593,7 +564,7 @@ final class SessionChecks {
             // Undo waits while a window works on the selection it opened with.
             ExactSelectionController modal = toolOn(map, bridge, minecraft, directory, context, true, "modal-undo");
             SelectionState modalState = (SelectionState) get(modal, "state");
-            mapClick(modal, 100, 300, left);
+            mapClick(modal, 100, 280, left);
             mapClick(modal, 150, 340, left);
             call(modal, "updateVisibility");
             call(modal, "quickSave");
@@ -618,11 +589,21 @@ final class SessionChecks {
             ((SelectionState) get(full, "state")).set(new SelectionBounds(40, 40, 50, 50));
             call(full, "updateVisibility");
             call(full, "quickSave");
-            press(full, "modalApply");
+            NewAreaWindow asking = (NewAreaWindow) get(full, "newAreaWindow");
             require(
-                    fullStore.state().areas().size() == SavedAreaStore.MAX_AREAS
-                            && get(full, "message").toString().contains("areas_limit"),
+                    window(full).equals("AREA_NAME")
+                            && asking.full()
+                            && ((AbstractWidget) get(full, "fullList")).visible,
                     "The limit was not named");
+            require(
+                    !((AbstractWidget) get(full, "modalApply")).visible
+                            && !((AbstractWidget) get(full, "modalApply")).active,
+                    "A full dimension offered to save");
+            key(full, InputConstants.KEY_RETURN, 0);
+            require(fullStore.state().areas().size() == SavedAreaStore.MAX_AREAS, "A full dimension took another area");
+            press(full, "fullList");
+            require(window(full).equals("AREAS"), "To the list did not open the areas window");
+            call(full, "cancelDialog");
 
             // A damaged area file can be put back from the window.
             ExactSelectionController damaged = toolOn(map, bridge, minecraft, directory, context, true, "restore");
@@ -634,6 +615,11 @@ final class SessionChecks {
             require((boolean) get(damaged, "loadFailed"), "The damaged file was read");
             call(damaged, "updateVisibility");
             press(damaged, "areasButton");
+            require(
+                    ((AbstractWidget) get(damaged, "areaRestore")).visible
+                            && ((AbstractWidget) get(damaged, "brokenFolder")).visible
+                            && !((AbstractWidget) get(damaged, "areaSearch")).visible,
+                    "The damaged file's window does not offer to restore it");
             press(damaged, "areaRestore");
             require(
                     !(boolean) get(damaged, "loadFailed")
@@ -641,7 +627,7 @@ final class SessionChecks {
                     "The damaged file was not put back");
             call(damaged, "cancelDialog");
 
-            // The export button keeps its tooltip through a window resize.
+            // The offer to open an exported picture survives a window resize.
             ExactSelectionController resized = toolOn(map, bridge, minecraft, directory, context, true, "tooltip");
             Method completed = declared("exportCompleted", AreaExportService.Result.class);
             completed.invoke(
@@ -650,7 +636,7 @@ final class SessionChecks {
             resized.updateVisibility();
             set(map, "children", new ArrayList<>());
             resized.init();
-            require(exportTooltipSet(resized), "The export button lost its tooltip on a resize");
+            require(fileToast(resized) != null, "The offer to open the picture was lost on a resize");
 
             // A default name skips numbers still in use.
             ExactSelectionController naming = toolOn(map, bridge, minecraft, directory, context, true, "names");
@@ -687,31 +673,18 @@ final class SessionChecks {
                 call(naming, "updateVisibility");
                 call(naming, "quickSave");
                 require(
-                        text(naming, 8).getValue().equals("Area 3"),
+                        text(naming, 7).getValue().equals("Area 3"),
                         "The default name repeated one in use: "
-                                + text(naming, 8).getValue());
+                                + text(naming, 7).getValue());
             } finally {
                 Language.inject(language);
             }
 
-            // Typed coordinates in the expanded panel: a click on the map says why it is held back.
-            ExactSelectionController typed = toolOn(map, bridge, minecraft, directory, context, true, "typed-expanded");
-            set(typed, "compact", false);
-            call(typed, "layoutMainPanel");
-            call(typed, "updateVisibility");
-            ((EditBox[]) get(typed, "fields"))[0].setValue("5");
-            mapClick(typed, 500, 320, left);
-            require(
-                    get(typed, "message").toString().contains("coordinates_pending_apply"),
-                    "A held-back click in the expanded panel says nothing");
-
             // The map key closes the map with the tool on, unless a text field or a window takes the key.
             RecordingBridge closing = new RecordingBridge(bridge);
             ExactSelectionController closer = toolOn(map, closing, minecraft, directory, context, true, "map-key");
-            set(closer, "compact", false);
-            call(closer, "layoutMainPanel");
             call(closer, "updateVisibility");
-            map.setFocused(((EditBox[]) get(closer, "fields"))[0]);
+            map.setFocused(((EditBox[]) get(closer, "dialogFields"))[0]);
             key(closer, InputConstants.KEY_M, 0);
             require(!closing.closed, "The map key closed the map while typing");
             map.setFocused(null);
